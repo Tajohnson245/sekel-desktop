@@ -320,6 +320,10 @@ interface ElectronNotify {
     streak: (userId: string) => Promise<number>;
     thresholdShift: (userId: string) => Promise<ThresholdShiftResult>;
     show: (title: string, body: string) => Promise<void>;
+    /** Tell main which UI language to render notification copy in. */
+    setLanguage: (language: string) => Promise<string>;
+    /** A study session opened (true) / closed (false) — reminders pause meanwhile. */
+    sessionActive: (active: boolean) => Promise<void>;
 }
 
 export interface DeletedItem {

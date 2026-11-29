@@ -59,6 +59,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
         streak: (userId: string) => ipcRenderer.invoke('notify:streak', userId),
         thresholdShift: (userId: string) => ipcRenderer.invoke('notify:threshold-shift', userId),
         show: (title: string, body: string) => ipcRenderer.invoke('notify:show', { title, body }),
+        setLanguage: (language: string) => ipcRenderer.invoke('notify:setLanguage', language),
+        sessionActive: (active: boolean) => ipcRenderer.invoke('notify:sessionActive', active),
     },
 
     db: {

@@ -2,18 +2,56 @@
  * Desktop Notifications — IPC handlers + scheduler
  *
  * Three notification types:
- *   1. Cards Due Reminder — fires at user-configured times, checks due card count
+ *   1. Study reminder — fires at user-configured times. Copy rotates among
+ *      localized variants (never one of the last two used), is suppressed while
+ *      a study session is open, and backs off for users who keep ignoring it
+ *      (see lib/notificationPolicy). Never mentions a lost streak.
  *   2. Study Streak — triggered from renderer after a study session completes
  *   3. Threshold Shift — fires once when the user crosses a yield-multiplier tier
+ *
+ * All copy is rendered in main through main/i18nMain, in the language the
+ * renderer last reported via `notify:setLanguage`.
  */
 
 import { Notification, BrowserWindow } from 'electron';
-import { instrumentedHandle } from '@sekel/observability';
+import Store from 'electron-store';
+import { instrumentedHandle, createLogger, consoleTransport } from '@sekel/observability';
 import { fetchAllDueCardsCount, fetchUserReviewHistory } from '../main/db/service';
 import { getDb } from '../main/db/index';
 import { daysUntilExamLocal } from '../lib/planMath';
 import { localDateKey } from '../lib/localDate';
-import type { ReviewDayCount } from '@sekel/db';
+import { computeStreak } from '../lib/streak';
+import {
+    INITIAL_REMINDER_STATE,
+    decideReminder,
+    evaluateEngagement,
+    isSessionActive,
+    pickVariant,
+    recordSent,
+    rememberVariant,
+    type ReminderState,
+    type ReminderType,
+} from '../lib/notificationPolicy';
+import { setMainLanguage, tMain } from '../main/i18nMain';
+
+const log = createLogger({ module: 'notifications', transports: [consoleTransport] });
+
+// ── Copy ─────────────────────────────────────────────────────────────────────
+
+/** Number of localized variants per reminder type (keys notifications.<type>.v<i>_*). */
+export const VARIANT_COUNTS: Record<ReminderType, number> = {
+    due: 6,
+    streak: 6,
+    digest: 5,
+    celebrate: 5,
+};
+
+export function renderVariant(type: ReminderType, index: number, count: number): { title: string; body: string } {
+    return {
+        title: tMain(`notifications.${type}.v${index}_title`, { count }),
+        body: tMain(`notifications.${type}.v${index}_body`, { count }),
+    };
+}
 
 // ── State ────────────────────────────────────────────────────────────────────
 
@@ -22,39 +60,93 @@ let lastFiredMinute = ''; // prevents firing multiple times in the same minute
 let currentUserId: string | null = null;
 let currentReminderTimes: string[] = [];
 let notificationsEnabled = false;
+/** ms timestamp a study session opened in the renderer, or null. */
+let sessionActiveSince: number | null = null;
 
-// ── Streak Calculation ───────────────────────────────────────────────────────
+interface PersistedNotifyState {
+    language: string;
+    /** Back-off + rotation state per user id. */
+    reminders: Record<string, ReminderState>;
+}
 
-function calculateStreak(history: ReviewDayCount[]): number {
-    if (history.length === 0) return 0;
-
-    // Build a set of dates that have reviews (YYYY-MM-DD)
-    const reviewDates = new Set(history.map(r => r.date));
-
-    let streak = 0;
-    const today = new Date();
-
-    // Walk backwards from today
-    for (let i = 0; i <= 365; i++) {
-        const d = new Date(today);
-        d.setDate(d.getDate() - i);
-        // History is keyed by LOCAL date (fetchUserReviewHistory) — match it.
-        const dateStr = localDateKey(d);
-
-        if (reviewDates.has(dateStr)) {
-            streak++;
-        } else if (i === 0) {
-            // Today has no reviews yet — still check yesterday
-            continue;
-        } else {
-            break;
-        }
+// Lazily created — this module is imported before app.whenReady.
+let _store: Store<PersistedNotifyState> | undefined;
+function store(): Store<PersistedNotifyState> {
+    if (!_store) {
+        _store = new Store<PersistedNotifyState>({
+            name: 'notifications',
+            defaults: { language: 'en', reminders: {} },
+        });
+        setMainLanguage(_store.get('language', 'en'));
     }
+    return _store;
+}
 
-    return streak;
+function loadReminderState(userId: string): ReminderState {
+    const all = store().get('reminders', {});
+    return { ...INITIAL_REMINDER_STATE, ...(all[userId] ?? {}) };
+}
+
+function saveReminderState(userId: string, state: ReminderState) {
+    const all = store().get('reminders', {});
+    store().set('reminders', { ...all, [userId]: state });
+}
+
+function lastStudyAt(userId: string): string | null {
+    const row = getDb().prepare('SELECT MAX(review_time) AS t FROM reviews WHERE user_id = ?').get(userId) as { t: string | null } | undefined;
+    return row?.t ?? null;
+}
+
+function streakFor(userId: string) {
+    const history = fetchUserReviewHistory(userId, 365);
+    return computeStreak(history.map(h => h.date), localDateKey(new Date()));
+}
+
+function showNotification(title: string, body: string) {
+    const notification = new Notification({ title, body, silent: false });
+    notification.on('click', () => {
+        const win = BrowserWindow.getAllWindows()[0];
+        if (win) {
+            win.show();
+            win.focus();
+        }
+    });
+    notification.show();
 }
 
 // ── Scheduler ────────────────────────────────────────────────────────────────
+
+/**
+ * Run one reminder slot for `userId` at `now`. Exported (with an optional
+ * `show` sink) so it can be exercised without the wall-clock trigger.
+ */
+export function runReminder(userId: string, now: Date, show: (title: string, body: string) => void = showNotification) {
+    let state = evaluateEngagement(loadReminderState(userId), now, lastStudyAt(userId));
+    const dueCount = fetchAllDueCardsCount(userId);
+    const streak = streakFor(userId);
+    const decision = decideReminder({
+        state,
+        now,
+        dueCount,
+        sessionActive: isSessionActive(sessionActiveSince, now.getTime()),
+        // "Keep it going" copy only for a live streak; a broken one is never mentioned.
+        streakPending: streak.status === 'pending' && streak.current >= 2,
+    });
+
+    if (decision.send && decision.type) {
+        const type = decision.type;
+        const variant = pickVariant(VARIANT_COUNTS[type], state.recentVariants[type] ?? []);
+        const count = type === 'streak' ? streak.current : dueCount;
+        const copy = renderVariant(type, variant, count);
+        show(copy.title, copy.body);
+        state = recordSent(state, now, type, variant);
+        log.info('reminder sent', { type, variant, tier: decision.tier, ignored: state.ignoredCount, title: copy.title, body: copy.body });
+    } else {
+        log.info('reminder skipped', { reason: decision.reason, tier: decision.tier, ignored: state.ignoredCount });
+    }
+    saveReminderState(userId, state);
+    return { decision, state };
+}
 
 function checkAndNotify() {
     if (!notificationsEnabled || !currentUserId || currentReminderTimes.length === 0) return;
@@ -71,22 +163,7 @@ function checkAndNotify() {
     lastFiredMinute = currentMinute;
 
     try {
-        const dueCount = fetchAllDueCardsCount(currentUserId);
-        if (dueCount > 0) {
-            const notification = new Notification({
-                title: 'Cards Due',
-                body: `You have ${dueCount} card${dueCount === 1 ? '' : 's'} waiting for review.`,
-                silent: false,
-            });
-            notification.on('click', () => {
-                const win = BrowserWindow.getAllWindows()[0];
-                if (win) {
-                    win.show();
-                    win.focus();
-                }
-            });
-            notification.show();
-        }
+        runReminder(currentUserId, now);
     } catch {
         // DB may not be initialized yet — skip silently
     }
@@ -126,24 +203,33 @@ export function setupNotificationHandlers() {
         }
     });
 
+    // The renderer's UI language — notification copy follows it.
+    instrumentedHandle('notify:setLanguage', (_e, language: string) => {
+        const lng = setMainLanguage(language);
+        store().set('language', lng);
+        return lng;
+    });
+
+    // A study session opened / closed in the renderer. Reminders are held back
+    // while one is open (with a staleness cap in case the renderer died).
+    instrumentedHandle('notify:sessionActive', (_e, active: boolean) => {
+        sessionActiveSince = active ? Date.now() : null;
+    });
+
     // Show a study streak notification (called from renderer after session complete)
     instrumentedHandle('notify:streak', (_e, userId: string) => {
         try {
-            const history = fetchUserReviewHistory(userId, 365);
-            const streak = calculateStreak(history);
+            const streak = streakFor(userId);
 
-            if (streak >= 2) {
-                const notification = new Notification({
-                    title: 'Study Streak!',
-                    body: streak === 2
-                        ? `You're on a 2-day streak. Keep it up!`
-                        : `${streak}-day study streak! You're on fire.`,
-                    silent: false,
-                });
-                notification.show();
+            if (streak.current >= 2) {
+                const reminders = loadReminderState(userId);
+                const variant = pickVariant(VARIANT_COUNTS.celebrate, reminders.recentVariants.celebrate ?? []);
+                const copy = renderVariant('celebrate', variant, streak.current);
+                showNotification(copy.title, copy.body);
+                saveReminderState(userId, rememberVariant(reminders, 'celebrate', variant));
             }
 
-            return streak;
+            return streak.current;
         } catch {
             return 0;
         }
@@ -156,19 +242,7 @@ export function setupNotificationHandlers() {
     // notification settings. (Earlier version skipped when the window was
     // focused, which suppressed notifications during normal testing.)
     instrumentedHandle('notify:show', (_e, payload: { title: string; body: string }) => {
-        const win = BrowserWindow.getAllWindows()[0];
-        const notification = new Notification({
-            title: payload.title,
-            body: payload.body,
-            silent: false,
-        });
-        notification.on('click', () => {
-            if (win) {
-                win.show();
-                win.focus();
-            }
-        });
-        notification.show();
+        showNotification(payload.title, payload.body);
     });
 
     // Check for yield-multiplier threshold crossing on session start
@@ -215,23 +289,12 @@ interface ThresholdShiftResult {
     daysUntilExam: number | null;
 }
 
-const THRESHOLD_COPY: Record<number, { title: string; body: string }> = {
-    2.5: {
-        title: 'Final Sprint',
-        body: 'Your exam is less than a week away. SEKEL will now prioritize high-yield cards in your sessions \u2014 your full deck is always available to browse.',
-    },
-    2.0: {
-        title: 'Crunch Time',
-        body: 'Your exam is less than 30 days away. SEKEL will now prioritize high-yield cards in your sessions \u2014 your full deck is always available to browse.',
-    },
-    1.5: {
-        title: 'Getting Closer',
-        body: 'Your exam is less than 90 days away. SEKEL will now prioritize high-yield cards in your sessions \u2014 your full deck is always available to browse.',
-    },
-    1.2: {
-        title: 'Exam Awareness',
-        body: 'Your exam is less than 6 months away. SEKEL will now prioritize high-yield cards in your sessions \u2014 your full deck is always available to browse.',
-    },
+/** Multiplier → notifications.threshold.<key>_title / _body. */
+const THRESHOLD_KEYS: Record<number, string> = {
+    2.5: 'final_sprint',
+    2.0: 'crunch_time',
+    1.5: 'getting_closer',
+    1.2: 'exam_awareness',
 };
 
 function checkThresholdShift(userId: string): ThresholdShiftResult {
@@ -259,18 +322,12 @@ function checkThresholdShift(userId: string): ThresholdShiftResult {
 
     // Threshold crossed upward — fire notification
     if (multiplier > row.last_notified_threshold) {
-        const copy = THRESHOLD_COPY[multiplier];
-        if (copy) {
-            const notification = new Notification({
-                title: copy.title,
-                body: copy.body,
-                silent: false,
-            });
-            notification.on('click', () => {
-                const win = BrowserWindow.getAllWindows()[0];
-                if (win) { win.show(); win.focus(); }
-            });
-            notification.show();
+        const key = THRESHOLD_KEYS[multiplier];
+        if (key) {
+            showNotification(
+                tMain(`notifications.threshold.${key}_title`),
+                tMain(`notifications.threshold.${key}_body`),
+            );
         }
 
         db.prepare(
