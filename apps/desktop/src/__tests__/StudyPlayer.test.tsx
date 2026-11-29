@@ -1077,6 +1077,8 @@ describe('StudyPlayer "Why?" after a miss (SEKEL-171)', () => {
         press(' ');
         await waitFor(() => expect(front()).toBe('B'));
         expect(screen.queryByTestId('explain-panel')).toBeNull();
+        // Nothing is asked about the next card: it hasn't been attempted yet.
+        expect(explainCard).toHaveBeenCalledTimes(1);
     });
 
     it('labels an explanation without a source as general, with no source step', async () => {

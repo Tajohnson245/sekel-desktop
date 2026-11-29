@@ -253,7 +253,10 @@ export default function StudyPlayer({
     // ── "Why?" after a miss (SEKEL-171) ─────────────────────────────
     // Only during a miss hold: the learner has tried and seen the answer.
     // 0 = closed; 1 hint · 2 explanation · 3 source. Closes with the hold.
-    const [explainStep, setExplainStep] = useState<ExplainStep | 0>(0);
+    const [explainStepState, setExplainStep] = useState<ExplainStep | 0>(0);
+    // Derived, not just reset in an effect: the render that follows Continue
+    // already shows the next card, and must not open (or call the AI for) it.
+    const explainStep: ExplainStep | 0 = correctionHold ? explainStepState : 0;
     useEffect(() => { if (!correctionHold) setExplainStep(0); }, [correctionHold]);
 
     const currentCard: QueueCard | undefined = cards[currentIndex];

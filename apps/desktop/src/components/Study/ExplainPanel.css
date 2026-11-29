@@ -3,7 +3,7 @@
     position: absolute;
     top: 64px;
     right: 16px;
-    bottom: var(--explain-panel-bottom, 140px);
+    max-height: calc(100% - 64px - var(--explain-panel-bottom, 140px));
     width: min(360px, calc(100vw - 32px));
     z-index: 40;
     display: flex;
@@ -21,10 +21,11 @@
     text-align: left;
 }
 
-/* Leave room for the drawer on wide windows instead of covering the card. */
+/* Leave room for the drawer on wide windows instead of covering the card
+   (doubled class: StudySession.css sets .study-content's padding later). */
 @media (min-width: 1100px) {
-    .study-content--with-explain {
-        padding-right: 392px;
+    .study-content.study-content--with-explain {
+        padding-right: 380px;
     }
 }
 
@@ -153,7 +154,6 @@
 }
 
 .explain-panel__foot {
-    margin-top: auto;
     display: flex;
     align-items: center;
     gap: 10px;
