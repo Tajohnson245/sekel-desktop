@@ -1,0 +1,221 @@
+/* "Why?" after a miss (SEKEL-171) — graduated help drawer beside the card. */
+.explain-panel {
+    position: absolute;
+    top: 64px;
+    right: 16px;
+    bottom: var(--explain-panel-bottom, 140px);
+    width: min(360px, calc(100vw - 32px));
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px 14px;
+    overflow-y: auto;
+    background: var(--panel);
+    border: 1px solid var(--stroke);
+    border-radius: var(--r-panel, 12px);
+    box-shadow: var(--shadow-card);
+    color: var(--paper);
+    font-size: 14px;
+    line-height: 1.5;
+    text-align: left;
+}
+
+/* Leave room for the drawer on wide windows instead of covering the card. */
+@media (min-width: 1100px) {
+    .study-content--with-explain {
+        padding-right: 392px;
+    }
+}
+
+.explain-panel__head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--amber);
+}
+
+.explain-panel__title {
+    font-weight: 600;
+    color: var(--paper);
+}
+
+.explain-panel__privacy {
+    display: inline-grid;
+    place-items: center;
+    color: var(--mist);
+    cursor: help;
+}
+
+.explain-panel__close {
+    margin-left: auto;
+    display: grid;
+    place-items: center;
+    border: none;
+    background: none;
+    color: var(--mist);
+    cursor: pointer;
+    padding: 2px;
+    border-radius: 4px;
+}
+
+.explain-panel__close:hover {
+    color: var(--paper);
+}
+
+.explain-step {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.explain-step__title {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--mist);
+}
+
+.explain-step__text {
+    margin: 0;
+}
+
+.explain-step__reason,
+.explain-step__muted {
+    margin: 0;
+    font-size: 13px;
+    color: var(--mist);
+}
+
+.explain-label {
+    margin: 0;
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    align-self: flex-start;
+}
+
+.explain-label--grounded {
+    background: var(--teal-tint);
+    color: var(--teal);
+}
+
+.explain-label--not_covered {
+    background: var(--amber-tint);
+    color: var(--amber);
+}
+
+.explain-label--general {
+    background: var(--panel-2);
+    color: var(--mist);
+}
+
+.explain-next {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--stroke);
+    background: var(--panel-2);
+    color: var(--paper);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.explain-next:hover {
+    border-color: var(--teal-border);
+}
+
+.explain-panel__loading {
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--mist);
+}
+
+.explain-spin {
+    animation: explain-spin 1s linear infinite;
+}
+
+@keyframes explain-spin {
+    to { transform: rotate(360deg); }
+}
+
+.explain-panel__error p {
+    margin: 0 0 4px;
+    color: var(--mist);
+}
+
+.explain-panel__foot {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    justify-content: flex-end;
+    font-size: 12px;
+    color: var(--mist);
+}
+
+.explain-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: none;
+    background: none;
+    padding: 0;
+    color: var(--teal);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.explain-link:hover {
+    text-decoration: underline;
+}
+
+/* The miss note under the card: "Why? (Y)" + Continue. */
+.study-miss-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: var(--r-card);
+    border: 1px solid var(--stroke);
+    background: var(--panel);
+}
+
+.study-miss-note__text {
+    margin: 0;
+    font-size: 13px;
+    color: var(--mist);
+}
+
+.study-why-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent);
+    background: var(--amber-tint);
+    color: var(--paper);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.study-why-btn[aria-expanded='true'] {
+    border-color: var(--amber);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .explain-spin {
+        animation: none;
+    }
+}

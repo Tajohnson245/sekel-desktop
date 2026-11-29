@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
-import { ArrowLeft, CheckCircle2, Flag, FileText, Eye } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Flag, FileText, Eye, Lightbulb } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useCompleteSession, useRecordReview, useUndoReview } from '../../hooks/useSessions';
 import { useCardTriage } from '../../hooks/useDecks';
@@ -20,6 +20,8 @@ import SessionRecap from './SessionRecap';
 import CardActionsMenu, { type CardAction } from './CardActionsMenu';
 import NoteEditor from '../Card/NoteEditor';
 import SourcePanel from '../Source/SourcePanel';
+import ExplainPanel from './ExplainPanel';
+import { explainTextFor, nextExplainStep, type ExplainStep } from '../../lib/explainCard';
 import { useNoteSource } from '../../hooks/useNoteSource';
 import { answerHighlightTerms } from '../../lib/draftQuality';
 import {
@@ -162,6 +164,9 @@ export default function StudyPlayer({
     const breakIntervalMinutes = useUiPrefsStore((s) => s.breakIntervalMinutes) ?? 0;
     // Optional pre-reveal "Sure / Unsure" (SEKEL-168). A tag, never a grade.
     const askConfidence = useUiPrefsStore((s) => s.askConfidence) ?? false;
+    // "Why?" after a miss (SEKEL-171): an Again holds the answer on screen with
+    // a Why? (Y) offer until Space / Continue. Default on.
+    const explainAfterMiss = useUiPrefsStore((s) => s.explainAfterMiss) ?? true;
     // Focus mode (SEKEL-167): full screen, no sidebar, minimal chrome.
     const focusMode = useFocusModeStore((s) => s.active);
     const setFocusMode = useFocusModeStore((s) => s.setActive);
@@ -239,9 +244,17 @@ export default function StudyPlayer({
     // closely") until the user continues, and a practice re-check of it is
     // queued a few cards later.
     const [confidence, setConfidence] = useState<Confidence | null>(null);
-    const [correctionHold, setCorrectionHold] = useState<{ leech: CardWithNote | null } | null>(null);
+    // kind 'confident': a Sure card graded Again (the hypercorrection note);
+    // kind 'miss': any other Again, held so "Why?" can be asked (SEKEL-171).
+    const [correctionHold, setCorrectionHold] = useState<{ leech: CardWithNote | null; kind: 'confident' | 'miss' } | null>(null);
     const correctionHoldRef = useRef(correctionHold);
     correctionHoldRef.current = correctionHold;
+
+    // ── "Why?" after a miss (SEKEL-171) ─────────────────────────────
+    // Only during a miss hold: the learner has tried and seen the answer.
+    // 0 = closed; 1 hint · 2 explanation · 3 source. Closes with the hold.
+    const [explainStep, setExplainStep] = useState<ExplainStep | 0>(0);
+    useEffect(() => { if (!correctionHold) setExplainStep(0); }, [correctionHold]);
 
     const currentCard: QueueCard | undefined = cards[currentIndex];
     const currentIsRecheck = !!currentCard?.recheck;
@@ -496,7 +509,9 @@ export default function StudyPlayer({
                 }
             } catch { /* the session row is bookkeeping; never block the pass on it */ }
             logGrade(true);
-            moveNext();
+            // A practice miss still gets its "Why?" offer.
+            if (rating === 'again' && explainAfterMiss) setCorrectionHold({ leech: null, kind: 'miss' });
+            else moveNext();
             ratingInFlightRef.current = false;
             return;
         }
@@ -568,9 +583,10 @@ export default function StudyPlayer({
 
             logGrade(false);
             const leechCardNext = leech ? ({ ...currentCard, ...updates } as CardWithNote) : null;
-            if (confidentMiss) {
-                // Hold the answer on screen until the user has looked at it.
-                setCorrectionHold({ leech: leechCardNext });
+            if (confidentMiss || (rating === 'again' && explainAfterMiss)) {
+                // Hold the answer on screen until the user has looked at it
+                // (and, for any miss, can ask "Why?").
+                setCorrectionHold({ leech: leechCardNext, kind: confidentMiss ? 'confident' : 'miss' });
             } else {
                 moveNext();
                 if (leechCardNext) setLeechCard(leechCardNext);
@@ -581,7 +597,7 @@ export default function StudyPlayer({
             ratingInFlightRef.current = false;
         }
     }, [currentCard, schedulingOptions, currentIndex, cards.length, maxSeconds, userId, reviewedCount, ensureSession, showToast, t,
-        practiceCardIds, confidence, moveNext]);
+        practiceCardIds, confidence, moveNext, explainAfterMiss]);
 
     // Sure / Unsure, then reveal: one keystroke (Q / W) or one click.
     const chooseConfidence = useCallback((value: Confidence) => {
@@ -850,6 +866,11 @@ export default function StudyPlayer({
                 setSourceOpen(false);
                 return;
             }
+            if (explainStep && e.key === 'Escape') {
+                e.preventDefault();
+                setExplainStep(0);
+                return;
+            }
             // Esc leaves focus mode before it leaves the session.
             if (focusMode && e.key === 'Escape') {
                 e.preventDefault();
@@ -857,18 +878,25 @@ export default function StudyPlayer({
                 return;
             }
             // Hypercorrection hold (SEKEL-168): the graded answer stays up until
-            // Space / Enter continues. Undo, source, focus and Esc still work;
-            // grading and triage wait.
+            // Space / Enter continues. Undo, source, Why?, focus and Esc still
+            // work; grading and triage wait.
             if (correctionHoldRef.current) {
                 if (e.key === ' ' || e.key === 'Enter') {
                     e.preventDefault();
                     if (!e.repeat) continueFromCorrection();
                     return;
                 }
-                if (!['u', 'U', 'o', 'O', 'z', 'Z', 'Escape'].includes(e.key)) return;
+                if (!['u', 'U', 'o', 'O', 'y', 'Y', 'z', 'Z', 'Escape'].includes(e.key)) return;
             }
 
             switch (e.key) {
+                case 'y': case 'Y':
+                    // "Why?" (SEKEL-171): only after a miss, so never before the
+                    // reveal. Opens at the hint, then one step further per press.
+                    if (!plainKey || e.repeat || !correctionHoldRef.current) return;
+                    e.preventDefault();
+                    setExplainStep((s) => nextExplainStep(s, !!currentSource?.source_excerpt));
+                    break;
                 case 'q': case 'Q': case 'w': case 'W':
                     // Sure (W) / Unsure (Q), then reveal — only when asked.
                     if (!plainKey || e.repeat || !showConfidencePrompt) return;
@@ -947,7 +975,7 @@ export default function StudyPlayer({
         return () => document.removeEventListener('keydown', onKeyDown);
     }, [isComplete, isRevealed, spaceGradesGood, schedulingOptions, handleReveal, handleUnreveal, handleRate, handleUndo, requestExit,
         editingCard, leechCard, menuOpen, openEditor, applyTriage, undoTriage, sourceOpen, currentSource, leechSource,
-        focusMode, setFocusMode, showConfidencePrompt, chooseConfidence, continueFromCorrection]);
+        focusMode, setFocusMode, showConfidencePrompt, chooseConfidence, continueFromCorrection, explainStep]);
 
     // Timeout: flip a card whose question is still showing. Once the answer is
     // showing, only the user grades it (the timer must not feed the scheduler
@@ -1150,6 +1178,21 @@ export default function StudyPlayer({
     const yieldScore = currentYield?.yieldScore ?? null;
     const currentFlag = flagKey(currentCard?.flag);
     const isHighYield = currentYield?.yieldLevel === 'high';
+    const isConfidentHold = correctionHold?.kind === 'confident';
+    // What "Why?" explains: the card as the learner saw it.
+    const explainText = explainStep && currentCard ? explainTextFor(frontContent, backContent) : null;
+    const whyButton = correctionHold && (
+        <button
+            type="button"
+            className="study-why-btn"
+            onClick={() => setExplainStep((s) => (s ? 0 : 1))}
+            aria-expanded={!!explainStep}
+            data-testid="why-btn"
+            title={t('explain.why_tip')}
+        >
+            <Lightbulb size={14} aria-hidden="true" /> {t('explain.why')} <span className="kbd">{scKey('explain')}</span>
+        </button>
+    );
 
     return (
         <div className="study-session" data-testid="study-session">
@@ -1211,7 +1254,7 @@ export default function StudyPlayer({
             <div className="study-progress"><span style={{ width: `${progressPct}%` }} /></div>
 
             {/* Card + metadata */}
-            <div className="study-content">
+            <div className={`study-content${explainStep ? ' study-content--with-explain' : ''}`}>
                 <div className="study-card-col">
                     {goalPromptOpen && (
                         <GoalPrompt
@@ -1313,7 +1356,7 @@ export default function StudyPlayer({
                     </div>
 
                     <div
-                        className={`study-card-surface${correctionHold ? ' study-card-surface--hypercorrect' : ''}`}
+                        className={`study-card-surface${isConfidentHold ? ' study-card-surface--hypercorrect' : ''}`}
                         role="button"
                         tabIndex={0}
                         aria-label={isRevealed ? t('study.tap_to_flip') : t('study.show_answer')}
@@ -1363,11 +1406,22 @@ export default function StudyPlayer({
                         </div>
                     )}
                     {/* Hypercorrection: a confident miss is the error most worth a closer look. */}
-                    {correctionHold && (
+                    {isConfidentHold && (
                         <div className="study-hypercorrection" role="status" data-testid="hypercorrection-note">
                             <p className="study-hypercorrection__text">
                                 <strong>{t('confidence.hyper_title')}</strong> {t('confidence.hyper_body')}
                             </p>
+                            {whyButton}
+                            <Button variant="secondary" onClick={continueFromCorrection}>
+                                {t('confidence.hyper_continue')} <span className="kbd">{scKey('reveal')}</span>
+                            </Button>
+                        </div>
+                    )}
+                    {/* "Why?" after a miss (SEKEL-171): help is offered, never forced. */}
+                    {correctionHold?.kind === 'miss' && (
+                        <div className="study-miss-note" role="status" data-testid="miss-note">
+                            <p className="study-miss-note__text">{t('explain.miss_note')}</p>
+                            {whyButton}
                             <Button variant="secondary" onClick={continueFromCorrection}>
                                 {t('confidence.hyper_continue')} <span className="kbd">{scKey('reveal')}</span>
                             </Button>
@@ -1425,6 +1479,19 @@ export default function StudyPlayer({
                     </div>
                 </div>
             )}
+
+            {explainStep && currentCard && explainText ? (
+                <ExplainPanel
+                    noteId={currentCard.note_id}
+                    question={explainText.question}
+                    answer={explainText.answer}
+                    source={currentSource}
+                    terms={highlightTermsFor(currentCard)}
+                    step={explainStep}
+                    onStep={setExplainStep}
+                    onClose={() => setExplainStep(0)}
+                />
+            ) : null}
 
             {triageOverlays}
 

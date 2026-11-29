@@ -1403,4 +1403,23 @@ export const MIGRATIONS: string[] = [
     `
     ALTER TABLE reviews ADD COLUMN confidence INTEGER;
     `,
+    // Migration — "Why?" after a miss (SEKEL-171). AI explanations cached per
+    // note so repeated misses don't call the AI again. Local only: never
+    // synced (no sync triggers) — they're regenerable. Keyed by locale and a
+    // hash of the text that was explained, so an edited card or a reversed
+    // template gets its own row. Cascades with the note.
+    `
+    CREATE TABLE IF NOT EXISTS note_explanations (
+        note_id            TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+        locale             TEXT NOT NULL,
+        content_hash       TEXT NOT NULL,
+        hint               TEXT NOT NULL,
+        explanation        TEXT NOT NULL,
+        grounded           INTEGER NOT NULL DEFAULT 0,
+        has_source         INTEGER NOT NULL DEFAULT 0,
+        unsupported_reason TEXT,
+        created_at         TEXT NOT NULL,
+        PRIMARY KEY (note_id, locale, content_hash)
+    );
+    `,
 ];
