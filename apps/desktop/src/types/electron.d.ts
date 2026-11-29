@@ -257,7 +257,7 @@ interface ElectronDB {
     fetchTrueRetention:                  (userId: string, months?: number) => Promise<TrueRetentionSummary>;
     fetchDueForecast:                    (userId: string, days?: number) => Promise<DueForecast>;
     fetchConfidenceCalibration:          (userId: string, days?: number) => Promise<CalibrationSummary>;
-    simulateRetentionWorkload:           (userId: string, retentions: number[], opts?: { newPerDay?: number; days?: number }) => Promise<WorkloadResult[]>;
+    simulateRetentionWorkload:           (userId: string, retentions: number[], opts?: { newPerDay?: number; days?: number; w?: number[] | null }) => Promise<WorkloadResult[]>;
     fetchSessionClassificationBreakdown: (sessionId: string) => Promise<MissedSystemBreakdown[]>;
     fetchMissedCardStats:                (userId: string, examKey: string, days: DateRangeDays) => Promise<MissedCardStats>;
     fetchMissRateTrend:                  (userId: string, days: DateRangeDays) => Promise<MissRateTrendPoint[]>;
@@ -469,6 +469,17 @@ interface ElectronSync {
     onStatus:  (cb: (status: import('../main/sync/types').SyncStatus) => void) => () => void;
     /** Changes pulled from another device were written locally (tables touched). */
     onApplied: (cb: (tables: string[]) => void) => () => void;
+}
+
+/** Personalized FSRS parameters (SEKEL-170). */
+interface ElectronFsrs {
+    /** How much usable review history there is and what's still missing. */
+    status: (userId: string) => Promise<import('../lib/fsrsPersonalization').Eligibility>;
+    /** Fits parameters in a utility process; the renderer saves an adopted result. */
+    optimize: (userId: string) => Promise<import('../main/fsrs/optimizerCore').OptimizeOutcome>;
+    onProgress: (cb: (progress: import('../main/fsrs/optimizerCore').OptimizeProgress) => void) => () => void;
+    /** The weights main-process retrievability math uses (null = defaults). */
+    setActiveWeights: (w: number[] | null) => Promise<boolean>;
 }
 
 export interface YieldScoreRow {
@@ -773,6 +784,7 @@ interface ElectronAPI {
     backup: ElectronBackup;
     cloudBackup: ElectronCloudBackup;
     sync: ElectronSync;
+    fsrs: ElectronFsrs;
     exam: ElectronExam;
     plan: ElectronPlan;
     update: ElectronUpdate;
