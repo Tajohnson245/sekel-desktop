@@ -1606,3 +1606,12 @@
   color:        var(--mist);
   border-color: var(--border);
 }
+
+/* Workload ahead (SEKEL-163) */
+.plan-forecast {
+  margin-bottom: var(--space-xl);
+}
+
+.plan-empty-state + .plan-forecast {
+  margin-top: var(--space-xl);
+}

@@ -12,6 +12,7 @@ import { useActivePlan } from '../../../hooks/usePlan';
 import { isExamDateSet, EXAM_DATE_SENTINEL } from '../../../lib/queries';
 import { ExamOnboardingModal } from '../../ExamOnboarding/ExamOnboardingModal';
 import { useUiPrefsStore } from '../../../stores/uiPrefsStore';
+import { RetentionTargetSetting } from './RetentionTargetSetting';
 
 /** Bounds for the per-card time limit (seconds). */
 const MIN_ANSWER_SECONDS = 10;
@@ -350,6 +351,9 @@ export function StudyTab() {
                         </p>
                     </Modal>
                 </div>
+
+                {/* Desired retention + workload preview (SEKEL-163) */}
+                <RetentionTargetSetting />
 
                 {/* Classify Cards */}
                 <div className="profile-field profile-field--full">

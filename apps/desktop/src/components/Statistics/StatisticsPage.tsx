@@ -19,6 +19,8 @@ import {
 } from '@sekel/components';
 import { Tabs, TabList, Tab, TabPanel, Select } from '../UI';
 import { MissedTopicsBreakdown } from './MissedTopicsBreakdown';
+import { TrueRetentionCard } from './TrueRetentionCard';
+import { DueForecastPanel } from './DueForecastPanel';
 import type { DateRangeDays } from '../../lib/queries';
 import './StatisticsPage.css';
 
@@ -72,8 +74,14 @@ export default function StatisticsPage() {
                         {todaySummary && <TodaySummaryCard data={todaySummary} />}
 
                         <div className="stats-row">
-                            {cardCounts && <CardCountsPieChart data={cardCounts} />}
+                            <TrueRetentionCard />
                             {retention && <RetentionTable data={retention} />}
+                        </div>
+
+                        <DueForecastPanel />
+
+                        <div className="stats-row">
+                            {cardCounts && <CardCountsPieChart data={cardCounts} />}
                         </div>
 
                         <ReviewHeatmap data={reviewHistory} />

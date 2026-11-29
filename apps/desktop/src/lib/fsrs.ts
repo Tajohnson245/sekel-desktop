@@ -1,6 +1,6 @@
 /**
  * FSRS (Free Spaced Repetition Scheduler) wrapper
- * Uses ts-fsrs library with default FSRS-5 parameters
+ * Uses ts-fsrs with default FSRS weights and the user's desired retention
  */
 
 import {
@@ -16,21 +16,55 @@ import {
 import type { Card, CardState, Rating, CardUpdate } from './types';
 
 // ─────────────────────────────────────────────────────────────────
-// FSRS Parameters (using defaults)
+// FSRS Parameters
 // ─────────────────────────────────────────────────────────────────
 /**
- * Target probability of recalling a card when it comes due. Shown in the
- * study screen's scheduler chip, so the label always matches the scheduler.
+ * Desired retention: the probability of recalling a card when it comes due.
+ * The user picks it in Settings → Study (SEKEL-163); 0.90 is the FSRS
+ * recommendation. The workload curve rises steeply above ~0.90, so the
+ * control stops at 0.95, and below 0.80 too much is forgotten to be useful.
  */
-export const TARGET_RETENTION = 0.9;
+export const DEFAULT_TARGET_RETENTION = 0.9;
+export const MIN_TARGET_RETENTION = 0.8;
+export const MAX_TARGET_RETENTION = 0.95;
 
-const params = generatorParameters({
-    request_retention: TARGET_RETENTION,
-    maximum_interval: 36500, // max 100 years between reviews
-    enable_fuzz: true, // add randomness to prevent same-day clusters
-});
+/** Clamps to [0.80, 0.95] in 0.01 steps; anything unusable falls back to 0.90. */
+export function clampTargetRetention(value: unknown): number {
+    const n = typeof value === 'number' ? value : Number(value);
+    if (!Number.isFinite(n) || n <= 0) return DEFAULT_TARGET_RETENTION;
+    const clamped = Math.min(MAX_TARGET_RETENTION, Math.max(MIN_TARGET_RETENTION, n));
+    return Math.round(clamped * 100) / 100;
+}
 
-const scheduler: FSRS = fsrs(params);
+/** A scheduler for the given desired retention. Fuzz off only for simulations. */
+export function createScheduler(retention: number, opts: { fuzz?: boolean } = {}): FSRS {
+    return fsrs(generatorParameters({
+        request_retention: clampTargetRetention(retention),
+        maximum_interval: 36500, // max 100 years between reviews
+        enable_fuzz: opts.fuzz ?? true, // add randomness to prevent same-day clusters
+    }));
+}
+
+let desiredRetention = DEFAULT_TARGET_RETENTION;
+let scheduler: FSRS = createScheduler(desiredRetention);
+
+/**
+ * Sets the retention every future scheduling call uses. Only intervals chosen
+ * from now on change — FSRS does not rewrite due dates already set.
+ */
+export function setDesiredRetention(value: number): number {
+    const next = clampTargetRetention(value);
+    if (next !== desiredRetention) {
+        desiredRetention = next;
+        scheduler = createScheduler(next);
+    }
+    return desiredRetention;
+}
+
+/** The retention the scheduler currently targets. */
+export function getDesiredRetention(): number {
+    return desiredRetention;
+}
 
 // ─────────────────────────────────────────────────────────────────
 // Rating conversion (using Grade which excludes Manual)

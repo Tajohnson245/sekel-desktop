@@ -11,6 +11,7 @@
  *          tours_seen?: { [tour]: true },
  *          briefings_seen?: { [tierKey]: true },
  *          space_grades_good?: boolean,
+ *          desired_retention?: number (0.80–0.95, SEKEL-163),
  *          notices_seen?: { [notice]: true },
  *          rebalance_acks?: { ["{examKey}:{evaluatedSince}"]: daysMissed } }
  */

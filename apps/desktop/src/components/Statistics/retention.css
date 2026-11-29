@@ -1,0 +1,159 @@
+/* ==========================================================================
+   True retention vs target + forecast coverage + desired-retention setting
+   (SEKEL-163). Shared by Statistics, Plan and Settings → Study.
+   ========================================================================== */
+
+.stats-status {
+  color: var(--paper);
+}
+
+.stats-status--good {
+  color: var(--teal);
+}
+
+.stats-status--warn {
+  color: var(--amber);
+}
+
+.true-retention__figures {
+  display: flex;
+  gap:     var(--space-xl);
+  margin:  0 0 var(--space-md) 0;
+}
+
+.true-retention__figure {
+  display:        flex;
+  flex-direction: column;
+}
+
+.true-retention__value {
+  font-family: var(--font-display);
+  font-size:   36px;
+  line-height: 1.1;
+  color:       var(--paper);
+}
+
+.true-retention__value--target {
+  color: var(--violet);
+}
+
+.true-retention__label {
+  font-family: var(--font-mono);
+  font-size:   11px;
+  color:       var(--mist);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.true-retention__status {
+  font-size: 14px;
+  color:     var(--mist);
+  margin:    0 0 var(--space-md) 0;
+  line-height: 1.5;
+}
+
+.true-retention__months {
+  width:           100%;
+  border-collapse: collapse;
+  font-size:       13px;
+  margin-bottom:   var(--space-md);
+}
+
+.true-retention__months th,
+.true-retention__months td {
+  text-align: left;
+  padding:    6px 8px;
+  border-bottom: 1px solid var(--stroke);
+}
+
+.true-retention__months th {
+  font-family: var(--font-mono);
+  font-size:   11px;
+  color:       var(--slate);
+  font-weight: 500;
+}
+
+.true-retention__months td {
+  color: var(--paper);
+}
+
+.true-retention__below {
+  color: var(--amber) !important;
+}
+
+/* ── Desired retention setting ─────────────────────────────────────────── */
+
+.retention-target__row {
+  display:     flex;
+  align-items: center;
+  gap:         var(--space-md);
+  margin-top:  0.75rem;
+}
+
+.retention-target__slider {
+  flex:         1;
+  max-width:    360px;
+  accent-color: var(--violet);
+}
+
+.retention-target__value {
+  font-family: var(--font-display);
+  font-size:   24px;
+  color:       var(--paper);
+  min-width:   3.5ch;
+}
+
+.retention-target__scale {
+  position:        relative;
+  display:         flex;
+  justify-content: space-between;
+  max-width:       360px;
+  font-family:     var(--font-mono);
+  font-size:       11px;
+  color:           var(--slate);
+  margin-top:      2px;
+}
+
+.retention-target__scale-mark {
+  position:    absolute;
+  top:         0;
+  transform:   translateX(-50%);
+  white-space: nowrap;
+}
+
+.retention-target__preview {
+  margin-top:    0.75rem;
+  padding:       0.75rem 1rem;
+  border:        1px solid var(--stroke);
+  border-radius: var(--radius, 8px);
+  background:    var(--panel-2);
+  font-size:     14px;
+  color:         var(--mist);
+}
+
+.retention-target__preview strong {
+  color: var(--paper);
+}
+
+.retention-target__delta--up {
+  color: var(--amber);
+}
+
+.retention-target__delta--down {
+  color: var(--teal);
+}
+
+.retention-target__hint {
+  margin-top: 0.5rem;
+  font-size:  13px;
+  color:      var(--amber);
+}
+
+.plan-retention-link {
+  display:     flex;
+  align-items: center;
+  gap:         var(--space-sm);
+  font-size:   13px;
+  color:       var(--mist);
+  margin-top:  var(--space-sm);
+}

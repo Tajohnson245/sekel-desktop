@@ -12,6 +12,11 @@ import type {
 } from '@sekel/db';
 import type { TimeTravelPreview, TimeTravelResult } from '../main/db/timeTravel';
 import type { PlanNewScope } from '../lib/types';
+import type { TrueRetentionSummary } from '../lib/retentionStats';
+import type { DueForecast } from '../main/db/retentionService';
+import type { WorkloadResult } from '../lib/workloadSim';
+
+export type { TrueRetentionSummary, DueForecast, WorkloadResult };
 
 export type AnkiFormat = 'legacy2' | 'legacy1';
 
@@ -246,6 +251,9 @@ interface ElectronDB {
     fetchTodaySummary:                    (userId: string) => Promise<TodaySummary>;
     fetchCardCountsByMaturity:            (userId: string, deckId?: string) => Promise<CardCountsByMaturity>;
     fetchRetentionByMaturity:             (userId: string, days?: number) => Promise<RetentionByMaturity>;
+    fetchTrueRetention:                  (userId: string, months?: number) => Promise<TrueRetentionSummary>;
+    fetchDueForecast:                    (userId: string, days?: number) => Promise<DueForecast>;
+    simulateRetentionWorkload:           (userId: string, retentions: number[], opts?: { newPerDay?: number; days?: number }) => Promise<WorkloadResult[]>;
     fetchSessionClassificationBreakdown: (sessionId: string) => Promise<MissedSystemBreakdown[]>;
     fetchMissedCardStats:                (userId: string, examKey: string, days: DateRangeDays) => Promise<MissedCardStats>;
     fetchMissRateTrend:                  (userId: string, days: DateRangeDays) => Promise<MissRateTrendPoint[]>;

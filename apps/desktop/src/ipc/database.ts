@@ -13,6 +13,7 @@ import { exportDeckAsApkg, getExportableCardCount } from '../main/export/index';
 import { exportAsSekel } from '../main/export/sekel';
 import { getSekelImportSummary, importSekelFile } from '../main/import/sekel';
 import { updateCardTriage, unsuspendDeck } from '../main/db/cardTriage';
+import { fetchTrueRetention, fetchDueForecast, simulateRetentionWorkload, clearWorkloadCache } from '../main/db/retentionService';
 import { sanitizeTriagePatch } from '../lib/cardTriage';
 import {
     validate,
@@ -81,6 +82,21 @@ export function setupDatabaseHandlers(): void {
 
     instrumentedHandle('db:fetchRetentionByMaturity', (_e, userId: string, days?: number) =>
         dbService.fetchRetentionByMaturity(userId, days));
+
+    // SEKEL-163: true retention vs target, due forecast, workload preview.
+    instrumentedHandle('db:fetchTrueRetention', (_e, userId: string, months?: number) =>
+        fetchTrueRetention(userId, typeof months === 'number' ? months : 6));
+
+    instrumentedHandle('db:fetchDueForecast', (_e, userId: string, days?: number) =>
+        fetchDueForecast(userId, typeof days === 'number' ? days : 30));
+
+    instrumentedHandle('db:simulateRetentionWorkload', (_e, userId: string, retentions: unknown, opts?: { newPerDay?: unknown; days?: unknown }) => {
+        const list = Array.isArray(retentions) ? retentions.filter((r): r is number => typeof r === 'number') : [];
+        return simulateRetentionWorkload(userId, list, {
+            newPerDay: typeof opts?.newPerDay === 'number' ? opts.newPerDay : undefined,
+            days: typeof opts?.days === 'number' ? opts.days : undefined,
+        });
+    });
 
     instrumentedHandle('db:fetchSessionClassificationBreakdown', (_e, sessionId: string) =>
         dbService.fetchSessionClassificationBreakdown(sessionId));
@@ -210,6 +226,7 @@ export function setupDatabaseHandlers(): void {
         if ((review as { card_id?: unknown }).card_id !== cardId) {
             throw new Error('IPC validation failed (db:recordReview): review.card_id must match cardId');
         }
+        clearWorkloadCache();
         return dbService.recordReview(cardId, updates, review);
     });
 

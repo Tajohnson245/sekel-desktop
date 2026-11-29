@@ -5,7 +5,7 @@ import { useCompleteSession, useRecordReview, useUndoReview } from '../../hooks/
 import { useCardTriage } from '../../hooks/useDecks';
 import { useExamProfile } from '../../hooks/useExamProfile';
 import { useYieldScores } from '../../hooks/useYield';
-import { getSchedulingOptions, TARGET_RETENTION } from '../../lib/fsrs';
+import { getSchedulingOptions } from '../../lib/fsrs';
 import { isExamDateSet } from '../../lib/queries';
 import type { YieldScoreRow } from '../../lib/queries';
 import { useProfileStore } from '../../stores/profileStore';
@@ -101,8 +101,6 @@ export interface StudyPlayerProps {
  * the engine itself is queue-agnostic. Every deck is FSRS-scheduled, so every
  * card gets the four Again/Hard/Good/Easy grades (SEKEL-159).
  */
-/** Target retention as a whole percent, for the scheduler chip. */
-const TARGET_RETENTION_PERCENT = Math.round(TARGET_RETENTION * 100);
 
 export default function StudyPlayer({
     source, title, cards: liveCards, isLoading, isFetching, refetch, createSession, onExit,
@@ -133,6 +131,8 @@ export default function StudyPlayer({
     const { showToast } = useToast();
     const minimalStudyView = useUiPrefsStore((s) => s.minimalStudyView);
     const spaceGradesGood = useUiPrefsStore((s) => s.spaceGradesGood);
+    // The user's desired retention (SEKEL-163) — the same value lib/fsrs schedules with.
+    const targetRetentionPercent = Math.round(useUiPrefsStore((s) => s.desiredRetention) * 100);
 
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isRevealed, setIsRevealed] = useState(false);
@@ -843,10 +843,10 @@ export default function StudyPlayer({
                             data-testid="fsrs-chip"
                             title={t('study.fsrs_target_tooltip', {
                                 defaultValue: 'FSRS schedules each card for a {{percent}}% chance you remember it when it comes due.',
-                                percent: TARGET_RETENTION_PERCENT,
+                                percent: targetRetentionPercent,
                             })}
                         >
-                            {t('study.fsrs_target', { defaultValue: 'FSRS · {{percent}}% target', percent: TARGET_RETENTION_PERCENT })}
+                            {t('study.fsrs_target', { defaultValue: 'FSRS · {{percent}}% target', percent: targetRetentionPercent })}
                         </span>
                         {showFocusChip && (
                             <span className="chip chip-teal" title={t('study.focus_mode_no_limits_tooltip')}>
