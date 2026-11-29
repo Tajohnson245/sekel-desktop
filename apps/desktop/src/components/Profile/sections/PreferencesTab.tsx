@@ -46,12 +46,14 @@ export function PreferencesTab() {
                                 upsertProfile(user.id, { language: newLang });
                             }
                         }}
+                        // Each language in its own name, so it stays findable
+                        // whatever language the UI is currently in.
                         options={[
                             { value: 'en', label: 'English' },
-                            { value: 'es', label: 'Spanish' },
-                            { value: 'fr', label: 'French' },
-                            { value: 'de', label: 'German' },
-                            { value: 'zh', label: 'Chinese' },
+                            { value: 'es', label: 'Español' },
+                            { value: 'fr', label: 'Français' },
+                            { value: 'de', label: 'Deutsch' },
+                            { value: 'zh', label: '中文' },
                         ]}
                     />
                 </div>

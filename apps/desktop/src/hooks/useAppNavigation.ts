@@ -15,8 +15,10 @@ export function useAppNavigation() {
         // Cross-deck study (SEKEL-137): the routed /study hub, and the player it launches.
         goToStudyHub: (intent?: 'focused' | 'review_all') =>
             navigate('/study' + (intent ? `?intent=${intent}` : '')),
-        goToCrossDeckSession: (opts: { scope: 'plan' | 'all'; focus?: boolean; systemKeys?: string[] }) => {
+        goToCrossDeckSession: (opts: { scope: 'plan' | 'all'; focus?: boolean; systemKeys?: string[]; limit?: number }) => {
             const params = new URLSearchParams({ mode: 'due', scope: opts.scope });
+            // Short catch-up session: cap the queue to its first N cards.
+            if (opts.limit && opts.limit > 0) params.set('limit', String(Math.floor(opts.limit)));
             if (opts.focus) {
                 params.set('focus', 'intelligence');
                 if (opts.systemKeys && opts.systemKeys.length > 0) params.set('systems', opts.systemKeys.join(','));

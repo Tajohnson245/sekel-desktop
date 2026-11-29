@@ -148,7 +148,7 @@ export default function StudyHub() {
                         <Calendar size={14} />
                         <span>
                             {daysUntilExam > 0
-                                ? `${daysUntilExam} ${t('studyHub.days_until', { defaultValue: 'days until' })} ${examLabel}`
+                                ? t('studyHub.days_until_exam', { count: daysUntilExam, exam: examLabel })
                                 : daysUntilExam === 0
                                     ? t('studyHub.exam_today', { defaultValue: '{{exam}} is today', exam: examLabel })
                                     : t('studyHub.exam_passed', { defaultValue: '{{exam}} has passed', exam: examLabel })}
@@ -229,6 +229,11 @@ export default function StudyHub() {
                             <h3 className="study-hub__mode-title">{t('study.review_all_title', { defaultValue: 'Review All' })}</h3>
                             <p className="study-hub__mode-desc">
                                 {t('studyHub.review_all_desc', { defaultValue: 'Every due card across your decks, interleaved.' })}
+                            </p>
+                            {/* Interleaving is a desirable difficulty — say so, so the
+                                harder feel isn't read as doing badly. */}
+                            <p className="study-hub__mode-desc study-hub__mode-desc--hint" data-testid="review-all-desirable-difficulty">
+                                {t('study.desirable_difficulty')}
                             </p>
                         </div>
                     </div>

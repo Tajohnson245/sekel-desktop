@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useDecks, useDueCardsCrossDeck, useDueCardsFocusedCrossDeck } from '../../hooks/useDecks';
 import { useCreateStudySession } from '../../hooks/useSessions';
@@ -49,7 +50,14 @@ export default function CrossDeckStudySession() {
     const useGlobalNewBudget = scope === 'plan' && !!activePlan;
     const dueResult = useDueCardsCrossDeck(deckIds, examKey, !isFocused, useGlobalNewBudget);
     const focusedResult = useDueCardsFocusedCrossDeck(deckIds, systemKeys, examKey, isFocused);
-    const { data: cards = [], isLoading, isFetching, refetch } = isFocused ? focusedResult : dueResult;
+    const { data: queue, isLoading, isFetching, refetch } = isFocused ? focusedResult : dueResult;
+    // ?limit=N — a short catch-up session (Dashboard "welcome back") serves only
+    // the first N cards of the usual priority-ordered queue.
+    const limit = Number(searchParams.get('limit')) || 0;
+    const cards = useMemo(() => {
+        const all = queue ?? [];
+        return limit > 0 ? all.slice(0, limit) : all;
+    }, [queue, limit]);
 
     const createStudySession = useCreateStudySession();
 
