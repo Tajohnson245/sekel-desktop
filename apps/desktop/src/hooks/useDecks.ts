@@ -16,6 +16,8 @@ import {
     fetchDueCardsCrossDeck,
     fetchDueCardsFocusedCrossDeck,
     fetchAllCardsForStudy,
+    fetchCardsByIds,
+    countDueInWindow,
     fetchAllCardsForDeck,
     updateCardAfterReview,
     createDeckFromMissedCards,
@@ -60,6 +62,7 @@ function scopeKey(deckIds: string[] | null): string {
 export const studyKeys = {
     crossDeckDue: (deckIds: string[] | null) => ['study', 'due-cross-deck', scopeKey(deckIds)] as const,
     crossDeckFocused: (deckIds: string[] | null) => ['study', 'focused-cross-deck', scopeKey(deckIds)] as const,
+    byIds: (cardIds: string[]) => ['study', 'by-ids', cardIds.join(',')] as const,
 };
 
 // ─────────────────────────────────────────────────────────────────
@@ -192,6 +195,34 @@ export function useDueCardsFocusedCrossDeck(
         queryKey: [...studyKeys.crossDeckFocused(deckIds), systemKeys, examKey ?? '', newLimit, reviewLimit],
         queryFn: () => fetchDueCardsFocusedCrossDeck(userId!, deckIds, systemKeys, examKey!, newLimit, reviewLimit),
         enabled: !!userId && !!examKey && systemKeys.length > 0 && enabled,
+    });
+}
+
+/**
+ * Specific cards by id with their CURRENT state (the recap's misses pass,
+ * SEKEL-161). Rooted under ['study', …] so it is marked stale by every rating
+ * and re-read fresh when a misses session mounts.
+ */
+export function useCardsByIds(cardIds: string[], enabled = true) {
+    const userId = useAuthStore((s) => s.user?.id);
+    return useQuery<CardWithNote[]>({
+        queryKey: studyKeys.byIds(cardIds),
+        queryFn: () => fetchCardsByIds(userId!, cardIds),
+        enabled: !!userId && cardIds.length > 0 && enabled,
+    });
+}
+
+/**
+ * Introduced cards in a scope coming due inside [fromISO, toISO) — e.g. the
+ * recap's "due tomorrow". Rooted under ['decks', …] so it refreshes with the
+ * deck stats after every rating.
+ */
+export function useDueInWindow(deckIds: string[] | null, fromISO: string, toISO: string, enabled = true) {
+    const userId = useAuthStore((s) => s.user?.id);
+    return useQuery<number>({
+        queryKey: [...deckKeys.all, 'due-window', scopeKey(deckIds), fromISO, toISO],
+        queryFn: () => countDueInWindow(userId!, deckIds, fromISO, toISO),
+        enabled: !!userId && enabled,
     });
 }
 

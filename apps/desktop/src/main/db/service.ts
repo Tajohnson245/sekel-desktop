@@ -979,6 +979,49 @@ export function fetchDueCardsFocusedCrossDeck(
     return interleaveCrossDeckCards(pooled);
 }
 
+/**
+ * Specific cards (with their notes) by id, restricted to the user's own cards,
+ * in the order the ids were given. Backs the recap's "review your misses" pass
+ * (SEKEL-161), which needs the cards' CURRENT scheduling state — after the
+ * Again rating that made them misses. Unknown / foreign ids are dropped.
+ */
+export function fetchCardsByIds(userId: string, cardIds: string[]): CardWithNote[] {
+    const ids = Array.from(new Set(cardIds.filter((id) => typeof id === 'string' && id.length > 0))).slice(0, 500);
+    if (!userId || ids.length === 0) return [];
+    const ph = ids.map(() => '?').join(',');
+    const rows = getDb().prepare(`
+        ${CARD_WITH_NOTE_SQL}
+        WHERE c.id IN (${ph}) AND c.user_id = ?
+    `).all(...ids, userId) as CardWithNoteRow[];
+    const byId = new Map(rows.map((r) => [r.id as string, r]));
+    return ids.flatMap((id) => {
+        const row = byId.get(id);
+        return row ? [buildCardWithNote(row)] : [];
+    });
+}
+
+/**
+ * Already-introduced cards (learning / relearning / review) in a scope that come
+ * due inside [fromISO, toISO) — the recap's "due tomorrow" forecast. deckIds=null
+ * → every deck the user owns. New cards are excluded: how many of those a day
+ * introduces is the plan / daily-limit budget, not a schedule.
+ */
+export function countDueInWindow(userId: string, deckIds: string[] | null, fromISO: string, toISO: string): number {
+    const ids = resolveScopeDeckIds(userId, deckIds);
+    if (ids.length === 0) return 0;
+    const ph = ids.map(() => '?').join(',');
+    const row = getDb().prepare(`
+        SELECT COUNT(*) AS cnt
+        FROM cards c
+        JOIN notes n ON c.note_id = n.id
+        WHERE n.deck_id IN (${ph})
+          AND c.user_id = ?
+          AND c.state IN ('learning', 'relearning', 'review')
+          AND c.due >= ? AND c.due < ?
+    `).get(...ids, userId, fromISO, toISO) as { cnt: number };
+    return row.cnt;
+}
+
 export function fetchAllCardsForStudy(deckId: string, limit?: number): CardWithNote[] {
     // "Review All" (mode=all) passes no limit → study every card in the deck, in
     // least-recently-reviewed-first order. A caller may still cap the sample by

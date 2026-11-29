@@ -1,21 +1,15 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Sparkles, Calendar, Layers, BookOpen, Target, Clock, CheckCircle2 } from 'lucide-react';
+import { Sparkles, Calendar, Layers, BookOpen, Target } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { useSekelIntelligence } from '../../hooks/useSekelIntelligence';
 import { useExamProfile } from '../../hooks/useExamProfile';
-import { useActivePlan, useEffectivePlan, usePlanProgress } from '../../hooks/usePlan';
-import { useDecks, useDueCardsFocusedCrossDeck } from '../../hooks/useDecks';
-import { useDeckDueCounts } from '../../hooks/useDeckDueCounts';
-import { computeReviewAllTotals } from '../../lib/studyBudget';
+import { useDueCardsFocusedCrossDeck } from '../../hooks/useDecks';
+import { useTodayStudyPlan } from '../../hooks/useTodayStudyPlan';
 import { useAppNavigation } from '../../hooks/useAppNavigation';
-import type { Deck } from '../../lib/types';
+import TodayCta from './TodayCta';
 import './StudyHub.css';
-
-// Rough queue-length → minutes estimate for the pre-session summary. Deliberately
-// conservative; the real pace varies per user and the timer tracks the truth.
-const SECONDS_PER_CARD = 15;
 
 function pct(n: number): string {
     return `${Math.round(n * 100)}%`;
@@ -46,47 +40,19 @@ export default function StudyHub() {
     const { data: intelligence } = useSekelIntelligence(userId);
     const { data: examProfile } = useExamProfile();
     const examKey = examProfile?.exam_key;
-    const { data: activePlan } = useActivePlan(examKey);
-    const { data: planProgress } = usePlanProgress(activePlan?.plan);
-    const effectiveNewPerDay = useEffectivePlan().effectiveNewPerDay;
-    const { data: decks = [] } = useDecks();
-    const { byDeck, isLoading: countsLoading } = useDeckDueCounts();
     const { goToCrossDeckSession } = useAppNavigation();
 
     // Scope: default to the active plan's decks when a plan exists, else all decks.
     // The user can override with the toggle; the override sticks until they leave.
-    const hasPlan = !!activePlan;
+    // The today CTA resolves the same scope through the same hook as the Dashboard.
     const [scopePref, setScopePref] = useState<'plan' | 'all' | null>(null);
-    const scope: 'plan' | 'all' = scopePref ?? (hasPlan ? 'plan' : 'all');
-
-    const planDeckIds = activePlan?.plan.deckFilter ?? null;
-    const scopeDeckIds = scope === 'all' ? null : planDeckIds;
-    const scopedDecks: Deck[] = scopeDeckIds === null
-        ? decks
-        : decks.filter((d) => scopeDeckIds.includes(d.id));
-
-    // When the active plan owns this scope, new cards are a single GLOBAL daily
-    // budget (the session enforces it in fetchDueCardsCrossDeck), so the hub's
-    // "new" figure must be that shared remaining budget — not the per-deck sum,
-    // which would advertise more new cards than the session actually serves.
-    const planScoped = scope === 'plan' && hasPlan;
-    const newDoneToday = planProgress?.studiedToday ?? 0;
-    const planNewTarget = effectiveNewPerDay ?? 0;
-    const globalNewRemaining = planScoped ? Math.max(0, planNewTarget - newDoneToday) : null;
-
-    const deckCounts = scopedDecks.map((deck) => {
-        const s = byDeck.get(deck.id);
-        return {
-            deckId: deck.id,
-            newCount: s?.newCount ?? 0,
-            learningCount: s?.learningCount ?? 0,
-            reviewCount: s?.reviewCount ?? 0,
-        };
-    });
-    const { totalNew, totalLearning, totalReview, reviewAllCount, perDeckActionable } =
-        computeReviewAllTotals(deckCounts, globalNewRemaining);
+    const today = useTodayStudyPlan(scopePref ?? undefined);
+    const {
+        scope, hasPlan, planDeckIds, scopeDeckIds, scopedDecks, planScoped,
+        newDoneToday, planNewTarget, globalNewRemaining, perDeckActionable, caughtUp,
+    } = today;
+    const reviewAllCount = today.dueCount;
     const perDeck = scopedDecks.map((deck) => ({ deck, actionable: perDeckActionable[deck.id] ?? 0 }));
-    const estMinutes = Math.max(1, Math.round((reviewAllCount * SECONDS_PER_CARD) / 60));
 
     // Plain-language note about the plan's daily new-card budget, so a used-up
     // budget reads as "target met" rather than "where did my new cards go?".
@@ -101,12 +67,6 @@ export default function StudyHub() {
                 count: globalNewRemaining,
             }))
         : null;
-
-    // "Caught up" = the day's scheduled obligations are cleared: no new cards left
-    // to introduce and no due reviews. Learning-step cards may still be cycling
-    // (they finish on a minutes timescale) — that's in-flight work, not backlog, so
-    // we treat it as caught up rather than dangling a big "Begin Review All (N)".
-    const caughtUp = !countsLoading && scopedDecks.length > 0 && totalNew === 0 && totalReview === 0;
 
     // Weak-system (Focused) targeting from SEKEL Intelligence.
     const hasClassifications = intelligence?.hasClassifications ?? false;
@@ -179,40 +139,8 @@ export default function StudyHub() {
                 </div>
             )}
 
-            {/* Caught-up banner when the day's scheduled work is done; otherwise the summary triad */}
-            {caughtUp ? (
-                <div className="study-hub__caught-up" data-testid="study-hub-caught-up">
-                    <CheckCircle2 size={22} className="study-hub__caught-up-icon" />
-                    <div>
-                        <p className="study-hub__caught-up-title">
-                            {t('studyHub.caught_up', { defaultValue: "You're caught up for today" })}
-                        </p>
-                        <p className="study-hub__caught-up-desc">
-                            {totalLearning > 0
-                                ? t('studyHub.caught_up_learning', { defaultValue: '{{count}} cards are still finishing their learning steps.', count: totalLearning })
-                                : t('studyHub.caught_up_desc', { defaultValue: "Today's new cards and due reviews are done." })}
-                        </p>
-                    </div>
-                </div>
-            ) : (
-                <div className="study-hub__summary">
-                    <div className="study-hub__stat">
-                        <span className="study-hub__stat-value" style={{ color: 'var(--teal)' }}>{reviewAllCount}</span>
-                        <span className="study-hub__stat-label">{t('studyHub.total_due', { defaultValue: 'cards due' })}</span>
-                    </div>
-                    <div className="study-hub__stat study-hub__stat--split">
-                        <span className="study-hub__split-item"><em>{totalNew}</em> {t('studyHub.split_new', { defaultValue: 'new' })}</span>
-                        <span className="study-hub__split-item"><em>{totalLearning}</em> {t('studyHub.split_learning', { defaultValue: 'learning' })}</span>
-                        <span className="study-hub__split-item"><em>{totalReview}</em> {t('studyHub.split_review', { defaultValue: 'review' })}</span>
-                    </div>
-                    <div className="study-hub__stat">
-                        <span className="study-hub__stat-value study-hub__stat-value--sm">
-                            <Clock size={16} /> {t('studyHub.est_time', { defaultValue: '~{{min}} min', min: estMinutes })}
-                        </span>
-                        <span className="study-hub__stat-label">{t('studyHub.est_label', { defaultValue: 'estimated' })}</span>
-                    </div>
-                </div>
-            )}
+            {/* The one "today" call to action — same component and session as the Dashboard's. */}
+            <TodayCta plan={today} />
 
             {newBudgetNote && (
                 <p className="study-hub__budget-note" style={{ margin: '2px 2px 0', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
@@ -249,8 +177,9 @@ export default function StudyHub() {
                         </div>
                     )}
 
+                    {/* Secondary: the today CTA above is the primary path into this session. */}
                     <button
-                        className={`study-hub__begin ${caughtUp ? 'study-hub__begin--muted' : 'study-hub__begin--primary'}`}
+                        className="study-hub__begin study-hub__begin--muted"
                         onClick={beginReviewAll}
                         disabled={reviewAllCount === 0}
                         data-testid="begin-review-all"

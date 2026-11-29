@@ -14,8 +14,13 @@ interface SessionAnalyticsProps {
     reviewedCount: number;
     userId: string;
     deckName: string;
-    onBack: () => void;
-    onStudyAgain: () => void;
+    onBack?: () => void;
+    onStudyAgain?: () => void;
+    /**
+     * Render only the charts + missed-deck tools, without the page shell and
+     * actions — the session recap (SEKEL-161) shows them as optional detail.
+     */
+    embedded?: boolean;
 }
 
 export function SessionAnalytics({
@@ -25,6 +30,7 @@ export function SessionAnalytics({
     deckName,
     onBack,
     onStudyAgain,
+    embedded = false,
 }: SessionAnalyticsProps) {
     const { t } = useTranslation();
     const { data: analytics, isLoading, isError } = useSessionAnalytics(sessionId, true);
@@ -51,6 +57,77 @@ export function SessionAnalytics({
         }
     }
 
+    const details = (
+        <>
+            {isLoading && (
+                <div className="analytics-loading">
+                    <Loader />
+                    <p className="text-muted">{t('common.loading')}</p>
+                </div>
+            )}
+
+            {isError && (
+                <p className="text-muted analytics-error">{t('study.analytics.no_data')}</p>
+            )}
+
+            {analytics && !isLoading && (
+                <div className="session-analytics">
+                    <h3>{t('study.analytics.title')}</h3>
+
+                    <div className="analytics-charts">
+                        <RetentionTrendChart data={analytics.retentionTrend} />
+                        <RatingDistributionChart data={analytics.ratingDistribution} />
+                        <LapseStatsChart lapseStats={analytics.lapseStats} systemBreakdown={systemBreakdown} />
+                        {analytics.timeStats && (
+                            <TimePerCardChart timeStats={analytics.timeStats} />
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {showMissedDeckButton && !isLoading && (
+                <div className="missed-deck-section">
+                    {!showNameInput ? (
+                        <Button variant="secondary" onClick={() => setShowNameInput(true)}>
+                            {t('study.missed_deck.button', { count: missedCardIds.length })}
+                        </Button>
+                    ) : (
+                        <div className="missed-deck-form">
+                            <input
+                                className="missed-deck-input"
+                                type="text"
+                                value={deckNameInput}
+                                onChange={(e) => setDeckNameInput(e.target.value)}
+                                maxLength={500}
+                                autoFocus
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') handleCreateMissedDeck();
+                                    if (e.key === 'Escape') setShowNameInput(false);
+                                }}
+                            />
+                            <div className="missed-deck-form-actions">
+                                <Button
+                                    variant="primary"
+                                    onClick={handleCreateMissedDeck}
+                                    disabled={!deckNameInput.trim() || createMissedDeck.isPending}
+                                >
+                                    {createMissedDeck.isPending ? t('common.loading') : t('study.missed_deck.create')}
+                                </Button>
+                                <Button variant="secondary" onClick={() => setShowNameInput(false)}>
+                                    {t('common.cancel')}
+                                </Button>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            )}
+        </>
+    );
+
+    if (embedded) {
+        return <div className="session-analytics-embedded" data-testid="session-analytics-embedded">{details}</div>;
+    }
+
     return (
         <div className="study-session" data-testid="study-session">
             <div className="study-complete" data-testid="study-complete">
@@ -60,68 +137,7 @@ export function SessionAnalytics({
                     {t('study.cards_studied')}: {reviewedCount}
                 </p>
 
-                {isLoading && (
-                    <div className="analytics-loading">
-                        <Loader />
-                        <p className="text-muted">{t('common.loading')}</p>
-                    </div>
-                )}
-
-                {isError && (
-                    <p className="text-muted analytics-error">{t('study.analytics.no_data')}</p>
-                )}
-
-                {analytics && !isLoading && (
-                    <div className="session-analytics">
-                        <h3>{t('study.analytics.title')}</h3>
-
-                        <div className="analytics-charts">
-                            <RetentionTrendChart data={analytics.retentionTrend} />
-                            <RatingDistributionChart data={analytics.ratingDistribution} />
-                            <LapseStatsChart lapseStats={analytics.lapseStats} systemBreakdown={systemBreakdown} />
-                            {analytics.timeStats && (
-                                <TimePerCardChart timeStats={analytics.timeStats} />
-                            )}
-                        </div>
-                    </div>
-                )}
-
-                {showMissedDeckButton && !isLoading && (
-                    <div className="missed-deck-section">
-                        {!showNameInput ? (
-                            <Button variant="secondary" onClick={() => setShowNameInput(true)}>
-                                {t('study.missed_deck.button', { count: missedCardIds.length })}
-                            </Button>
-                        ) : (
-                            <div className="missed-deck-form">
-                                <input
-                                    className="missed-deck-input"
-                                    type="text"
-                                    value={deckNameInput}
-                                    onChange={(e) => setDeckNameInput(e.target.value)}
-                                    maxLength={500}
-                                    autoFocus
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter') handleCreateMissedDeck();
-                                        if (e.key === 'Escape') setShowNameInput(false);
-                                    }}
-                                />
-                                <div className="missed-deck-form-actions">
-                                    <Button
-                                        variant="primary"
-                                        onClick={handleCreateMissedDeck}
-                                        disabled={!deckNameInput.trim() || createMissedDeck.isPending}
-                                    >
-                                        {createMissedDeck.isPending ? t('common.loading') : t('study.missed_deck.create')}
-                                    </Button>
-                                    <Button variant="secondary" onClick={() => setShowNameInput(false)}>
-                                        {t('common.cancel')}
-                                    </Button>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                )}
+                {details}
 
                 <div className="complete-actions">
                     <Button variant="secondary" onClick={onBack}>

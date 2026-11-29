@@ -256,6 +256,8 @@ interface ElectronDB {
     fetchDueCardsCrossDeck: (userId: string, deckIds: string[] | null, dailyNewLimit?: number, dailyReviewLimit?: number, examKey?: string, globalNewLimit?: number) => Promise<CardWithNote[]>;
     fetchDueCardsFocusedCrossDeck: (userId: string, deckIds: string[] | null, systemKeys: string[], examKey: string, dailyNewLimit?: number, dailyReviewLimit?: number) => Promise<CardWithNote[]>;
     fetchAllCardsForStudy: (deckId: string, limit?: number) => Promise<CardWithNote[]>;
+    fetchCardsByIds:       (userId: string, cardIds: string[]) => Promise<CardWithNote[]>;
+    countDueInWindow:      (userId: string, deckIds: string[] | null, fromISO: string, toISO: string) => Promise<number>;
     fetchAllCardsForDeck:  (deckId: string) => Promise<CardWithNote[]>;
     updateCardAfterReview: (cardId: string, updates: Partial<Card>) => Promise<Card>;
     createCard:            (card: CardInsert) => Promise<Card>;

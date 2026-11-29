@@ -102,6 +102,17 @@ export function setupDatabaseHandlers(): void {
     instrumentedHandle('db:fetchDueCardsFocusedCrossDeck', (_e, userId: string, deckIds: string[] | null, systemKeys: string[], examKey: string, dailyNewLimit?: number, dailyReviewLimit?: number) =>
         dbService.fetchDueCardsFocusedCrossDeck(userId, deckIds, systemKeys, examKey, dailyNewLimit, dailyReviewLimit));
 
+    instrumentedHandle('db:fetchCardsByIds', (_e, userId: string, cardIds: unknown) =>
+        dbService.fetchCardsByIds(userId, Array.isArray(cardIds) ? cardIds.filter((id): id is string => typeof id === 'string') : []));
+
+    instrumentedHandle('db:countDueInWindow', (_e, userId: string, deckIds: unknown, fromISO: string, toISO: string) =>
+        dbService.countDueInWindow(
+            userId,
+            Array.isArray(deckIds) ? deckIds.filter((id): id is string => typeof id === 'string') : null,
+            String(fromISO),
+            String(toISO),
+        ));
+
     instrumentedHandle('db:fetchAllCardsForStudy', (_e, deckId: string, limit?: number) =>
         dbService.fetchAllCardsForStudy(deckId, limit));
 

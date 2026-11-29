@@ -25,7 +25,7 @@ export default function StudySession() {
         : [];
 
     const userId = useAuthStore((s) => s.user?.id ?? '');
-    const { goToDeck } = useAppNavigation();
+    const { goToDeck, goToMissesSession } = useAppNavigation();
     const { data: deck } = useDeck(deckId);
     const { data: examProfile } = useExamProfile();
     const examKey = examProfile?.exam_key;
@@ -56,6 +56,7 @@ export default function StudySession() {
             refetch={() => refetch()}
             createSession={() => createSession.mutateAsync({ userId, deckId }).then((s) => s.id)}
             onExit={() => goToDeck(deckId)}
+            onReviewMisses={(ids) => goToMissesSession(ids, 'all')}
         />
     );
 }

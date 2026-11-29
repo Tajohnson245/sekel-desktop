@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { BookOpen, Zap, CalendarDays, MessageSquare } from 'lucide-react';
+import { Zap, CalendarDays, MessageSquare } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { useProfileStore } from '../../stores/profileStore';
 import { useSekelIntelligence } from '../../hooks/useSekelIntelligence';
@@ -17,6 +17,9 @@ import { localDateKey } from '../../lib/localDate';
 import { getGreeting } from '../../lib/timeOfDay';
 import { computeStreak } from '../../lib/streak';
 import { useAppNavigation } from '../../hooks/useAppNavigation';
+import { useTodayStudyPlan } from '../../hooks/useTodayStudyPlan';
+import { QUICK_SESSION_CARDS } from '../../lib/studyBudget';
+import TodayCta from '../Study/TodayCta';
 import type { Deck } from '../../lib/types';
 import SekelIntelligencePanel, { IntelligenceHiddenBar } from './SekelIntelligencePanel';
 import { FeedbackSection } from '../Profile/FeedbackSection';
@@ -81,9 +84,6 @@ const READINESS_LABEL_KEYS: Record<ReadinessLevel, string> = {
     'needs-work': 'dashboard.readiness_needs_work',
     'no-data':    'dashboard.readiness_no_data',
 };
-
-/** Roughly five minutes at the Study Hub's 15 s/card estimate. */
-const CATCH_UP_CARDS = 20;
 
 // ── Zone 4 — Per-deck health row ─────────────────────────────────────────────
 
@@ -168,6 +168,8 @@ export default function Dashboard() {
     const { data: todaySummary }                          = useTodaySummary(userId);
     const { data: decks = [] }                            = useDecks();
     const { data: reviewHistory = [] }                    = useReviewHistory(userId);
+    // The one "today" CTA — same resolution and session as the Study Hub's.
+    const todayPlan                                       = useTodayStudyPlan();
 
     // ── Derived values ────────────────────────────────────────────────────────
     const intelligenceEnabled = profile?.intelligence_enabled ?? true;
@@ -233,6 +235,9 @@ export default function Dashboard() {
                     ✦ {t('dashboard.generate_cards')}
                 </button>
             </div>
+
+            {/* ── Today's one call to action (SEKEL-161) ─────────────────────── */}
+            <TodayCta plan={todayPlan} />
 
             {/* ── Exam hero (teal feature panel, spec §7.1) ─────────────────── */}
             {hasExamDate ? (
@@ -309,8 +314,8 @@ export default function Dashboard() {
             <StreakPanel
                 streak={streak}
                 today={todayKey}
-                onStartStudy={() => goToStudyHub()}
-                onCatchUp={() => goToCrossDeckSession({ scope: hasActivePlan ? 'plan' : 'all', limit: CATCH_UP_CARDS })}
+                onStartStudy={() => goToCrossDeckSession({ scope: todayPlan.scope })}
+                onCatchUp={() => goToCrossDeckSession({ scope: todayPlan.scope, limit: QUICK_SESSION_CARDS })}
             />
 
             {/* ── Zone 2: SEKEL Intelligence ────────────────────────────────── */}
@@ -478,13 +483,6 @@ export default function Dashboard() {
             <section className="dash-section" data-tour-id="dashboard-quick-actions">
                 <h3 className="dash-section__title">{t('dashboard.quick_actions')}</h3>
                 <div className="dash-quick-actions__grid">
-                    <button
-                        className="db-action-btn"
-                        onClick={() => goToStudyHub()}
-                    >
-                        <BookOpen size={15} />
-                        {t('dashboard.action_start_session')}
-                    </button>
                     <button
                         className="db-action-btn"
                         onClick={() => navigate('/documents')}
