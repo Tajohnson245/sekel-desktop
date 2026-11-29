@@ -223,6 +223,13 @@ export interface Review {
     ease_factor_after: number | null;
     review_type: number | null;
 
+    /**
+     * Pre-reveal confidence (SEKEL-168): 1 = sure, 0 = unsure, null = not
+     * asked. A tag for calibration feedback only; FSRS never reads it.
+     * Optional on the type: older rows/payloads lack it.
+     */
+    confidence?: number | null;
+
     created_at: string;
 }
 

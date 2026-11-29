@@ -13,7 +13,7 @@ import { exportDeckAsApkg, getExportableCardCount } from '../main/export/index';
 import { exportAsSekel } from '../main/export/sekel';
 import { getSekelImportSummary, importSekelFile } from '../main/import/sekel';
 import { updateCardTriage, unsuspendDeck } from '../main/db/cardTriage';
-import { fetchTrueRetention, fetchDueForecast, simulateRetentionWorkload, clearWorkloadCache } from '../main/db/retentionService';
+import { fetchTrueRetention, fetchDueForecast, simulateRetentionWorkload, clearWorkloadCache, fetchConfidenceCalibration } from '../main/db/retentionService';
 import { sanitizeTriagePatch } from '../lib/cardTriage';
 import { searchNotes } from '../main/db/noteSearch';
 import { saveDrafts, deleteDrafts, acceptDrafts, fetchNoteSource } from '../main/db/draftService';
@@ -91,6 +91,10 @@ export function setupDatabaseHandlers(): void {
     // SEKEL-163: true retention vs target, due forecast, workload preview.
     instrumentedHandle('db:fetchTrueRetention', (_e, userId: string, months?: number) =>
         fetchTrueRetention(userId, typeof months === 'number' ? months : 6));
+
+    // SEKEL-168: confidence calibration (Sure vs Unsure accuracy).
+    instrumentedHandle('db:fetchConfidenceCalibration', (_e, userId: string, days?: number) =>
+        fetchConfidenceCalibration(userId, typeof days === 'number' && Number.isFinite(days) ? days : 30));
 
     instrumentedHandle('db:fetchDueForecast', (_e, userId: string, days?: number) =>
         fetchDueForecast(userId, typeof days === 'number' ? days : 30));

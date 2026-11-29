@@ -265,6 +265,12 @@ export const insertReviewRules: Rule[] = [
         check: (v) => v === undefined || v === null || (isFiniteNumber(v) && v >= 0),
         message: "field 'review_duration_ms' must be a non-negative number or null",
     },
+    {
+        // Pre-reveal confidence (SEKEL-168): 1 sure, 0 unsure, absent / null not asked.
+        field: 'confidence',
+        check: (v) => v === undefined || v === null || v === 0 || v === 1,
+        message: "field 'confidence' must be 0, 1 or null",
+    },
 ];
 
 // ── Schema: createDeckFromMissedCards ───────────────────────────────

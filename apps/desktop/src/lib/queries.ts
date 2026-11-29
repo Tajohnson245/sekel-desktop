@@ -93,6 +93,7 @@ export const fetchCardCountsByMaturity = (userId: string, deckId?: string) => db
 export const fetchRetentionByMaturity = (userId: string, days?: number) => db().fetchRetentionByMaturity(userId, days);
 export const fetchTrueRetention = (userId: string, months?: number) => db().fetchTrueRetention(userId, months);
 export const fetchDueForecast = (userId: string, days?: number) => db().fetchDueForecast(userId, days);
+export const fetchConfidenceCalibration = (userId: string, days?: number) => db().fetchConfidenceCalibration(userId, days);
 export const simulateRetentionWorkload = (userId: string, retentions: number[], opts?: { newPerDay?: number; days?: number }) =>
     db().simulateRetentionWorkload(userId, retentions, opts);
 export const fetchSessionClassificationBreakdown = (sessionId: string) => db().fetchSessionClassificationBreakdown(sessionId);

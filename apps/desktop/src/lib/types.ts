@@ -207,6 +207,9 @@ export interface Review {
     ease_factor_after: number | null;
     review_type: number | null;
 
+    /** Pre-reveal confidence (SEKEL-168): 1 sure, 0 unsure, null not asked. Never feeds FSRS. */
+    confidence?: number | null;
+
     created_at: string;
 }
 

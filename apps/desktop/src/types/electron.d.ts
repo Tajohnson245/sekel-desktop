@@ -15,8 +15,9 @@ import type { PlanNewScope } from '../lib/types';
 import type { TrueRetentionSummary } from '../lib/retentionStats';
 import type { DueForecast } from '../main/db/retentionService';
 import type { WorkloadResult } from '../lib/workloadSim';
+import type { CalibrationSummary } from '../lib/confidence';
 
-export type { TrueRetentionSummary, DueForecast, WorkloadResult };
+export type { TrueRetentionSummary, DueForecast, WorkloadResult, CalibrationSummary };
 
 export type AnkiFormat = 'legacy2' | 'legacy1';
 
@@ -255,6 +256,7 @@ interface ElectronDB {
     fetchRetentionByMaturity:             (userId: string, days?: number) => Promise<RetentionByMaturity>;
     fetchTrueRetention:                  (userId: string, months?: number) => Promise<TrueRetentionSummary>;
     fetchDueForecast:                    (userId: string, days?: number) => Promise<DueForecast>;
+    fetchConfidenceCalibration:          (userId: string, days?: number) => Promise<CalibrationSummary>;
     simulateRetentionWorkload:           (userId: string, retentions: number[], opts?: { newPerDay?: number; days?: number }) => Promise<WorkloadResult[]>;
     fetchSessionClassificationBreakdown: (sessionId: string) => Promise<MissedSystemBreakdown[]>;
     fetchMissedCardStats:                (userId: string, examKey: string, days: DateRangeDays) => Promise<MissedCardStats>;

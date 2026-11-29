@@ -9,6 +9,7 @@ import { bucketDueForecast, type ForecastDay } from '../../lib/dueForecast';
 import { simulateWorkload, type SimCard, type WorkloadResult } from '../../lib/workloadSim';
 import { clampTargetRetention } from '../../lib/fsrs';
 import { localDateKey } from '../../lib/localDate';
+import { summarizeCalibration, type CalibrationRow, type CalibrationSummary } from '../../lib/confidence';
 
 /** Review-state reviews from the start of the month `months - 1` months ago. */
 export function fetchTrueRetention(userId: string, months = 6): TrueRetentionSummary {
@@ -24,6 +25,21 @@ export function fetchTrueRetention(userId: string, months = 6): TrueRetentionSum
         WHERE r.user_id = ? AND r.review_time >= ? AND r.state_before = 'review'
     `).all(userId, since.toISOString()) as RetentionReviewRow[];
     return summarizeTrueRetention(rows, now, m);
+}
+
+/**
+ * Confidence calibration (SEKEL-168): reviews from the last `days` days that
+ * carry a pre-reveal confidence tag, summarized by lib/confidence.
+ */
+export function fetchConfidenceCalibration(userId: string, days = 30): CalibrationSummary {
+    const d = Math.max(1, Math.min(365, Math.floor(days)));
+    const since = new Date(Date.now() - d * 86_400_000).toISOString();
+    const rows = getDb().prepare(`
+        SELECT r.confidence, r.rating
+        FROM reviews r
+        WHERE r.user_id = ? AND r.review_time >= ? AND r.confidence IS NOT NULL
+    `).all(userId, since) as CalibrationRow[];
+    return summarizeCalibration(rows, d);
 }
 
 export interface DueForecast {

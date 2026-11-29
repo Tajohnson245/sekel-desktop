@@ -19,6 +19,8 @@ export interface InsertReviewParams {
     interval_before?: number | null;
     ease_factor_after?: number | null;
     review_type?: number | null;
+    /** Pre-reveal confidence (SEKEL-168): 1 sure, 0 unsure, null / absent not asked. */
+    confidence?: 0 | 1 | null;
 }
 
 export interface ReviewDayCount {
@@ -48,6 +50,8 @@ export async function insertReview(client: SupabaseClient, params: InsertReviewP
             interval_before: params.interval_before ?? null,
             ease_factor_after: params.ease_factor_after ?? null,
             review_type: params.review_type ?? null,
+            // Only sent when asked, so a project without the column still accepts the insert.
+            ...(params.confidence != null ? { confidence: params.confidence } : {}),
         } as ReviewInsert)
         .select()
         .single();

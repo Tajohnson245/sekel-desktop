@@ -1393,4 +1393,14 @@ export const MIGRATIONS: string[] = [
             user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
     END;
     `,
+    // Migration — pre-reveal confidence (SEKEL-168). When "Ask how sure I am
+    // before revealing" is on, the study screen asks Sure / Unsure before the
+    // answer shows. The answer lands on the review row it belongs to:
+    //   • confidence — 1 sure, 0 unsure, NULL not asked (setting off, or Space
+    //                  revealed without choosing). It never feeds FSRS; the
+    //                  4-button grade still schedules the card.
+    // Same row as the review, so Undo (which deletes the row) removes it too.
+    `
+    ALTER TABLE reviews ADD COLUMN confidence INTEGER;
+    `,
 ];

@@ -1250,8 +1250,8 @@ export function insertReview(params: InsertReviewParams): Review {
             state_before, stability_before, difficulty_before,
             state_after, stability_after, difficulty_after,
             scheduled_days, session_id, deck_id, review_index,
-            interval_before, ease_factor_after, review_type, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            interval_before, ease_factor_after, review_type, confidence, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
         id, params.user_id, params.card_id, params.rating, now,
         params.review_duration_ms ?? null,
@@ -1259,6 +1259,7 @@ export function insertReview(params: InsertReviewParams): Review {
         params.state_after, params.stability_after, params.difficulty_after,
         params.scheduled_days, params.session_id, params.deck_id, params.review_index,
         params.interval_before ?? null, params.ease_factor_after ?? null, params.review_type ?? null,
+        params.confidence ?? null,
         now,
     );
     return getDb().prepare('SELECT * FROM reviews WHERE id = ?').get(id) as Review;
