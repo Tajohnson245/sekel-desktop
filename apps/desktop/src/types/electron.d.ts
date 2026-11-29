@@ -5,7 +5,7 @@ import type {
     Card, CardInsert, CardWithNote,
     Review,
     DeckSession, SessionAnalytics,
-    DraftCard, DraftCardInsert,
+    DraftCard, DraftCardInsert, NoteSource,
     InsertReviewParams, ReviewDayCount,
     TodaySummary, CardCountsByMaturity, RetentionByMaturity,
     MissedSystemBreakdown, MissedCardStats, MissRateTrendPoint, DateRangeDays,
@@ -157,6 +157,8 @@ export interface GeneratedCard {
     /** Carries the source format so the persistence layer can store it on the
      *  note, and renderers can apply format-specific styling. */
     format?: CardFormat;
+    /** Id of the chunk the card was generated from (SEKEL-165 source links). */
+    chunkId?: number;
 }
 
 export interface GenerationResult {
@@ -308,6 +310,13 @@ interface ElectronDB {
     updateDraft:           (id: string, updates: Partial<Pick<DraftCard, 'front' | 'back'>>) => Promise<DraftCard>;
     deleteDraft:           (id: string) => Promise<void>;
     clearDrafts:           (userId: string) => Promise<void>;
+    /** Saves a whole generation run (or restores rejected drafts) in one transaction. */
+    saveDrafts:            (userId: string, drafts: DraftCardInsert[]) => Promise<DraftCard[]>;
+    deleteDrafts:          (userId: string, ids: string[]) => Promise<number>;
+    /** Accepts drafts into a deck as notes (format + source carried over) and deletes them. */
+    acceptDrafts:          (userId: string, ids: string[], deckId: string) => Promise<{ cardIds: string[]; accepted: number }>;
+    /** A note's source link (SEKEL-165), or null when it has none. */
+    fetchNoteSource:       (noteId: string) => Promise<NoteSource | null>;
     // Export
     exportDeck:            (deckId: string, userId: string) => Promise<string | null>;
     getExportableCardCount: (deckId: string) => Promise<{ ankiCards: number; sekelCards: number }>;

@@ -83,6 +83,10 @@ export interface Note {
     format: CardFormat | null;
     anki_id: number | null;
     anki_guid: string | null;
+    /** Source link (SEKEL-165): document name, JSON locator, ≤600-char excerpt. */
+    source_doc_name?: string | null;
+    source_ref?: string | null;
+    source_excerpt?: string | null;
     created_at: string;
     updated_at: string;
 }
@@ -410,8 +414,23 @@ export interface DraftCard {
     front: string;
     back: string;
     source: string | null;
+    /** Card format the draft was generated as (SEKEL-165); null = basic. */
+    format?: CardFormat | null;
+    source_doc_name?: string | null;
+    source_ref?: string | null;
+    source_excerpt?: string | null;
     created_at: string;
+    updated_at?: string | null;
 }
 
-export type DraftCardInsert = Pick<DraftCard, 'front' | 'back'> & { source?: string | null };
+export type DraftCardInsert = Pick<DraftCard, 'front' | 'back'> & {
+    source?: string | null;
+    format?: CardFormat | null;
+    source_doc_name?: string | null;
+    source_ref?: string | null;
+    source_excerpt?: string | null;
+    /** Restoring a rejected draft (undo) keeps its id and creation time. */
+    id?: string;
+    created_at?: string;
+};
 

@@ -88,11 +88,25 @@ export interface Note {
     anki_id: number | null;
     anki_guid: string | null;
     anki_meta: string | null;
+    // Source link (SEKEL-165). Optional on the type: older rows/payloads lack them.
+    /** Name of the document / video an AI card was generated from. */
+    source_doc_name?: string | null;
+    /** JSON locator: { page?, slide?, chunk?, start?, end? } (offsets into the chunk). */
+    source_ref?: string | null;
+    /** ≤600-char excerpt of the source the card was generated from. */
+    source_excerpt?: string | null;
     created_at: string;
     updated_at: string;
 }
 
 export type NoteInsert = Omit<Note, 'id' | 'created_at' | 'updated_at' | 'anki_id' | 'anki_guid' | 'anki_meta' | 'format'> & { anki_id?: number | null; anki_guid?: string | null; anki_meta?: string | null; format?: CardFormat | null };
+
+/** The source columns of a note or draft (SEKEL-165). */
+export interface NoteSource {
+    source_doc_name: string | null;
+    source_ref: string | null;
+    source_excerpt: string | null;
+}
 export type NoteUpdate = Partial<Omit<Note, 'id' | 'user_id' | 'created_at' | 'updated_at'>>;
 
 // ─────────────────────────────────────────────────────────────────
@@ -361,10 +375,25 @@ export interface DraftCard {
     front: string;
     back: string;
     source: string | null;
+    /** Card format the draft was generated as (SEKEL-165); null = basic. */
+    format?: CardFormat | null;
+    source_doc_name?: string | null;
+    source_ref?: string | null;
+    source_excerpt?: string | null;
     created_at: string;
+    updated_at?: string | null;
 }
 
-export type DraftCardInsert = Pick<DraftCard, 'front' | 'back'> & { source?: string | null };
+export type DraftCardInsert = Pick<DraftCard, 'front' | 'back'> & {
+    source?: string | null;
+    format?: CardFormat | null;
+    source_doc_name?: string | null;
+    source_ref?: string | null;
+    source_excerpt?: string | null;
+    /** Restoring a rejected draft (undo) keeps its id and creation time. */
+    id?: string;
+    created_at?: string;
+};
 
 // ─────────────────────────────────────────────────────────────────
 // User Profile

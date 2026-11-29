@@ -94,6 +94,10 @@ export const SYNC_TABLES: SyncTable[] = [
             { name: 'anki_guid', type: 'text' },
             { name: 'anki_meta', type: 'json' },
             { name: 'format', type: 'text' },
+            // Source link (SEKEL-165; supabase/migrations/*_source_linked_cards.sql).
+            { name: 'source_doc_name', type: 'text' },
+            { name: 'source_ref', type: 'text' },
+            { name: 'source_excerpt', type: 'text' },
         ],
     },
     {
@@ -167,6 +171,11 @@ export const SYNC_TABLES: SyncTable[] = [
             { name: 'source', type: 'text' },
             ts('created_at'),
             ts('updated_at', false),
+            // SEKEL-165: format + source link, carried to the note on accept.
+            { name: 'format', type: 'text' },
+            { name: 'source_doc_name', type: 'text' },
+            { name: 'source_ref', type: 'text' },
+            { name: 'source_excerpt', type: 'text' },
         ],
     },
     {

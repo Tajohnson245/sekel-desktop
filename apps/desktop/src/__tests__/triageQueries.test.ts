@@ -207,7 +207,7 @@ describe('triage writes', () => {
 describe('migration 28 (card triage)', () => {
     it('adds the columns, suspends cards Anki had suspended, and marks existing leeches', () => {
         h.db.close();
-        h.db = setupDb(MIGRATIONS.length - 1);
+        h.db = setupDb(27); // schema just before migration 28
         const ins = h.db.prepare(`INSERT INTO cards (id, user_id, note_id, state, due, lapses, anki_meta, created_at, updated_at)
                                   VALUES (?, 'u1', 'n', 'review', ?, ?, ?, ?, ?)`);
         ins.run('anki-susp', PAST, 0, JSON.stringify({ queue: -1, mod: 1 }), TS, TS);
