@@ -157,3 +157,100 @@
   color:       var(--mist);
   margin-top:  var(--space-sm);
 }
+
+/* ── Confidence calibration (SEKEL-168) ─────────────────────────────────── */
+
+.calibration__head {
+  display:         flex;
+  align-items:     center;
+  justify-content: space-between;
+  gap:             var(--space-md);
+}
+
+.calibration__ranges {
+  display: inline-flex;
+  gap:     4px;
+}
+
+.calibration__range {
+  height:        24px;
+  padding:       0 10px;
+  border-radius: 999px;
+  border:        1px solid var(--border);
+  background:    transparent;
+  color:         var(--mist);
+  font-family:   var(--font-mono);
+  font-size:     11px;
+  cursor:        pointer;
+}
+
+.calibration__range.is-active {
+  background: var(--panel-2);
+  color:      var(--paper);
+}
+
+.calibration__meters {
+  display:        flex;
+  flex-direction: column;
+  gap:            var(--space-md);
+  margin:         0 0 var(--space-md) 0;
+}
+
+.calibration__row-head {
+  display:         flex;
+  justify-content: space-between;
+  align-items:     baseline;
+  margin-bottom:   4px;
+}
+
+.calibration__row-label {
+  font-size: 13px;
+  color:     var(--paper);
+}
+
+.calibration__row-value {
+  font-family: var(--font-display);
+  font-size:   22px;
+  color:       var(--paper);
+}
+
+.calibration__track {
+  height:        8px;
+  border-radius: 4px;
+  background:    var(--panel-2);
+  overflow:      hidden;
+}
+
+.calibration__fill {
+  display:       block;
+  height:        100%;
+  border-radius: 4px;
+}
+
+.calibration__fill--sure   { background: var(--teal); }
+.calibration__fill--unsure { background: var(--mist); }
+
+.calibration__row-sub {
+  font-family: var(--font-mono);
+  font-size:   11px;
+  color:       var(--mist);
+}
+
+.calibration__misses {
+  font-size: 13px;
+  color:     var(--mist);
+  margin:    0 0 var(--space-sm) 0;
+}
+
+.calibration__misses strong {
+  color: var(--paper);
+}
+
+.calibration__empty {
+  font-size: 13px;
+  color:     var(--mist);
+}
+
+.calibration__empty p {
+  margin: 0 0 var(--space-sm) 0;
+}

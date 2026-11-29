@@ -24,6 +24,7 @@ import { Tabs, TabList, Tab, TabPanel, Select, Button } from '../UI';
 import { MissedTopicsBreakdown } from './MissedTopicsBreakdown';
 import { TrueRetentionCard } from './TrueRetentionCard';
 import { DueForecastPanel } from './DueForecastPanel';
+import { CalibrationCard } from './CalibrationCard';
 import type { DateRangeDays } from '../../lib/queries';
 import './StatisticsPage.css';
 
@@ -105,6 +106,8 @@ export default function StatisticsPage() {
                         </div>
 
                         <DueForecastPanel />
+
+                        <CalibrationCard />
 
                         <div className="stats-row">
                             {cardCounts && <CardCountsPieChart data={cardCounts} />}
