@@ -14,6 +14,7 @@ import { ExamOnboardingModal } from '../../ExamOnboarding/ExamOnboardingModal';
 import { useUiPrefsStore } from '../../../stores/uiPrefsStore';
 import { BREAK_INTERVAL_OPTIONS, normalizeBreakInterval } from '../../../lib/focusSession';
 import { RetentionTargetSetting } from './RetentionTargetSetting';
+import { PersonalizeSchedulingSetting } from './PersonalizeSchedulingSetting';
 import { StudyPlanSetting } from './StudyPlanSetting';
 
 /** Bounds for the per-card time limit (seconds). */
@@ -360,6 +361,9 @@ export function StudyTab() {
 
                 {/* Desired retention + workload preview (SEKEL-163) */}
                 <RetentionTargetSetting />
+
+                {/* Personalized FSRS parameters (SEKEL-170) */}
+                <PersonalizeSchedulingSetting />
 
                 {/* Classify Cards */}
                 <div className="profile-field profile-field--full">

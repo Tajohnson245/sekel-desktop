@@ -254,3 +254,69 @@
 .calibration__empty p {
   margin: 0 0 var(--space-sm) 0;
 }
+
+/* ── Personalize scheduling (SEKEL-170) ──────────────────────────── */
+.fsrs-personalize__locked {
+  margin-top: 4px;
+  font-size:  13px;
+  color:      var(--mist);
+}
+
+.fsrs-personalize__progress {
+  display:        flex;
+  flex-direction: column;
+  gap:            6px;
+  margin-top:     0.75rem;
+  font-size:      13px;
+}
+
+.fsrs-personalize__result {
+  margin:      0.75rem 0 0;
+  font-size:   14px;
+  font-weight: 600;
+  color:       var(--teal);
+}
+
+.fsrs-personalize__error {
+  margin:    0.75rem 0 0;
+  font-size: 13px;
+  color:     var(--red, #e5484d);
+}
+
+.fsrs-personalize__metrics {
+  margin-top: 0.75rem;
+  font-size:  13px;
+}
+
+.fsrs-personalize__metrics table {
+  border-collapse: collapse;
+  margin:          6px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.fsrs-personalize__metrics th,
+.fsrs-personalize__metrics td {
+  padding:    4px 16px 4px 0;
+  text-align: left;
+  font-weight: 400;
+}
+
+.fsrs-personalize__metrics thead th {
+  color:     var(--mist);
+  font-size: 12px;
+}
+
+.fsrs-personalize__metrics td:last-child {
+  color:       var(--paper);
+  font-weight: 600;
+}
+
+.fsrs-personalize__metrics-caption {
+  font-size: 12px;
+}
+
+.fsrs-personalize__actions {
+  display:    flex;
+  gap:        var(--space-sm, 8px);
+  margin-top: 0.75rem;
+}

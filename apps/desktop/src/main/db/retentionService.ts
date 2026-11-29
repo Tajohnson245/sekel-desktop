@@ -8,6 +8,7 @@ import { summarizeTrueRetention, type RetentionReviewRow, type TrueRetentionSumm
 import { bucketDueForecast, type ForecastDay } from '../../lib/dueForecast';
 import { simulateWorkload, type SimCard, type WorkloadResult } from '../../lib/workloadSim';
 import { clampTargetRetention } from '../../lib/fsrs';
+import { normalizeWeights } from '../../lib/fsrsPersonalization';
 import { localDateKey } from '../../lib/localDate';
 import { summarizeCalibration, type CalibrationRow, type CalibrationSummary } from '../../lib/confidence';
 
@@ -110,26 +111,30 @@ function loadSimCards(userId: string): { cards: SimCard[]; newAvailable: number 
 }
 
 /**
- * Average reviews/day over the next `days` days for each candidate retention.
- * Results are cached per user/day/retention/pace for five minutes, so moving
- * the slider back and forth doesn't re-simulate.
+ * Average reviews/day over the next `days` days for each candidate retention,
+ * simulated with the given FSRS-6 weights (`w`: the user's personalized
+ * parameters, SEKEL-170) or the defaults. Results are cached per
+ * user/day/retention/pace/weights for five minutes, so moving the slider back
+ * and forth doesn't re-simulate.
  */
 export function simulateRetentionWorkload(
     userId: string,
     retentions: number[],
-    opts: { newPerDay?: number; days?: number } = {},
+    opts: { newPerDay?: number; days?: number; w?: readonly number[] | null } = {},
 ): WorkloadResult[] {
     const days = Math.max(7, Math.min(90, Math.floor(opts.days ?? 30)));
     const newPerDay = Math.max(0, Math.min(9999, Math.floor(opts.newPerDay ?? 20)));
     const unique = Array.from(new Set(retentions.map(clampTargetRetention))).slice(0, 8);
+    const w = normalizeWeights(opts.w);
+    const wKey = w ? w.map((x) => x.toFixed(4)).join(',') : 'default';
     const data = loadSimCards(userId);
     const dayKey = localDateKey(new Date());
     const now = Date.now();
     return unique.map((r) => {
-        const key = `${userId}|${dayKey}|${r}|${newPerDay}|${days}`;
+        const key = `${userId}|${dayKey}|${r}|${newPerDay}|${days}|${wKey}`;
         const hit = cache.get(key);
         if (hit && now - hit.at < CACHE_TTL_MS) return hit.result;
-        const result = simulateWorkload({ cards: data.cards, newAvailable: data.newAvailable, newPerDay, days }, r);
+        const result = simulateWorkload({ cards: data.cards, newAvailable: data.newAvailable, newPerDay, days, w }, r);
         cache.set(key, { at: now, result });
         if (cache.size > 200) cache.delete(cache.keys().next().value as string);
         return result;

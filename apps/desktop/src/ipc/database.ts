@@ -14,6 +14,7 @@ import { exportAsSekel } from '../main/export/sekel';
 import { getSekelImportSummary, importSekelFile } from '../main/import/sekel';
 import { updateCardTriage, unsuspendDeck } from '../main/db/cardTriage';
 import { fetchTrueRetention, fetchDueForecast, simulateRetentionWorkload, clearWorkloadCache, fetchConfidenceCalibration } from '../main/db/retentionService';
+import { normalizeWeights } from '../lib/fsrsPersonalization';
 import { sanitizeTriagePatch } from '../lib/cardTriage';
 import { searchNotes } from '../main/db/noteSearch';
 import { saveDrafts, deleteDrafts, acceptDrafts, fetchNoteSource } from '../main/db/draftService';
@@ -99,11 +100,13 @@ export function setupDatabaseHandlers(): void {
     instrumentedHandle('db:fetchDueForecast', (_e, userId: string, days?: number) =>
         fetchDueForecast(userId, typeof days === 'number' ? days : 30));
 
-    instrumentedHandle('db:simulateRetentionWorkload', (_e, userId: string, retentions: unknown, opts?: { newPerDay?: unknown; days?: unknown }) => {
+    instrumentedHandle('db:simulateRetentionWorkload', (_e, userId: string, retentions: unknown, opts?: { newPerDay?: unknown; days?: unknown; w?: unknown }) => {
         const list = Array.isArray(retentions) ? retentions.filter((r): r is number => typeof r === 'number') : [];
         return simulateRetentionWorkload(userId, list, {
             newPerDay: typeof opts?.newPerDay === 'number' ? opts.newPerDay : undefined,
             days: typeof opts?.days === 'number' ? opts.days : undefined,
+            // Personalized FSRS weights (SEKEL-170); anything malformed → defaults.
+            w: normalizeWeights(opts?.w),
         });
     });
 

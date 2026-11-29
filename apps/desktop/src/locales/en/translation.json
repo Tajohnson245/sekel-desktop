@@ -469,7 +469,9 @@
             "leech_edit": "Edit"
         },
         "sc_all": "all shortcuts",
-        "sc_source": "source"
+        "sc_source": "source",
+        "fsrs_target_personalized": "FSRS · personalized · {{percent}}% target",
+        "fsrs_target_personalized_tooltip": "FSRS, with parameters fitted to your own reviews, schedules each card for a {{percent}}% chance you remember it when it comes due."
     },
     "auth": {
         "login": "Login",
@@ -1829,5 +1831,36 @@
         "verdict_overconfident": "When you're sure, you're right only {{sure}}% of the time. You're often surer than your recall — slow down on 'sure' cards.",
         "verdict_underconfident": "You're right {{unsure}}% of the time even when unsure — your doubts are often unfounded. Trust your recall a bit more.",
         "verdict_not_enough_data": "Mark more cards Sure to get a verdict."
+    },
+    "fsrs_personalize": {
+        "title": "Personalize scheduling",
+        "desc": "FSRS can learn how your memory works from your review history and fit its 21 parameters to you, instead of using defaults fitted on other people’s reviews.",
+        "status_default": "Using the default parameters.",
+        "status_personalized": "Personalized on {{date}} from {{n}} reviews.",
+        "locked_one": "Personalization unlocks after {{count}} more review.",
+        "locked_other": "Personalization unlocks after {{count}} more reviews.",
+        "locked_cards": "It also needs reviews on at least {{min}} cards (you have {{n}}).",
+        "phase_preparing": "Reading your review history…",
+        "phase_fitting": "Fitting parameters to your reviews…",
+        "phase_evaluating": "Comparing with the defaults…",
+        "phase_refitting": "Fitting on your full history…",
+        "phase_done": "Done",
+        "optimize": "Optimize now",
+        "reoptimize": "Re-optimize",
+        "reset": "Reset to defaults",
+        "result_adopted": "Your parameters predict your recall {{pct}}% better than the defaults.",
+        "result_adopted_slight": "Your parameters predict your recall a little better than the defaults.",
+        "result_not_better": "The defaults still predict your recall as well or better, so Sekel kept them.",
+        "error": "Optimization failed: {{message}}",
+        "metrics_caption": "Prediction error on your {{n}} most recent reviews (held out from fitting):",
+        "metrics_help": "Lower is better. RMSE (bins) is the gap between predicted and actual recall.",
+        "col_default": "Defaults",
+        "col_yours": "Yours",
+        "metric_log_loss": "Log loss",
+        "metric_rmse": "RMSE (bins)",
+        "future_only": "Only intervals chosen from now on change.",
+        "auto_note": "Sekel re-optimizes quietly about once a month as your history grows.",
+        "toast_auto": "Scheduling re-personalized from {{n}} reviews: {{pct}}% better recall predictions than the defaults.",
+        "toast_auto_slight": "Scheduling re-personalized from {{n}} reviews."
     }
 }

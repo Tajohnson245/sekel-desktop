@@ -41,7 +41,7 @@ vi.mock('../stores/authStore', () => ({
 }));
 // Mutable per test: profile timer settings and the study UI prefs.
 const profile = { show_timer: false, auto_advance_on_timeout: false, max_answer_seconds: 60 };
-const uiPrefs = { minimalStudyView: true, spaceGradesGood: true, desiredRetention: 0.9, breakIntervalMinutes: 0, askConfidence: false };
+const uiPrefs: Record<string, unknown> = { minimalStudyView: true, spaceGradesGood: true, desiredRetention: 0.9, breakIntervalMinutes: 0, askConfidence: false, personalizedFsrs: null };
 vi.mock('../stores/profileStore', () => ({
     useProfileStore: () => ({ profile }),
 }));
@@ -122,7 +122,7 @@ async function rateCurrent(key = '3') {
 beforeEach(() => {
     vi.clearAllMocks();
     Object.assign(profile, { show_timer: false, auto_advance_on_timeout: false, max_answer_seconds: 60 });
-    Object.assign(uiPrefs, { minimalStudyView: true, spaceGradesGood: true, desiredRetention: 0.9, breakIntervalMinutes: 0, askConfidence: false });
+    Object.assign(uiPrefs, { minimalStudyView: true, spaceGradesGood: true, desiredRetention: 0.9, breakIntervalMinutes: 0, askConfidence: false, personalizedFsrs: null });
 });
 const revealed = () => screen.getByTestId('card-front').getAttribute('data-revealed') === 'true';
 afterEach(() => cleanup());
@@ -243,6 +243,16 @@ describe('StudyPlayer grading (SEKEL-159)', () => {
         render(<StudyPlayer {...props()} />);
         await waitFor(() => expect(front()).toBe('A'));
         expect(screen.getByTestId('fsrs-chip').textContent).toBe('FSRS · 95% target');
+    });
+
+    it('says "personalized" on the chip when scheduling with fitted parameters (SEKEL-170)', async () => {
+        uiPrefs.minimalStudyView = false;
+        uiPrefs.personalizedFsrs = { version: 1, w: [], created_at: '2026-11-20T00:00:00.000Z' };
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        const chip = screen.getByTestId('fsrs-chip');
+        expect(chip.textContent).toBe('FSRS · personalized · 90% target');
+        expect(chip.getAttribute('title')).toMatch(/fitted to your own reviews/);
     });
 });
 

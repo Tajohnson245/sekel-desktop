@@ -38,6 +38,8 @@ export interface WorkloadInput {
     newPerDay: number;
     days?: number;
     now?: Date;
+    /** FSRS-6 weights to simulate with (SEKEL-170): null = defaults, omitted = whatever the scheduler uses now. */
+    w?: readonly number[] | null;
 }
 
 export interface WorkloadResult {
@@ -126,7 +128,7 @@ export function simulateWorkload(input: WorkloadInput, retention: number): Workl
     const now = input.now ?? new Date();
     const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     const end = start + days * DAY_MS;
-    const scheduler = createScheduler(retention, { fuzz: false });
+    const scheduler = createScheduler(retention, { fuzz: false, w: input.w });
     // Reviews today happen "now", not at midnight, so retrievability isn't overstated.
     const nowMs = Math.max(start, now.getTime());
 
