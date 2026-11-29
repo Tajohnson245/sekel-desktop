@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testing-library/react';
 import type { CardWithNote } from '../lib/queries';
 
 // ── Mocks: everything around the engine, so the test exercises StudyPlayer's
@@ -523,6 +523,92 @@ describe('StudyPlayer leech prompt', () => {
         expect(screen.getByTestId('leech-chip')).toBeTruthy();
         await rateCurrent('1');
         await waitFor(() => expect(front()).toBe('B'));
+        expect(screen.queryByTestId('leech-prompt')).toBeNull();
+    });
+});
+
+describe('StudyPlayer source link (SEKEL-165)', () => {
+    const SOURCE = {
+        source_doc_name: 'endocrine.pdf',
+        source_ref: JSON.stringify({ chunk: 2, page: 14 }),
+        source_excerpt: 'Insulin is secreted by beta cells of the pancreatic islets.',
+    };
+    const fetchNoteSource = vi.fn(async (noteId: string) => (noteId === 'n-A' ? SOURCE : null));
+
+    function sourcedCard(id: string): CardWithNote {
+        const c = card(id);
+        return { ...c, note: { ...c.note, fields: { Front: `Which cells secrete insulin (${id})?`, Back: 'Beta cells' } } } as CardWithNote;
+    }
+
+    beforeEach(async () => {
+        const { clearNoteSourceCache } = await import('../hooks/useNoteSource');
+        clearNoteSourceCache();
+        fetchNoteSource.mockClear();
+        (window as unknown as { electronAPI: unknown }).electronAPI = { db: { fetchNoteSource } };
+    });
+    afterEach(() => {
+        delete (window as unknown as { electronAPI?: unknown }).electronAPI;
+    });
+
+    it('offers Source only after the reveal, and O opens the excerpt with the answer terms marked', async () => {
+        const p = props({ cards: [sourcedCard('A'), card('B')] });
+        render(<StudyPlayer {...p} />);
+        await waitFor(() => expect(front()).toContain('(A)'));
+        expect(screen.queryByTestId('source-btn')).toBeNull();
+        expect(fetchNoteSource).not.toHaveBeenCalled();
+
+        press(' ');
+        await waitFor(() => expect(screen.getByTestId('source-btn')).toBeTruthy());
+        expect(fetchNoteSource).toHaveBeenCalledWith('n-A');
+
+        press('o');
+        const panel = screen.getByTestId('source-panel');
+        expect(panel.textContent).toContain('endocrine.pdf');
+        expect(panel.textContent).toContain('source.page'); // the page from source_ref
+        const marks = [...panel.querySelectorAll('mark')].map((m) => m.textContent);
+        expect(marks).toEqual(['beta']); // what the answer adds beyond the question
+
+        // Esc closes the popover first, not the session.
+        press('Escape');
+        expect(screen.queryByTestId('source-panel')).toBeNull();
+        expect(p.onExit).not.toHaveBeenCalled();
+        expect(screen.queryByText('Exit session?')).toBeNull();
+
+        fireEvent.click(screen.getByTestId('source-btn'));
+        expect(screen.getByTestId('source-panel')).toBeTruthy();
+    });
+
+    it('shows no Source button for a card without a source, and O does nothing', async () => {
+        render(<StudyPlayer {...props({ cards: [card('B'), card('C')] })} />);
+        await waitFor(() => expect(front()).toBe('B'));
+        press(' ');
+        await waitFor(() => expect(fetchNoteSource).toHaveBeenCalledWith('n-B'));
+        press('o');
+        expect(screen.queryByTestId('source-btn')).toBeNull();
+        expect(screen.queryByTestId('source-panel')).toBeNull();
+    });
+
+    it('closes the popover when the card changes', async () => {
+        render(<StudyPlayer {...props({ cards: [sourcedCard('A'), card('B')] })} />);
+        await waitFor(() => expect(front()).toContain('(A)'));
+        press(' ');
+        await waitFor(() => expect(screen.getByTestId('source-btn')).toBeTruthy());
+        press('o');
+        expect(screen.getByTestId('source-panel')).toBeTruthy();
+        press('3');
+        await waitFor(() => expect(front()).toBe('B'));
+        expect(screen.queryByTestId('source-panel')).toBeNull();
+    });
+
+    it('lets the leech prompt consult the source', async () => {
+        const leech = { ...sourcedCard('A'), lapses: 5 } as CardWithNote;
+        render(<StudyPlayer {...props({ cards: [leech, card('B')] })} />);
+        await waitFor(() => expect(front()).toContain('(A)'));
+        await rateCurrent('1');
+        await waitFor(() => expect(screen.getByTestId('leech-source-btn')).toBeTruthy());
+        press('o');
+        expect(within(screen.getByTestId('leech-prompt')).getByTestId('source-excerpt').textContent).toBe(SOURCE.source_excerpt);
+        press('k');
         expect(screen.queryByTestId('leech-prompt')).toBeNull();
     });
 });

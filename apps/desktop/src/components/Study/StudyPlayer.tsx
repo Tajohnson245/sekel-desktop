@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { ArrowLeft, CheckCircle2, Flag } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Flag, FileText } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useCompleteSession, useRecordReview, useUndoReview } from '../../hooks/useSessions';
 import { useCardTriage } from '../../hooks/useDecks';
@@ -19,6 +19,9 @@ import { sourceKey, isFocusedSource, type StudySource } from './studySource';
 import SessionRecap from './SessionRecap';
 import CardActionsMenu, { type CardAction } from './CardActionsMenu';
 import NoteEditor from '../Card/NoteEditor';
+import SourcePanel from '../Source/SourcePanel';
+import { useNoteSource } from '../../hooks/useNoteSource';
+import { answerHighlightTerms } from '../../lib/draftQuality';
 import {
     FLAG_COLORS, becomesLeech, flagKey, nextFlag, nextLocalDayStartISO, patchQueueCard,
     removeFromQueue, restoreToQueue, triageRevert, type CardTriagePatch,
@@ -303,6 +306,24 @@ export default function StudyPlayer({
     const handleReveal = useCallback(() => setIsRevealed(true), []);
     const handleUnreveal = useCallback(() => setIsRevealed(false), []);
 
+    // Source link (SEKEL-165): after the reveal, an AI card generated from a
+    // document can show the excerpt it came from (button or O).
+    const currentSource = useNoteSource(currentCard?.note_id, isRevealed);
+    const [sourceOpen, setSourceOpen] = useState(false);
+    useEffect(() => { setSourceOpen(false); }, [currentCard?.id, isRevealed]);
+    const leechSource = useNoteSource(leechCard?.note_id, !!leechCard);
+    const [leechSourceOpen, setLeechSourceOpen] = useState(false);
+    useEffect(() => { setLeechSourceOpen(false); }, [leechCard?.id]);
+    const highlightTermsFor = useCallback((c: CardWithNote | null | undefined) => {
+        const f = c?.note?.fields ?? {};
+        const vals = Object.values(f);
+        return answerHighlightTerms({
+            front: String(f.Front ?? vals[0] ?? ''),
+            back: String(f.Back ?? vals[1] ?? ''),
+            format: c?.note?.format ?? null,
+        });
+    }, []);
+
     const handleRate = useCallback(async (rating: Rating) => {
         if (!currentCard || !schedulingOptions || !userId) return;
         if (ratingInFlightRef.current) return;
@@ -576,7 +597,8 @@ export default function StudyPlayer({
             // The leech prompt is modal: E edit, S suspend, K / Enter / Esc keep.
             if (leechCard) {
                 const k = e.key.toLowerCase();
-                if (k === 'e' && plainKey) { e.preventDefault(); openEditor(leechCard); }
+                if (k === 'o' && plainKey && leechSource) { e.preventDefault(); setLeechSourceOpen((v) => !v); }
+                else if (k === 'e' && plainKey) { e.preventDefault(); openEditor(leechCard); }
                 else if (k === 's' && plainKey) { e.preventDefault(); setLeechCard(null); void applyTriage('suspend', leechCard); }
                 else if (k === 'k' || e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); setLeechCard(null); }
                 return;
@@ -584,6 +606,11 @@ export default function StudyPlayer({
             if (menuOpen && e.key === 'Escape') {
                 e.preventDefault();
                 setMenuOpen(false);
+                return;
+            }
+            if (sourceOpen && e.key === 'Escape') {
+                e.preventDefault();
+                setSourceOpen(false);
                 return;
             }
 
@@ -640,6 +667,11 @@ export default function StudyPlayer({
                     setMenuOpen(false);
                     void applyTriage('flag');
                     break;
+                case 'o': case 'O':
+                    if (!plainKey || e.repeat || !isRevealed || !currentSource) return;
+                    e.preventDefault();
+                    setSourceOpen((v) => !v);
+                    break;
                 case 'Escape':
                     e.preventDefault();
                     requestExit();
@@ -649,7 +681,7 @@ export default function StudyPlayer({
         document.addEventListener('keydown', onKeyDown);
         return () => document.removeEventListener('keydown', onKeyDown);
     }, [isComplete, isRevealed, spaceGradesGood, schedulingOptions, handleReveal, handleUnreveal, handleRate, handleUndo, requestExit,
-        editingCard, leechCard, menuOpen, openEditor, applyTriage, undoTriage]);
+        editingCard, leechCard, menuOpen, openEditor, applyTriage, undoTriage, sourceOpen, currentSource, leechSource]);
 
     // Timeout: flip a card whose question is still showing. Once the answer is
     // showing, only the user grades it (the timer must not feed the scheduler
@@ -713,6 +745,28 @@ export default function StudyPlayer({
                             })}
                         </p>
                         <p className="study-leech__preview">{previewText(String(Object.values(leechCard.note?.fields ?? {})[0] ?? ''))}</p>
+                        {leechSource && (
+                            <div className="study-leech__source">
+                                <button
+                                    type="button"
+                                    className="study-source-btn"
+                                    onClick={() => setLeechSourceOpen((v) => !v)}
+                                    aria-expanded={leechSourceOpen}
+                                    data-testid="leech-source-btn"
+                                >
+                                    <FileText size={12} /> {leechSourceOpen ? t('source.hide') : t('source.show')} <span className="kbd">O</span>
+                                </button>
+                                {leechSourceOpen && (
+                                    <SourcePanel
+                                        variant="inline"
+                                        docName={leechSource.source_doc_name}
+                                        sourceRef={leechSource.source_ref}
+                                        excerpt={leechSource.source_excerpt}
+                                        terms={highlightTermsFor(leechCard)}
+                                    />
+                                )}
+                            </div>
+                        )}
                         <div className="study-exit-confirm__actions">
                             <Button variant="ghost" onClick={() => setLeechCard(null)}>
                                 {t('study.triage.leech_keep', { defaultValue: 'Keep' })} <span className="kbd">K</span>
@@ -900,6 +954,30 @@ export default function StudyPlayer({
                                 {t('study.triage.leech_chip', { defaultValue: 'Leech' })}
                             </span>
                         )}
+                        {isRevealed && currentSource && (
+                            <div className="study-source-anchor">
+                                <button
+                                    type="button"
+                                    className="study-source-btn"
+                                    onClick={() => setSourceOpen((v) => !v)}
+                                    aria-expanded={sourceOpen}
+                                    aria-haspopup="dialog"
+                                    data-testid="source-btn"
+                                    title={t('source.open_tip')}
+                                >
+                                    <FileText size={12} /> {t('source.button')} <span className="kbd">{scKey('source')}</span>
+                                </button>
+                                {sourceOpen && (
+                                    <SourcePanel
+                                        docName={currentSource.source_doc_name}
+                                        sourceRef={currentSource.source_ref}
+                                        excerpt={currentSource.source_excerpt}
+                                        terms={highlightTermsFor(currentCard)}
+                                        onClose={() => setSourceOpen(false)}
+                                    />
+                                )}
+                            </div>
+                        )}
                         <CardActionsMenu
                             open={menuOpen}
                             onOpenChange={setMenuOpen}
@@ -974,6 +1052,9 @@ export default function StudyPlayer({
                             <span className="kbd">{scKey('suspend')}</span> <span className="kbd">{scKey('bury')}</span> <span className="kbd">{scKey('flag')}</span>{' '}
                             {t('study.sc_triage', { defaultValue: 'suspend · bury · flag' })}
                         </span>
+                        {isRevealed && currentSource && (
+                            <span data-testid="source-hint"><span className="kbd">{scKey('source')}</span> {t('study.sc_source', { defaultValue: 'source' })}</span>
+                        )}
                         <span><span className="kbd">{scKey('exit')}</span> {t('study.sc_exit', { defaultValue: 'exit' })}</span>
                         <span data-testid="all-shortcuts-hint"><span className="kbd">{scKey('cheatSheet')}</span> {t('study.sc_all', { defaultValue: 'all shortcuts' })}</span>
                     </div>
