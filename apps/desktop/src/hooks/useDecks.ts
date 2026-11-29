@@ -18,6 +18,8 @@ import {
     fetchAllCardsForStudy,
     fetchCardsByIds,
     countDueInWindow,
+    updateCardTriage,
+    unsuspendDeck,
     fetchAllCardsForDeck,
     updateCardAfterReview,
     createDeckFromMissedCards,
@@ -26,6 +28,7 @@ import {
 } from '../lib/queries';
 import type { Deck, DeckInsert, DeckUpdate, Card } from '../lib/types';
 import type { DeckClassificationCount } from '../types/electron';
+import type { CardTriagePatch } from '../lib/cardTriage';
 import { useAuthStore } from '../stores/authStore';
 import { useProfileStore } from '../stores/profileStore';
 import { useEffectivePlan, planNewScopeFor, planNewScopeKey } from './usePlan';
@@ -364,5 +367,40 @@ export function useUpdateCard() {
         mutationFn: ({ cardId, updates }: { cardId: string; updates: Partial<Card> }) =>
             updateCardAfterReview(cardId, updates),
         onSuccess: () => invalidateAfterCardUpdate(queryClient),
+    });
+}
+
+/**
+ * Suspend / bury / flag / leech cards (SEKEL-162). No review row is written.
+ * Refreshes counts and deck lists; an open study session keeps its frozen
+ * queue (the player edits it itself), so study-queue queries are only marked stale.
+ */
+export function useCardTriage() {
+    const queryClient = useQueryClient();
+    const userId = useAuthStore((s) => s.user?.id);
+    return useMutation({
+        mutationFn: ({ cardIds, patch }: { cardIds: string[]; patch: CardTriagePatch }) =>
+            updateCardTriage(userId!, cardIds, patch),
+        onSuccess: () => {
+            invalidateAfterCardUpdate(queryClient);
+            for (const queryKey of [['globalDueCount'], ['plan'], ['intelligence']]) {
+                queryClient.invalidateQueries({ queryKey, refetchType: 'none' });
+            }
+        },
+    });
+}
+
+/** "Unsuspend all" for one deck. */
+export function useUnsuspendDeck() {
+    const queryClient = useQueryClient();
+    const userId = useAuthStore((s) => s.user?.id);
+    return useMutation({
+        mutationFn: (deckId: string) => unsuspendDeck(userId!, deckId),
+        onSuccess: () => {
+            invalidateAfterCardUpdate(queryClient);
+            for (const queryKey of [['globalDueCount'], ['plan'], ['intelligence']]) {
+                queryClient.invalidateQueries({ queryKey, refetchType: 'none' });
+            }
+        },
     });
 }

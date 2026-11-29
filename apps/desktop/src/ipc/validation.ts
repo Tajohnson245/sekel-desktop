@@ -185,6 +185,11 @@ export const updateCardAfterReviewRules: Rule[] = [
         check: (v) => v === undefined || (Number.isInteger(v) && (v as number) >= 0),
         message: "field 'learning_steps' must be a non-negative integer",
     },
+    {
+        field: 'is_leech',
+        check: (v) => v === undefined || v === 0 || v === 1,
+        message: "field 'is_leech' must be 0 or 1",
+    },
 ];
 
 // ── Schema: insertReview ────────────────────────────────────────────

@@ -18,6 +18,12 @@ export interface SyncColumn {
     type: SyncColumnType;
     /** NOT NULL on the server. */
     required?: boolean;
+    /**
+     * Local value for a NULL server value. Columns added after sync shipped are
+     * nullable on the server (expand/contract), but NOT NULL locally — rows
+     * written by an older app version pull down as NULL.
+     */
+    localDefault?: number | string;
 }
 
 export type SyncTableName =
@@ -109,6 +115,11 @@ export const SYNC_TABLES: SyncTable[] = [
             { name: 'ease_factor', type: 'real' },
             { name: 'anki_meta', type: 'json' },
             { name: 'learning_steps', type: 'int', required: true },
+            // Triage (SEKEL-162; supabase/migrations/*_card_triage.sql).
+            { name: 'suspended', type: 'bool', localDefault: 0 },
+            ts('buried_until', false),
+            { name: 'flag', type: 'int', localDefault: 0 },
+            { name: 'is_leech', type: 'bool', localDefault: 0 },
         ],
     },
     {

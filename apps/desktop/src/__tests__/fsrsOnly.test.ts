@@ -75,7 +75,7 @@ describe('SM-2 → FSRS migration', () => {
                         VALUES ('c', 'user-a', 'n', 0, 'review', ?, 12.5, 4.2, 3, 12, 7, 1, ?, ?, ?)`).run(OLD, OLD, OLD, OLD);
         const cardBefore = testDb.prepare('SELECT * FROM cards WHERE id = ?').get('c');
 
-        migrate(testDb);
+        migrate(testDb, CONVERSION + 1);
 
         const decks = testDb.prepare('SELECT id, algorithm, updated_at FROM decks ORDER BY id').all() as Array<{ id: string; algorithm: string; updated_at: string }>;
         expect(decks.map((d) => [d.id, d.algorithm])).toEqual([

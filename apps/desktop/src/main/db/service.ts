@@ -5,6 +5,7 @@ import { getRetrievability } from '../../lib/fsrs';
 import { daysUntilExamLocal } from '../../lib/planMath';
 import { localDateKey, localWeekKey } from '../../lib/localDate';
 import { prunePlanDeckScopes } from './planDeckScope';
+import { CARD_AVAILABLE } from './cardTriage';
 import type {
     Deck, DeckInsert, DeckUpdate,
     Note, NoteInsert, NoteUpdate,
@@ -257,9 +258,11 @@ export function fetchDeckStats(
     const now = new Date().toISOString();
     const db = getDb();
 
-    type StatRow = { state: string; due: string };
+    // Suspended / buried cards (SEKEL-162) count toward the deck's total but
+    // never as new, learning or due.
+    type StatRow = { state: string; due: string; available: number; suspended: number; is_leech: number };
     const cards = db.prepare(`
-        SELECT c.state, c.due
+        SELECT c.state, c.due, ${CARD_AVAILABLE} AS available, c.suspended, c.is_leech
         FROM cards c
         JOIN notes n ON c.note_id = n.id
         WHERE n.deck_id = ?
@@ -268,7 +271,13 @@ export function fetchDeckStats(
     let newTotal = 0;
     let learningCount = 0;
     let reviewCount = 0;
+    let suspendedCount = 0;
+    let buriedCount = 0;
+    let leechCount = 0;
     for (const card of cards) {
+        if (card.is_leech) leechCount++;
+        if (card.suspended) { suspendedCount++; continue; }
+        if (!card.available) { buriedCount++; continue; }
         if (card.state === 'new') newTotal++;
         else if (card.state === 'learning' || card.state === 'relearning') learningCount++;
         else if (card.state === 'review' && card.due <= now) reviewCount++;
@@ -284,7 +293,10 @@ export function fetchDeckStats(
         reviewCount = Math.min(reviewCount, Math.max(0, dailyReviewLimit - studied.reviewStudied));
     }
 
-    return { deckId, newCount, newTotal, learningCount, reviewCount, totalCount: cards.length };
+    return {
+        deckId, newCount, newTotal, learningCount, reviewCount, totalCount: cards.length,
+        suspendedCount, buriedCount, leechCount,
+    };
 }
 
 export function fetchAllDueCardsCount(
@@ -305,6 +317,7 @@ export function fetchAllDueCardsCount(
             WHERE d.user_id = ?
               AND (c.state IN ('new', 'learning', 'relearning')
                    OR (c.state = 'review' AND c.due <= ?))
+              AND ${CARD_AVAILABLE}
         `).get(userId, now) as { cnt: number };
         return row.cnt;
     }
@@ -319,6 +332,7 @@ export function fetchAllDueCardsCount(
         WHERE d.user_id = ?
           AND (c.state IN ('new', 'learning', 'relearning')
                OR (c.state = 'review' AND c.due <= ?))
+          AND ${CARD_AVAILABLE}
         GROUP BY n.deck_id, c.state
     `).all(userId, now) as DeckCategoryRow[];
 
@@ -596,6 +610,10 @@ export function buildCardWithNote(row: CardWithNoteRow): CardWithNote {
         lapses: row.lapses as number,
         last_review: row.last_review as string | null,
         learning_steps: (row.learning_steps as number | null | undefined) ?? 0,
+        suspended: (row.suspended as number | null | undefined) ?? 0,
+        buried_until: (row.buried_until as string | null | undefined) ?? null,
+        flag: (row.flag as number | null | undefined) ?? 0,
+        is_leech: (row.is_leech as number | null | undefined) ?? 0,
         created_at: row.created_at as string,
         updated_at: row.updated_at as string,
         note,
@@ -608,6 +626,7 @@ export const CARD_WITH_NOTE_SQL = `
         c.state, c.due, c.stability, c.difficulty,
         c.elapsed_days, c.scheduled_days, c.reps, c.lapses,
         c.last_review, c.learning_steps, c.created_at, c.updated_at,
+        c.suspended, c.buried_until, c.flag, c.is_leech,
         c.anki_meta    AS card_anki_meta,
         n.id       AS note_id,
         n.deck_id  AS deck_id,
@@ -649,6 +668,7 @@ export function fetchDueCards(
             WHERE n.deck_id = ?
               AND (c.state IN ('new', 'learning', 'relearning')
                    OR (c.state = 'review' AND c.due <= ?))
+              AND ${CARD_AVAILABLE}
             ORDER BY c.due ASC
         `).all(deckId, now) as CardWithNoteRow[];
         return rows.map(buildCardWithNote);
@@ -662,7 +682,7 @@ export function fetchDueCards(
     // Learning/relearning: always shown (no limit), ordered by due date
     const learningRows = db.prepare(`
         ${CARD_WITH_NOTE_SQL}
-        WHERE n.deck_id = ? AND c.state IN ('learning', 'relearning')
+        WHERE n.deck_id = ? AND c.state IN ('learning', 'relearning') AND ${CARD_AVAILABLE}
         ORDER BY c.due ASC
     `).all(deckId) as CardWithNoteRow[];
 
@@ -686,6 +706,7 @@ export function fetchDueCards(
                 c.state, c.due, c.stability, c.difficulty,
                 c.elapsed_days, c.scheduled_days, c.reps, c.lapses,
                 c.last_review, c.learning_steps, c.created_at, c.updated_at,
+        c.suspended, c.buried_until, c.flag, c.is_leech,
                 c.anki_meta    AS card_anki_meta,
                 n.id       AS note_id,
                 n.deck_id  AS deck_id,
@@ -708,7 +729,7 @@ export function fetchDueCards(
             JOIN notes n  ON c.note_id = n.id
             JOIN note_types nt ON n.note_type_id = nt.id
             LEFT JOIN yield_proxy yp ON yp.card_id = c.id
-            WHERE n.deck_id = ? AND c.state = 'new'
+            WHERE n.deck_id = ? AND c.state = 'new' AND ${CARD_AVAILABLE}
             ORDER BY
                 CASE WHEN yp.proxy IS NULL THEN 1 ELSE 0 END ASC,
                 yp.proxy DESC,
@@ -721,7 +742,7 @@ export function fetchDueCards(
     const reviewRows = remainingReview > 0
         ? db.prepare(`
             ${CARD_WITH_NOTE_SQL}
-            WHERE n.deck_id = ? AND c.state = 'review' AND c.due <= ?
+            WHERE n.deck_id = ? AND c.state = 'review' AND c.due <= ? AND ${CARD_AVAILABLE}
             ORDER BY c.due ASC
             LIMIT ?
         `).all(deckId, now, remainingReview) as CardWithNoteRow[]
@@ -759,6 +780,7 @@ export function fetchDueCardsFocused(
             WHERE n.deck_id = ?
               AND (c.state IN ('new', 'learning', 'relearning')
                    OR (c.state = 'review' AND c.due <= ?))
+              AND ${CARD_AVAILABLE}
               AND ${systemFilter}
             ORDER BY c.due ASC
         `).all(deckId, now, examKey, ...systemKeys) as CardWithNoteRow[];
@@ -771,7 +793,7 @@ export function fetchDueCardsFocused(
 
     const learningRows = db.prepare(`
         ${CARD_WITH_NOTE_SQL}
-        WHERE n.deck_id = ? AND c.state IN ('learning', 'relearning')
+        WHERE n.deck_id = ? AND c.state IN ('learning', 'relearning') AND ${CARD_AVAILABLE}
           AND ${systemFilter}
         ORDER BY c.due ASC
     `).all(deckId, examKey, ...systemKeys) as CardWithNoteRow[];
@@ -795,6 +817,7 @@ export function fetchDueCardsFocused(
                 c.state, c.due, c.stability, c.difficulty,
                 c.elapsed_days, c.scheduled_days, c.reps, c.lapses,
                 c.last_review, c.learning_steps, c.created_at, c.updated_at,
+        c.suspended, c.buried_until, c.flag, c.is_leech,
                 c.anki_meta    AS card_anki_meta,
                 n.id       AS note_id,
                 n.deck_id  AS deck_id,
@@ -817,7 +840,7 @@ export function fetchDueCardsFocused(
             JOIN notes n  ON c.note_id = n.id
             JOIN note_types nt ON n.note_type_id = nt.id
             LEFT JOIN yield_proxy yp ON yp.card_id = c.id
-            WHERE n.deck_id = ? AND c.state = 'new'
+            WHERE n.deck_id = ? AND c.state = 'new' AND ${CARD_AVAILABLE}
               AND ${systemFilter}
             ORDER BY
                 CASE WHEN yp.proxy IS NULL THEN 1 ELSE 0 END ASC,
@@ -830,7 +853,7 @@ export function fetchDueCardsFocused(
     const reviewRows = remainingReview > 0
         ? db.prepare(`
             ${CARD_WITH_NOTE_SQL}
-            WHERE n.deck_id = ? AND c.state = 'review' AND c.due <= ?
+            WHERE n.deck_id = ? AND c.state = 'review' AND c.due <= ? AND ${CARD_AVAILABLE}
               AND ${systemFilter}
             ORDER BY c.due ASC
             LIMIT ?
@@ -890,6 +913,7 @@ function fetchScopeNewCards(userId: string, deckIds: string[], examKey: string, 
             c.state, c.due, c.stability, c.difficulty,
             c.elapsed_days, c.scheduled_days, c.reps, c.lapses,
             c.last_review, c.learning_steps, c.created_at, c.updated_at,
+        c.suspended, c.buried_until, c.flag, c.is_leech,
             c.anki_meta    AS card_anki_meta,
             n.id       AS note_id,
             n.deck_id  AS deck_id,
@@ -912,7 +936,7 @@ function fetchScopeNewCards(userId: string, deckIds: string[], examKey: string, 
         JOIN notes n  ON c.note_id = n.id
         JOIN note_types nt ON n.note_type_id = nt.id
         LEFT JOIN yield_proxy yp ON yp.card_id = c.id
-        WHERE n.deck_id IN (${ph}) AND c.state = 'new' AND c.user_id = ?
+        WHERE n.deck_id IN (${ph}) AND c.state = 'new' AND c.user_id = ? AND ${CARD_AVAILABLE}
         ORDER BY
             CASE WHEN yp.proxy IS NULL THEN 1 ELSE 0 END ASC,
             yp.proxy DESC,
@@ -991,7 +1015,7 @@ export function fetchCardsByIds(userId: string, cardIds: string[]): CardWithNote
     const ph = ids.map(() => '?').join(',');
     const rows = getDb().prepare(`
         ${CARD_WITH_NOTE_SQL}
-        WHERE c.id IN (${ph}) AND c.user_id = ?
+        WHERE c.id IN (${ph}) AND c.user_id = ? AND ${CARD_AVAILABLE}
     `).all(...ids, userId) as CardWithNoteRow[];
     const byId = new Map(rows.map((r) => [r.id as string, r]));
     return ids.flatMap((id) => {
@@ -1017,6 +1041,7 @@ export function countDueInWindow(userId: string, deckIds: string[] | null, fromI
         WHERE n.deck_id IN (${ph})
           AND c.user_id = ?
           AND c.state IN ('learning', 'relearning', 'review')
+          AND c.suspended = 0
           AND c.due >= ? AND c.due < ?
     `).get(...ids, userId, fromISO, toISO) as { cnt: number };
     return row.cnt;
@@ -1028,7 +1053,7 @@ export function fetchAllCardsForStudy(deckId: string, limit?: number): CardWithN
     // passing an explicit limit.
     const stmt = getDb().prepare(`
         ${CARD_WITH_NOTE_SQL}
-        WHERE n.deck_id = ?
+        WHERE n.deck_id = ? AND ${CARD_AVAILABLE}
         ORDER BY c.last_review ASC NULLS FIRST
         ${typeof limit === 'number' ? 'LIMIT ?' : ''}
     `);
@@ -1055,6 +1080,9 @@ export function updateCardAfterReview(cardId: string, updates: Partial<Card>): C
     const allowed: (keyof Card)[] = [
         'state', 'due', 'stability', 'difficulty',
         'elapsed_days', 'scheduled_days', 'reps', 'lapses', 'last_review', 'learning_steps',
+        // A grade that crosses the leech threshold marks the card (SEKEL-162);
+        // its Undo writes the old value back.
+        'is_leech',
     ];
     for (const key of allowed) {
         if (key in updates) {
@@ -2124,6 +2152,7 @@ export function getIntelligenceSummary(userId: string): IntelligenceSummary {
               c.state IN ('new', 'learning', 'relearning')
               OR (c.state = 'review' AND c.due <= ?)
           )
+          AND ${CARD_AVAILABLE}
         GROUP BY cc.system_id
     `).all(examRow.exam_id, userId, now) as DueRow[];
 
@@ -2140,6 +2169,7 @@ export function getIntelligenceSummary(userId: string): IntelligenceSummary {
               c.state IN ('new', 'learning', 'relearning')
               OR (c.state = 'review' AND c.due <= ?)
           )
+          AND ${CARD_AVAILABLE}
     `).get(userId, now) as { cnt: number };
     const totalDueCount = totalDueRow.cnt;
 
@@ -2212,6 +2242,7 @@ export function getIntelligenceSummary(userId: string): IntelligenceSummary {
                   c.state IN ('new', 'learning', 'relearning')
                   OR (c.state = 'review' AND c.due <= ?)
               )
+              AND ${CARD_AVAILABLE}
             GROUP BY n.deck_id
             ORDER BY cnt DESC
             LIMIT 1
@@ -2234,6 +2265,7 @@ export function getIntelligenceSummary(userId: string): IntelligenceSummary {
                   c.state IN ('new', 'learning', 'relearning')
                   OR (c.state = 'review' AND c.due <= ?)
               )
+              AND ${CARD_AVAILABLE}
         `).get(examRow.exam_id, ...weakSystemKeysArray, suggestedDeckId, now) as { cnt: number };
         prioritizedCardCount = prioritizedRow.cnt;
     }

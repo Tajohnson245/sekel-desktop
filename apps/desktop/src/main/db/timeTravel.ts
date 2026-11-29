@@ -28,6 +28,7 @@ function overdueWhereClause(daysBack: number): string {
           AND due < datetime('now', '-${daysBack} day')
           AND state = 'review'
           AND last_review IS NOT NULL
+          AND suspended = 0
     `;
 }
 

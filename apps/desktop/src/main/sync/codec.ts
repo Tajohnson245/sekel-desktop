@@ -274,7 +274,7 @@ export function applyRemoteRow(db: Database.Database, table: string, row: Record
     const values: Record<string, unknown> = { user_id: userId };
     for (const c of spec.columns) {
         if (table === 'media' && c.name === 'storage_path') values.file_path = localMediaPath(mediaDir, String(row.storage_path));
-        else values[c.name] = toLocal(c, row[c.name]);
+        else values[c.name] = toLocal(c, row[c.name]) ?? c.localDefault ?? null;
     }
     // An older app version can still push a deck flagged with the retired
     // 'sm2' mode; every deck is FSRS-scheduled locally (SEKEL-159).

@@ -149,6 +149,11 @@ export interface SpkgCard {
     last_review?: string | null;
     anki_id?: number | null;
     ease_factor?: number | null;
+    // Triage (SEKEL-162); absent in packages from older versions.
+    suspended?: number | null;
+    buried_until?: string | null;
+    flag?: number | null;
+    is_leech?: number | null;
     created_at?: string | null;
     updated_at?: string | null;
 }
@@ -259,6 +264,10 @@ export function validateCards(data: unknown): SpkgCard[] {
         assertOptionalNumber(c.lapses, `cards[${i}].lapses`, file);
         assertOptionalNumber(c.elapsed_days, `cards[${i}].elapsed_days`, file);
         assertOptionalNumber(c.scheduled_days, `cards[${i}].scheduled_days`, file);
+        assertOptionalNumber(c.suspended, `cards[${i}].suspended`, file);
+        assertOptionalString(c.buried_until, `cards[${i}].buried_until`, file, 50);
+        assertOptionalNumber(c.flag, `cards[${i}].flag`, file);
+        assertOptionalNumber(c.is_leech, `cards[${i}].is_leech`, file);
     }
     return data as SpkgCard[];
 }

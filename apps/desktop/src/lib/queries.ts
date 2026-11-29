@@ -50,6 +50,8 @@ export const fetchDueCardsFocusedCrossDeck = (userId: string, deckIds: string[] 
 export const fetchAllCardsForStudy = (deckId: string, limit?: number) => db().fetchAllCardsForStudy(deckId, limit);
 export const fetchCardsByIds = (userId: string, cardIds: string[]) => db().fetchCardsByIds(userId, cardIds);
 export const countDueInWindow = (userId: string, deckIds: string[] | null, fromISO: string, toISO: string) => db().countDueInWindow(userId, deckIds, fromISO, toISO);
+export const updateCardTriage = (userId: string, cardIds: string[], patch: import('./cardTriage').CardTriagePatch) => db().updateCardTriage(userId, cardIds, patch);
+export const unsuspendDeck = (userId: string, deckId: string) => db().unsuspendDeck(userId, deckId);
 export const fetchAllCardsForDeck = (deckId: string) => db().fetchAllCardsForDeck(deckId);
 export const updateCardAfterReview = (cardId: string, updates: Partial<Card>) => db().updateCardAfterReview(cardId, updates);
 export const createCard = (card: CardInsert) => db().createCard(card);

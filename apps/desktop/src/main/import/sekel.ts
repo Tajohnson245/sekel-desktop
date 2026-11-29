@@ -44,6 +44,7 @@ import {
 } from './limits';
 import { sanitizeNoteFields, sanitizeCardTemplates } from './sanitizeFields';
 import { validateMediaBuffer } from './mediaValidation';
+import { normalizeFlag } from '../../lib/cardTriage';
 
 const SUPPORTED_FORMAT_VERSION = 1;
 const MEDIA_DIR_PREFIX = 'media/';
@@ -482,8 +483,9 @@ export async function importSekelFile(
         const cardAnkiIdTaken = db.prepare('SELECT 1 FROM cards WHERE user_id = ? AND anki_id = ?');
         const insertCard = db.prepare(`
             INSERT INTO cards (id, user_id, note_id, template_index, state, due, stability, difficulty,
-                elapsed_days, scheduled_days, reps, lapses, last_review, anki_id, ease_factor, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                elapsed_days, scheduled_days, reps, lapses, last_review, anki_id, ease_factor,
+                suspended, buried_until, flag, is_leech, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
         for (const c of cards) {
             const ankiId = c.anki_id != null && !cardAnkiIdTaken.get(userId, c.anki_id) ? c.anki_id : null;
@@ -492,6 +494,9 @@ export async function importSekelFile(
                 c.state ?? 'new', c.due, c.stability ?? 0, c.difficulty ?? 0,
                 c.elapsed_days ?? 0, c.scheduled_days ?? 0, c.reps ?? 0, c.lapses ?? 0,
                 c.last_review ?? null, ankiId, c.ease_factor ?? null,
+                c.suspended ? 1 : 0,
+                c.buried_until && !Number.isNaN(Date.parse(c.buried_until)) ? new Date(c.buried_until).toISOString() : null,
+                normalizeFlag(c.flag), c.is_leech ? 1 : 0,
                 c.created_at ?? now, c.updated_at ?? now,
             );
             result.cardsInserted++;

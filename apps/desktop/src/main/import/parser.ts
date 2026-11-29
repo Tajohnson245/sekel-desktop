@@ -45,6 +45,7 @@ interface RawCardRow {
     mod: number;
     odue: number;
     odid: number;
+    flags: number;
 }
 
 interface RawRevlogRow {
@@ -302,7 +303,7 @@ function parseCards(
 ): AnkiCard[] {
     const rows = db
         .prepare(
-            'SELECT id, nid, did, ord, type, queue, due, ivl, factor, reps, lapses, mod, odue, odid FROM cards',
+            'SELECT id, nid, did, ord, type, queue, due, ivl, factor, reps, lapses, mod, odue, odid, flags FROM cards',
         )
         .all() as RawCardRow[];
 
@@ -326,6 +327,7 @@ function parseCards(
             reps: row.reps,
             lapses: row.lapses,
             mod: row.mod,
+            flags: row.flags ?? 0,
         };
         if (row.odid) restoreFromFilteredDeck(card, row.odid, row.odue, decks);
         cards.push(card);
