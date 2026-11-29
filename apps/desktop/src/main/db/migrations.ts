@@ -1000,4 +1000,18 @@ export const MIGRATIONS: string[] = [
         VALUES ('time_travel_log', OLD.sync_id, OLD.user_id, 'delete', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;
     `,
+    // Migration — retire the fake SM-2 option (SEKEL-159). Decks marked 'sm2'
+    // were never scheduled by SM-2: the study screen showed a single "Next"
+    // button that rated every card Good through FSRS. Card state is already
+    // FSRS state, so only the deck flag changes. Users who had such a deck get
+    // a one-time notice about the 4-button grading (sync_metadata key read by
+    // fetchFsrsGradingNotice). updated_at is bumped so the change wins over
+    // the cloud copy; the sync triggers queue it for push when sync is on.
+    `
+    INSERT OR REPLACE INTO sync_metadata (key, value)
+        SELECT 'fsrs_grading_notice:' || user_id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+          FROM decks WHERE algorithm <> 'fsrs' GROUP BY user_id;
+    UPDATE decks SET algorithm = 'fsrs', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     WHERE algorithm <> 'fsrs';
+    `,
 ];

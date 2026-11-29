@@ -112,7 +112,6 @@
         "review_all": "Repasar Todo",
         "cram_mode": "Modo Intensivo",
         "algorithm": "Algoritmo",
-        "mode_flashcard": "Fichas",
         "delete": "Eliminar",
         "loading": "Cargando mazos...",
         "error": "Error al cargar mazos",
@@ -122,14 +121,15 @@
         "col_new": "Nuevas",
         "col_learning": "Aprendiendo",
         "col_due": "Pendientes",
-        "col_retention": "Retención",
         "col_yield": "Distribución de rendimiento",
         "col_last": "Último estudio",
         "footer_status": "{{due}} pendientes en {{decks}} mazos · aprox. {{min}} min al ritmo actual",
         "select_deck": "Seleccionar mazo",
         "import_success": "Importación completada",
         "col_classified": "Clasificadas",
-        "yield_tooltip": "Alto {{high}} · Medio {{med}} · Bajo {{low}} · Sin clasificar {{unc}}"
+        "yield_tooltip": "Alto {{high}} · Medio {{med}} · Bajo {{low}} · Sin clasificar {{unc}}",
+        "col_accuracy": "Precisión",
+        "col_accuracy_tooltip": "Repasos de los últimos 30 días que no calificaste como Otra vez"
     },
     "card": {
         "front": "Anverso",
@@ -162,20 +162,6 @@
         "panel_label": "Panel de Borradores",
         "close": "Cerrar borradores"
     },
-    "fsrs": {
-        "title": "Configuración FSRS",
-        "enable_fsrs_for_decks": "Habilitar FSRS para Mazos",
-        "description": "Selecciona qué mazos usarán el algoritmo de repetición espaciada FSRS. Los mazos sin FSRS usarán el modo de fichas simple.",
-        "no_decks_selected": "Ningún mazo seleccionado",
-        "all_decks": "Todos los mazos",
-        "decks_selected": "{{count}} de {{total}} mazos",
-        "empty": "No se encontraron mazos. Crea un mazo primero.",
-        "select_all": "Seleccionar Todo",
-        "select_none": "Deseleccionar Todo",
-        "save_settings": "Guardar Configuración",
-        "deck_badge_fsrs": "FSRS",
-        "deck_badge_flashcard": "Ficha"
-    },
     "study": {
         "session_complete": "¡Sesión Completada!",
         "cards_reviewed": "Repasaste {{count}} tarjetas hoy.",
@@ -201,10 +187,10 @@
         },
         "analytics": {
             "title": "Análisis de la Sesión",
-            "retention_trend": "Retención durante la sesión",
-            "retention_trend_desc": "Cómo recordaste a medida que avanzaba la sesión",
-            "retention": "Retención",
-            "retention_percent": "Retención %",
+            "retention_trend": "Precisión durante la sesión",
+            "retention_trend_desc": "Porcentaje de tarjetas que no calificaste como Otra vez a lo largo de la sesión",
+            "retention": "Precisión",
+            "retention_percent": "Precisión %",
             "review_index": "Repaso #",
             "rating_distribution": "Distribución de calificaciones",
             "rating_distribution_desc": "Cómo se sintió el mazo en esta sesión",
@@ -233,7 +219,7 @@
         },
         "timer": {
             "auto_flipped": "Se acabó el tiempo — respuesta revelada",
-            "auto_graded_again": "Se acabó el tiempo — calificado como Otra vez"
+            "grade_when_ready": "Se acabó el tiempo — califica cuando quieras"
         },
         "yield": {
             "high": "Alto rendimiento",
@@ -253,7 +239,6 @@
             "max_urgency": "Urgencia máxima"
         },
         "review_session_of": "Sesión de repaso · {{current}} de {{total}} pendientes",
-        "fsrs_optimal": "FSRS · óptimo",
         "high_yield": "ALTO RENDIMIENTO",
         "blueprint": "Temario",
         "hint_reveal": "Pulsa",
@@ -262,7 +247,8 @@
             "reviewed": "repasadas",
             "again": "otra vez",
             "avg_time": "prom.",
-            "retention": "retención"
+            "accuracy": "precisión de la sesión",
+            "accuracy_tooltip": "Tarjetas de esta sesión que no calificaste como Otra vez. Precisión dentro de la sesión, no retención a largo plazo."
         },
         "sc_reveal": "mostrar",
         "sc_rate": "calificar",
@@ -276,7 +262,14 @@
         "keep_studying": "Seguir estudiando",
         "exit": "Salir",
         "review_all_title": "Repasar todo",
-        "focused_title": "Sesión enfocada"
+        "focused_title": "Sesión enfocada",
+        "fsrs_target": "FSRS · objetivo {{percent}} %",
+        "fsrs_target_tooltip": "FSRS programa cada tarjeta para que tengas un {{percent}} % de probabilidad de recordarla cuando toque repasarla.",
+        "sc_reveal_good": "mostrar, luego Bien",
+        "fsrs_notice": {
+            "body": "Tus mazos ahora usan la calificación FSRS de 4 botones — Otra vez/Difícil/Bien/Fácil le dicen al planificador lo que realmente recordaste.",
+            "dismiss": "Entendido"
+        }
     },
     "auth": {
         "login": "Iniciar Sesión",
@@ -368,11 +361,11 @@
         "study_timer": "Temporizador de estudio",
         "study_timer_desc": "Configura el comportamiento del temporizador durante las sesiones de estudio",
         "max_answer_seconds": "Tiempo máximo de respuesta (segundos)",
-        "max_answer_seconds_desc": "Límite de tiempo por tarjeta para estadísticas y avance automático. Rango: 10–300.",
+        "max_answer_seconds_desc": "Límite de tiempo por tarjeta, usado para estadísticas y el volteo automático. Rango: 10–300.",
         "show_timer": "Mostrar temporizador",
         "show_timer_desc": "Muestra un temporizador en la pantalla de estudio",
-        "auto_advance": "Avance automático al vencer",
-        "auto_advance_desc": "Cuando el temporizador expire: voltea automáticamente si muestra la pregunta, o califica 'Otra vez' si muestra la respuesta",
+        "auto_advance": "Voltear automáticamente al agotar el tiempo",
+        "auto_advance_desc": "Cuando se acaba el tiempo, se muestra la respuesta. Una vez visible, la calificas tú — el temporizador nunca califica por ti.",
         "data_management": "Gestión de Datos",
         "import_anki_desc": "Importa tus mazos (archivos .apkg) incluyendo tarjetas, multimedia y datos de programación.",
         "profile_info": "Perfil",
@@ -419,7 +412,9 @@
         "signed_in_as": "Sesión iniciada como",
         "up_to_date": "actualizado",
         "minimal_study_view": "Vista de estudio minimalista",
-        "minimal_study_view_desc": "Oculta las estadísticas de la sesión, las sugerencias de atajos y los indicadores de temporizador y estado durante el estudio para una vista sin distracciones."
+        "minimal_study_view_desc": "Oculta las estadísticas de la sesión, las sugerencias de atajos y los indicadores de temporizador y estado durante el estudio para una vista sin distracciones.",
+        "space_grades_good": "Espacio califica Bien cuando la respuesta está visible",
+        "space_grades_good_desc": "Pulsa Espacio para mostrar la respuesta y Espacio otra vez para calificar Bien. Desactívalo para que Espacio solo muestre y oculte la respuesta."
     },
     "verification": {
         "complete": "Verificación Completa",
@@ -606,9 +601,6 @@
             "scheduling": "Programación",
             "keepProgress": "Mantener progreso",
             "startFresh": "Empezar de nuevo",
-            "algorithm": "Algoritmo",
-            "fsrs": "FSRS (recomendado)",
-            "sm2": "SM-2",
             "conflict": "Conflicto",
             "skip": "Omitir",
             "overwrite": "Sobrescribir",
@@ -639,7 +631,6 @@
         "occlusion_generate": "Error al generar tarjetas de oclusión",
         "delete_cards": "Error al eliminar las tarjetas",
         "session_create": "Error al crear la sesión de estudio",
-        "save_fsrs": "Error al guardar la configuración FSRS",
         "login_required": "Inicia sesión para ver tu perfil.",
         "youtube_invalid_url": "URL de YouTube inválida",
         "youtube_invalid_domain": "Dominio de YouTube inválido",

@@ -55,7 +55,6 @@ export default function StudySession() {
             isFetching={isFetching}
             refetch={() => refetch()}
             createSession={() => createSession.mutateAsync({ userId, deckId }).then((s) => s.id)}
-            resolveFsrs={() => deck?.algorithm === 'fsrs'}
             onExit={() => goToDeck(deckId)}
         />
     );

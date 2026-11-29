@@ -137,17 +137,6 @@ input:checked+.slider-large:before {
     color: var(--primary-color);
 }
 
-.study-all-btn-flashcards {
-    border: 2px solid var(--primary-color);
-    background-color: transparent !important;
-    color: var(--primary-color) !important;
-}
-
-.study-all-btn-flashcards:hover {
-    background-color: var(--primary-color) !important;
-    color: white !important;
-}
-
 /* FSRS Toggle - Inline below study buttons */
 .fsrs-toggle-inline {
     display: flex;

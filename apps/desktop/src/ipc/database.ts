@@ -52,6 +52,12 @@ export function setupDatabaseHandlers(): void {
     instrumentedHandle('db:deleteDecks', (_e, ids: string[]) =>
         dbService.deleteDecks(ids));
 
+    instrumentedHandle('db:fetchFsrsGradingNotice', (_e, userId: string) =>
+        dbService.fetchFsrsGradingNotice(userId));
+
+    instrumentedHandle('db:clearFsrsGradingNotice', (_e, userId: string) =>
+        dbService.clearFsrsGradingNotice(userId));
+
     instrumentedHandle('db:fetchDeckStats', (_e, deckId: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number, planScope?: PlanNewScope) =>
         dbService.fetchDeckStats(deckId, userId, dailyNewLimit, dailyReviewLimit, sanitizePlanScope(planScope)));
 

@@ -423,7 +423,7 @@ export default function DeckList() {
                             <div className="ink-col-label num">{t('decks.col_learning', { defaultValue: 'Learning' })}</div>
                             <div className="ink-col-label num">{t('decks.col_due', { defaultValue: 'Due' })}</div>
                             <div className="ink-col-label num">{t('decks.col_classified', { defaultValue: 'Classified' })}</div>
-                            <div className="ink-col-label num">{t('decks.col_retention', { defaultValue: 'Retention' })}</div>
+                            <div className="ink-col-label num" title={t('decks.col_accuracy_tooltip')}>{t('decks.col_accuracy', { defaultValue: 'Accuracy' })}</div>
                             <div className="ink-col-label">{t('decks.col_yield', { defaultValue: 'Yield mix' })}</div>
                             <div className="ink-col-label">{t('decks.col_last', { defaultValue: 'Last studied' })}</div>
                             <div className="ink-col-label" />

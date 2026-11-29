@@ -214,7 +214,6 @@
         "review_all": "Review All",
         "cram_mode": "Cram Mode",
         "algorithm": "Algorithm",
-        "mode_flashcard": "Flashcards",
         "delete": "Delete",
         "loading": "Loading decks...",
         "error": "Error loading decks",
@@ -224,14 +223,15 @@
         "col_new": "New",
         "col_learning": "Learning",
         "col_due": "Due",
-        "col_retention": "Retention",
         "col_yield": "Yield mix",
         "col_last": "Last studied",
         "footer_status": "{{due}} due across {{decks}} decks · est. {{min}} min at current pace",
         "select_deck": "Select deck",
         "import_success": "Import complete",
         "col_classified": "Classified",
-        "yield_tooltip": "High {{high}} · Med {{med}} · Low {{low}} · Unclassified {{unc}}"
+        "yield_tooltip": "High {{high}} · Med {{med}} · Low {{low}} · Unclassified {{unc}}",
+        "col_accuracy": "Accuracy",
+        "col_accuracy_tooltip": "Reviews in the last 30 days you didn't rate Again"
     },
     "study": {
         "session_complete": "Session Complete!",
@@ -258,10 +258,10 @@
         },
         "analytics": {
             "title": "Session Analytics",
-            "retention_trend": "Retention Over Session",
-            "retention_trend_desc": "How well you remembered as the session progressed",
-            "retention": "Retention",
-            "retention_percent": "Retention %",
+            "retention_trend": "Accuracy Over Session",
+            "retention_trend_desc": "Share of cards you didn't rate Again as the session progressed",
+            "retention": "Accuracy",
+            "retention_percent": "Accuracy %",
             "review_index": "Review #",
             "rating_distribution": "Rating Distribution",
             "rating_distribution_desc": "How the deck felt in this session",
@@ -290,7 +290,7 @@
         },
         "timer": {
             "auto_flipped": "Time's up — answer revealed",
-            "auto_graded_again": "Time's up — graded as Again"
+            "grade_when_ready": "Time's up — grade when ready"
         },
         "yield": {
             "high": "High Yield",
@@ -310,7 +310,6 @@
             "max_urgency": "Max urgency"
         },
         "review_session_of": "Review session · {{current}} of {{total}} due",
-        "fsrs_optimal": "FSRS · optimal",
         "high_yield": "HIGH YIELD",
         "blueprint": "Blueprint",
         "hint_reveal": "Press",
@@ -319,7 +318,8 @@
             "reviewed": "reviewed",
             "again": "again",
             "avg_time": "avg",
-            "retention": "retention"
+            "accuracy": "session accuracy",
+            "accuracy_tooltip": "Cards in this session you didn't rate Again. Same-session accuracy, not long-term retention."
         },
         "sc_reveal": "reveal",
         "sc_rate": "rate",
@@ -333,7 +333,14 @@
         "keep_studying": "Keep studying",
         "exit": "Exit",
         "review_all_title": "Review All",
-        "focused_title": "Focused Session"
+        "focused_title": "Focused Session",
+        "fsrs_target": "FSRS · {{percent}}% target",
+        "fsrs_target_tooltip": "FSRS schedules each card for a {{percent}}% chance you remember it when it comes due.",
+        "sc_reveal_good": "reveal, then Good",
+        "fsrs_notice": {
+            "body": "Your decks now use 4-button FSRS grading — Again/Hard/Good/Easy tell the scheduler what you actually remembered.",
+            "dismiss": "Got it"
+        }
     },
     "auth": {
         "login": "Login",
@@ -453,11 +460,11 @@
         "study_timer": "Study Timer",
         "study_timer_desc": "Configure timing behavior during study sessions",
         "max_answer_seconds": "Max answer time (seconds)",
-        "max_answer_seconds_desc": "Time limit per card for statistics and auto-advance. Range: 10–300.",
+        "max_answer_seconds_desc": "Time limit per card, used for statistics and auto-flip. Range: 10–300.",
         "show_timer": "Show Timer",
         "show_timer_desc": "Display a timer on the study screen",
-        "auto_advance": "Auto-Advance on Timeout",
-        "auto_advance_desc": "When the timer expires: auto-flip if question is showing, or grade 'Again' if answer is showing",
+        "auto_advance": "Auto-Flip on Timeout",
+        "auto_advance_desc": "When time runs out, the answer is revealed. Once it's showing, you grade it yourself — the timer never grades for you.",
         "data_management": "Data Management",
         "import_anki_desc": "Import your decks (.apkg files) including cards, media, and scheduling data.",
         "export_deck": "Export Deck",
@@ -476,7 +483,9 @@
         "signed_in_as": "Signed in as",
         "up_to_date": "up to date",
         "minimal_study_view": "Minimal study view",
-        "minimal_study_view_desc": "Hide the session stats, shortcut hints, and the timer/status chips during study for a distraction-free view."
+        "minimal_study_view_desc": "Hide the session stats, shortcut hints, and the timer/status chips during study for a distraction-free view.",
+        "space_grades_good": "Space grades Good after the answer is shown",
+        "space_grades_good_desc": "Press Space to reveal the answer, then Space again to grade Good. Turn off to make Space show and hide the answer."
     },
     "verification": {
         "complete": "Verification Complete",
@@ -607,20 +616,6 @@
         "add_to_deck_tooltip": "Add to deck",
         "remove_tooltip": "Remove"
     },
-    "fsrs": {
-        "title": "FSRS Settings",
-        "enable_fsrs_for_decks": "Enable FSRS for Decks",
-        "description": "Select which decks use the FSRS spaced-repetition algorithm. Decks without FSRS will use simple flashcard mode.",
-        "no_decks_selected": "No decks selected",
-        "all_decks": "All decks",
-        "decks_selected": "{{count}} of {{total}} decks",
-        "empty": "No decks found. Create a deck first.",
-        "select_all": "Select All",
-        "select_none": "Select None",
-        "save_settings": "Save FSRS Settings",
-        "deck_badge_fsrs": "FSRS",
-        "deck_badge_flashcard": "Flashcard"
-    },
     "card": {
         "front": "Front",
         "back": "Back",
@@ -708,9 +703,6 @@
             "scheduling": "Scheduling",
             "keepProgress": "Keep progress",
             "startFresh": "Start fresh",
-            "algorithm": "Algorithm",
-            "fsrs": "FSRS (recommended)",
-            "sm2": "SM-2",
             "conflict": "Conflict",
             "skip": "Skip",
             "overwrite": "Overwrite",
@@ -753,7 +745,6 @@
         "occlusion_generate": "Failed to generate occlusion cards",
         "delete_cards": "Failed to delete cards",
         "session_create": "Failed to create study session",
-        "save_fsrs": "Failed to save FSRS settings",
         "login_required": "Please log in to view profile.",
         "generic": "Something went wrong"
     },

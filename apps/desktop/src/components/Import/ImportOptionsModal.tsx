@@ -211,11 +211,6 @@ export default function ImportOptionsModal({
         { value: 'fresh', label: t('import.deckOptions.startFresh') },
     ];
 
-    const algorithmOptions = [
-        { value: 'fsrs', label: t('import.deckOptions.fsrs') },
-        { value: 'sm2', label: t('import.deckOptions.sm2') },
-    ];
-
     const conflictOptions = [
         { value: 'skip', label: t('import.deckOptions.skip') },
         { value: 'overwrite', label: t('import.deckOptions.overwrite') },
@@ -293,13 +288,6 @@ export default function ImportOptionsModal({
                                 value={state.scheduling}
                                 onChange={e => updateDeck(deck.ankiDeckId, { scheduling: e.target.value as 'keep' | 'fresh' })}
                                 aria-label={t('import.deckOptions.scheduling')}
-                                containerClassName="import-deck-select"
-                            />
-                            <Select
-                                options={algorithmOptions}
-                                value={state.algorithm}
-                                onChange={e => updateDeck(deck.ankiDeckId, { algorithm: e.target.value as 'fsrs' | 'sm2' })}
-                                aria-label={t('import.deckOptions.algorithm')}
                                 containerClassName="import-deck-select"
                             />
                             {deck.hasConflict && (
@@ -420,7 +408,6 @@ export default function ImportOptionsModal({
                 <span className="import-deck-header-name">{t('import.deckOptions.deck')}</span>
                 <span className="import-deck-header-controls">
                     <span>{t('import.deckOptions.scheduling')}</span>
-                    <span>{t('import.deckOptions.algorithm')}</span>
                     {hasConflicts && <span>{t('import.deckOptions.conflict')}</span>}
                 </span>
             </div>

@@ -18,8 +18,14 @@ import type { Card, CardState, Rating, CardUpdate } from './types';
 // ─────────────────────────────────────────────────────────────────
 // FSRS Parameters (using defaults)
 // ─────────────────────────────────────────────────────────────────
+/**
+ * Target probability of recalling a card when it comes due. Shown in the
+ * study screen's scheduler chip, so the label always matches the scheduler.
+ */
+export const TARGET_RETENTION = 0.9;
+
 const params = generatorParameters({
-    request_retention: 0.9, // target 90% recall probability
+    request_retention: TARGET_RETENTION,
     maximum_interval: 36500, // max 100 years between reviews
     enable_fuzz: true, // add randomness to prevent same-day clusters
 });

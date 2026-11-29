@@ -450,7 +450,7 @@ export async function importSekelFile(
             const parentId = d.parent_id && packageDeckIds.has(d.parent_id) ? deckIds.mapId(d.parent_id) : null;
             insertDeck.run(
                 newId, userId, d.name, d.description ?? null,
-                d.algorithm ?? 'fsrs', parentId,
+                'fsrs', parentId, // every deck is FSRS-scheduled (SEKEL-159)
                 d.anki_id ?? null, d.anki_meta ?? null,
                 d.created_at ?? now, d.updated_at ?? now,
             );

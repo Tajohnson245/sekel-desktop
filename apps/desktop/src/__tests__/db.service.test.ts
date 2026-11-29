@@ -120,10 +120,10 @@ describe('decks', () => {
         expect(updated.name).toBe('New Name');
     });
 
-    it('updateDeck persists algorithm change', () => {
+    it('updateDeck keeps every deck on FSRS (SM-2 mode retired)', () => {
         const deck = seedDeck();
         const updated = updateDeck(deck.id, { algorithm: 'sm2' });
-        expect(updated.algorithm).toBe('sm2');
+        expect(updated.algorithm).toBe('fsrs');
     });
 
     it('deleteDeck removes the deck', () => {

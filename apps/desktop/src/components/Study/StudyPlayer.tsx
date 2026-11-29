@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useCompleteSession, useRecordReview, useUndoReview } from '../../hooks/useSessions';
 import { useExamProfile } from '../../hooks/useExamProfile';
 import { useYieldScores } from '../../hooks/useYield';
-import { getSchedulingOptions } from '../../lib/fsrs';
+import { getSchedulingOptions, TARGET_RETENTION } from '../../lib/fsrs';
 import { isExamDateSet } from '../../lib/queries';
 import type { YieldScoreRow } from '../../lib/queries';
 import { useProfileStore } from '../../stores/profileStore';
@@ -13,7 +13,7 @@ import { useUiPrefsStore } from '../../stores/uiPrefsStore';
 import CardViewer from '../Card/CardViewer';
 import RatingButtons from './RatingButtons';
 import StudyTimer from './StudyTimer';
-import { sourceKey, isFocusedSource, type StudySource, type ResolveFsrs } from './studySource';
+import { sourceKey, isFocusedSource, type StudySource } from './studySource';
 
 import { Button, SessionAnalytics, useToast } from '../UI';
 import type { Rating, CardUpdate } from '../../lib/types';
@@ -48,8 +48,6 @@ export interface StudyPlayerProps {
     refetch: () => Promise<unknown>;
     /** Open a session row for this source; resolves to its id. */
     createSession: () => Promise<string>;
-    /** Whether the current card's deck uses FSRS (per-card so cross-deck sessions can mix algorithms). */
-    resolveFsrs: ResolveFsrs;
     /** Leave the player (deck → deck detail; cross-deck → study hub / dashboard). */
     onExit: () => void;
 }
@@ -58,11 +56,15 @@ export interface StudyPlayerProps {
  * The study session engine. Extracted from the old single-deck StudySession so
  * that both the per-deck wrapper and the cross-deck wrapper (SEKEL-137) share
  * one presentational + review-recording implementation. Everything source-
- * specific (which cards, which session row, per-card algorithm, where "back"
- * goes) is injected; the engine itself is queue-agnostic.
+ * specific (which cards, which session row, where "back" goes) is injected;
+ * the engine itself is queue-agnostic. Every deck is FSRS-scheduled, so every
+ * card gets the four Again/Hard/Good/Easy grades (SEKEL-159).
  */
+/** Target retention as a whole percent, for the scheduler chip. */
+const TARGET_RETENTION_PERCENT = Math.round(TARGET_RETENTION * 100);
+
 export default function StudyPlayer({
-    source, title, cards: liveCards, isLoading, isFetching, refetch, createSession, resolveFsrs, onExit,
+    source, title, cards: liveCards, isLoading, isFetching, refetch, createSession, onExit,
 }: StudyPlayerProps) {
     const key = sourceKey(source);
     const showFocusChip = isFocusedSource(source);
@@ -87,6 +89,7 @@ export default function StudyPlayer({
     const { t } = useTranslation();
     const { showToast } = useToast();
     const minimalStudyView = useUiPrefsStore((s) => s.minimalStudyView);
+    const spaceGradesGood = useUiPrefsStore((s) => s.spaceGradesGood);
 
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isRevealed, setIsRevealed] = useState(false);
@@ -115,12 +118,14 @@ export default function StudyPlayer({
     const cardStartTimeRef = useRef<number>(Date.now());
     const timerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const [elapsedSeconds, setElapsedSeconds] = useState(0);
+    // The answer is showing and the per-card time limit ran out: the rating
+    // buttons pulse until the user grades. Timeouts never grade on their own.
+    const [timeUp, setTimeUp] = useState(false);
 
     const currentCard: CardWithNote | undefined = cards[currentIndex];
     const isComplete = currentIndex >= cards.length && cards.length > 0;
     const isQueueLoading = queue === null;
     const isEmpty = queue !== null && queue.length === 0;
-    const fsrsEnabled = currentCard ? resolveFsrs(currentCard) : false;
 
     // ── Yield data overlay ──────────────────────────────────────────
     const cardIds = useMemo(() => cards.map(c => c.id), [cards]);
@@ -202,6 +207,7 @@ export default function StudyPlayer({
         if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
         cardStartTimeRef.current = Date.now();
         setElapsedSeconds(0);
+        setTimeUp(false);
         timerIntervalRef.current = setInterval(() => {
             const elapsed = Math.floor((Date.now() - cardStartTimeRef.current) / 1000);
             setElapsedSeconds(elapsed);
@@ -343,11 +349,19 @@ export default function StudyPlayer({
             switch (e.key) {
                 case ' ':
                     e.preventDefault();
-                    if (!isRevealed) handleReveal();
-                    else handleUnreveal();
+                    if (!isRevealed) {
+                        // A held Space auto-repeats: reveal only, never grade too.
+                        if (!e.repeat) handleReveal();
+                    } else if (spaceGradesGood) {
+                        // Anki parity: Space again grades Good.
+                        if (e.repeat || ratingInFlightRef.current || !schedulingOptions) return;
+                        handleRate('good');
+                    } else if (!e.repeat) {
+                        handleUnreveal();
+                    }
                     break;
                 case '1': case '2': case '3': case '4': {
-                    if (!isRevealed || !fsrsEnabled || !schedulingOptions) return;
+                    if (!isRevealed || !schedulingOptions) return;
                     e.preventDefault();
                     // A held key auto-repeats; never let one press rate twice.
                     if (e.repeat || ratingInFlightRef.current) return;
@@ -371,22 +385,24 @@ export default function StudyPlayer({
         };
         document.addEventListener('keydown', onKeyDown);
         return () => document.removeEventListener('keydown', onKeyDown);
-    }, [isComplete, isRevealed, fsrsEnabled, schedulingOptions, handleReveal, handleUnreveal, handleRate, handleUndo, requestExit, showToast, t]);
+    }, [isComplete, isRevealed, spaceGradesGood, schedulingOptions, handleReveal, handleUnreveal, handleRate, handleUndo, requestExit, showToast, t]);
 
-    // Auto-advance on timeout
+    // Timeout: flip a card whose question is still showing. Once the answer is
+    // showing, only the user grades it (the timer must not feed the scheduler
+    // a rating it didn't get), so the buttons pulse and we wait.
     useEffect(() => {
         if (!autoAdvance || elapsedSeconds < maxSeconds) return;
-        if (isSaving || !currentCard) return;
+        if (isSaving || !currentCard || timeUp) return;
         if (!isRevealed) {
             handleReveal();
             cardStartTimeRef.current = Date.now();
             setElapsedSeconds(0);
             showToast(t('study.timer.auto_flipped'), 'success');
         } else {
-            showToast(t('study.timer.auto_graded_again'), 'error');
-            handleRate('again');
+            setTimeUp(true);
+            showToast(t('study.timer.grade_when_ready'), 'success');
         }
-    }, [elapsedSeconds, maxSeconds, autoAdvance, isRevealed, isSaving, currentCard]);
+    }, [elapsedSeconds, maxSeconds, autoAdvance, isRevealed, isSaving, currentCard, timeUp]);
 
     const handleStudyAgain = () => {
         setSessionId(null);
@@ -401,6 +417,7 @@ export default function StudyPlayer({
         setTotalDurationMs(0);
         setIsRevealed(false);
         setElapsedSeconds(0);
+        setTimeUp(false);
         lastRatedRef.current = null;
         cardStartTimeRef.current = Date.now();
     };
@@ -492,7 +509,9 @@ export default function StudyPlayer({
             : renderCardContent(resolvedTemplate.back_template, fields))
         : t('study.no_template');
 
-    const retention = reviewedCount > 0
+    // Share of this session's cards not rated Again: same-session accuracy,
+    // not long-term retention (most cards were seen minutes ago, if at all).
+    const sessionAccuracy = reviewedCount > 0
         ? Math.round(((reviewedCount - againCount) / reviewedCount) * 100)
         : null;
     const avgSeconds = reviewedCount > 0 ? Math.round(totalDurationMs / reviewedCount / 1000) : null;
@@ -520,9 +539,16 @@ export default function StudyPlayer({
                 {!minimalStudyView && (
                     <div className="study-topbar__right">
                         <StudyTimer elapsedSeconds={elapsedSeconds} maxSeconds={maxSeconds} visible={showTimer} />
-                        {fsrsEnabled && (
-                            <span className="chip chip-neutral">{t('study.fsrs_optimal', { defaultValue: 'FSRS · optimal' })}</span>
-                        )}
+                        <span
+                            className="chip chip-neutral"
+                            data-testid="fsrs-chip"
+                            title={t('study.fsrs_target_tooltip', {
+                                defaultValue: 'FSRS schedules each card for a {{percent}}% chance you remember it when it comes due.',
+                                percent: TARGET_RETENTION_PERCENT,
+                            })}
+                        >
+                            {t('study.fsrs_target', { defaultValue: 'FSRS · {{percent}}% target', percent: TARGET_RETENTION_PERCENT })}
+                        </span>
                         {showFocusChip && (
                             <span className="chip chip-teal" title={t('study.focus_mode_no_limits_tooltip')}>
                                 {t('study.focus_mode_chip')}
@@ -575,24 +601,13 @@ export default function StudyPlayer({
 
             {/* Rating row — always visible, disabled pre-reveal (zero shift, spec §7.2) */}
             <div className="rating-zone">
-                {fsrsEnabled ? (
-                    <RatingButtons
-                        options={schedulingOptions}
-                        onRate={handleRate}
-                        isLoading={isSaving}
-                        disabled={!isRevealed}
-                    />
-                ) : (
-                    <Button
-                        variant="primary"
-                        size="lg"
-                        onClick={() => handleRate('good')}
-                        disabled={!isRevealed}
-                        isLoading={isSaving}
-                    >
-                        {t('common.next')}
-                    </Button>
-                )}
+                <RatingButtons
+                    options={schedulingOptions}
+                    onRate={handleRate}
+                    isLoading={isSaving}
+                    disabled={!isRevealed}
+                    timeUp={timeUp && isRevealed}
+                />
             </div>
 
             {/* Session footer + shortcut hints (hidden in minimal study view) */}
@@ -602,10 +617,22 @@ export default function StudyPlayer({
                         <span><em>{reviewedCount}</em> {t('study.footer.reviewed', { defaultValue: 'reviewed' })}</span>
                         <span><em>{againCount}</em> {t('study.footer.again', { defaultValue: 'again' })}</span>
                         <span><em>{avgSeconds != null ? `${avgSeconds}s` : '—'}</em> {t('study.footer.avg_time', { defaultValue: 'avg' })}</span>
-                        <span><em>{retention != null ? `${retention}%` : '—'}</em> {t('study.footer.retention', { defaultValue: 'retention' })}</span>
+                        <span
+                            data-testid="session-accuracy"
+                            title={t('study.footer.accuracy_tooltip', {
+                                defaultValue: "Cards in this session you didn't rate Again. Same-session accuracy, not long-term retention.",
+                            })}
+                        >
+                            <em>{sessionAccuracy != null ? `${sessionAccuracy}%` : '—'}</em> {t('study.footer.accuracy', { defaultValue: 'session accuracy' })}
+                        </span>
                     </div>
                     <div className="study-shortcuts">
-                        <span><span className="kbd">Space</span> {t('study.sc_reveal', { defaultValue: 'reveal' })}</span>
+                        <span data-testid="space-hint">
+                            <span className="kbd">Space</span>{' '}
+                            {spaceGradesGood
+                                ? t('study.sc_reveal_good', { defaultValue: 'reveal, then Good' })
+                                : t('study.sc_reveal', { defaultValue: 'reveal' })}
+                        </span>
                         <span><span className="kbd">1–4</span> {t('study.sc_rate', { defaultValue: 'rate' })}</span>
                         <span><span className="kbd">U</span> {t('study.sc_undo', { defaultValue: 'undo' })}</span>
                         <span><span className="kbd">Esc</span> {t('study.sc_exit', { defaultValue: 'exit' })}</span>

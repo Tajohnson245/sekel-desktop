@@ -112,7 +112,6 @@
         "review_all": "Alle Wiederholen",
         "cram_mode": "Büffel-Modus",
         "algorithm": "Algorithmus",
-        "mode_flashcard": "Karteikarten",
         "delete": "Löschen",
         "loading": "Lade Stapel...",
         "error": "Fehler beim Laden der Stapel",
@@ -122,14 +121,15 @@
         "col_new": "Neu",
         "col_learning": "Lernen",
         "col_due": "Fällig",
-        "col_retention": "Behaltensquote",
         "col_yield": "Relevanzverteilung",
         "col_last": "Zuletzt gelernt",
         "footer_status": "{{due}} fällig in {{decks}} Stapeln · ca. {{min}} Min. bei aktuellem Tempo",
         "select_deck": "Stapel auswählen",
         "import_success": "Import abgeschlossen",
         "col_classified": "Klassifiziert",
-        "yield_tooltip": "Hoch {{high}} · Mittel {{med}} · Niedrig {{low}} · Nicht klassifiziert {{unc}}"
+        "yield_tooltip": "Hoch {{high}} · Mittel {{med}} · Niedrig {{low}} · Nicht klassifiziert {{unc}}",
+        "col_accuracy": "Genauigkeit",
+        "col_accuracy_tooltip": "Wiederholungen der letzten 30 Tage, die du nicht mit „Nochmal“ bewertet hast"
     },
     "study": {
         "session_complete": "Sitzung Abgeschlossen!",
@@ -156,10 +156,10 @@
         },
         "analytics": {
             "title": "Sitzungsanalyse",
-            "retention_trend": "Retention während der Sitzung",
-            "retention_trend_desc": "Wie gut du dich im Verlauf der Sitzung erinnert hast",
-            "retention": "Behaltensquote",
-            "retention_percent": "Behaltensquote %",
+            "retention_trend": "Genauigkeit während der Sitzung",
+            "retention_trend_desc": "Anteil der Karten, die du im Verlauf der Sitzung nicht mit „Nochmal“ bewertet hast",
+            "retention": "Genauigkeit",
+            "retention_percent": "Genauigkeit %",
             "review_index": "Wiederholung #",
             "rating_distribution": "Bewertungsverteilung",
             "rating_distribution_desc": "Wie sich der Stapel in dieser Sitzung angefühlt hat",
@@ -188,7 +188,7 @@
         },
         "timer": {
             "auto_flipped": "Zeit abgelaufen — Antwort aufgedeckt",
-            "auto_graded_again": "Zeit abgelaufen — als Nochmal bewertet"
+            "grade_when_ready": "Zeit abgelaufen — bewerte, wenn du so weit bist"
         },
         "yield": {
             "high": "Hohe Relevanz",
@@ -208,7 +208,6 @@
             "max_urgency": "Maximale Dringlichkeit"
         },
         "review_session_of": "Wiederholungssitzung · {{current}} von {{total}} fälligen",
-        "fsrs_optimal": "FSRS · optimal",
         "high_yield": "HOHE RELEVANZ",
         "blueprint": "Blueprint",
         "hint_reveal": "Drücke",
@@ -217,7 +216,8 @@
             "reviewed": "wiederholt",
             "again": "nochmal",
             "avg_time": "im Schnitt",
-            "retention": "Behaltensquote"
+            "accuracy": "Sitzungsgenauigkeit",
+            "accuracy_tooltip": "Karten dieser Sitzung, die du nicht mit „Nochmal“ bewertet hast. Genauigkeit innerhalb der Sitzung, nicht langfristiges Behalten."
         },
         "sc_reveal": "aufdecken",
         "sc_rate": "bewerten",
@@ -231,7 +231,14 @@
         "keep_studying": "Weiterlernen",
         "exit": "Beenden",
         "review_all_title": "Alles wiederholen",
-        "focused_title": "Fokussierte Sitzung"
+        "focused_title": "Fokussierte Sitzung",
+        "fsrs_target": "FSRS · {{percent}} % Ziel",
+        "fsrs_target_tooltip": "FSRS plant jede Karte so, dass du sie mit {{percent}} % Wahrscheinlichkeit noch weißt, wenn sie fällig wird.",
+        "sc_reveal_good": "aufdecken, dann Gut",
+        "fsrs_notice": {
+            "body": "Deine Decks nutzen jetzt die FSRS-Bewertung mit 4 Tasten — Nochmal/Schwer/Gut/Einfach sagen dem Planer, was du wirklich behalten hast.",
+            "dismiss": "Verstanden"
+        }
     },
     "auth": {
         "login": "Anmelden",
@@ -323,11 +330,11 @@
         "study_timer": "Lern-Timer",
         "study_timer_desc": "Konfiguriere das Timer-Verhalten während Lernsitzungen",
         "max_answer_seconds": "Max. Antwortzeit (Sekunden)",
-        "max_answer_seconds_desc": "Zeitlimit pro Karte für Statistiken und automatisches Weiterschalten. Bereich: 10–300.",
+        "max_answer_seconds_desc": "Zeitlimit pro Karte für Statistiken und automatisches Umdrehen. Bereich: 10–300.",
         "show_timer": "Timer anzeigen",
         "show_timer_desc": "Timer auf dem Lernbildschirm anzeigen",
-        "auto_advance": "Automatisch weiter bei Zeitablauf",
-        "auto_advance_desc": "Wenn der Timer abläuft: automatisch umdrehen bei Frage, oder als 'Nochmal' bewerten bei Antwort",
+        "auto_advance": "Automatisch umdrehen bei Zeitablauf",
+        "auto_advance_desc": "Wenn die Zeit abläuft, wird die Antwort aufgedeckt. Sobald sie sichtbar ist, bewertest du selbst — der Timer bewertet nie für dich.",
         "data_management": "Datenverwaltung",
         "import_anki_desc": "Importiere deine Stapel (.apkg-Dateien) inklusive Karten, Medien und Planungsdaten.",
         "profile_info": "Profil",
@@ -374,7 +381,9 @@
         "signed_in_as": "Angemeldet als",
         "up_to_date": "aktuell",
         "minimal_study_view": "Minimale Lernansicht",
-        "minimal_study_view_desc": "Blende beim Lernen Sitzungsstatistiken, Tastenkürzel-Hinweise sowie Timer- und Status-Chips aus, um ablenkungsfrei zu lernen."
+        "minimal_study_view_desc": "Blende beim Lernen Sitzungsstatistiken, Tastenkürzel-Hinweise sowie Timer- und Status-Chips aus, um ablenkungsfrei zu lernen.",
+        "space_grades_good": "Leertaste bewertet „Gut“, wenn die Antwort sichtbar ist",
+        "space_grades_good_desc": "Leertaste deckt die Antwort auf, ein zweites Drücken bewertet mit „Gut“. Ausschalten, damit die Leertaste die Antwort nur ein- und ausblendet."
     },
     "verification": {
         "complete": "Verifizierung Abgeschlossen",
@@ -477,20 +486,6 @@
         "preflight_formats_hint": "Wähle mindestens eines. Eine Mischung von Formaten sorgt für abwechslungsreicheres Lernen.",
         "preflight_need_files": "Lade mindestens ein Dokument hoch, bevor du generierst.",
         "preflight_need_formats": "Wähle mindestens ein Kartenformat."
-    },
-    "fsrs": {
-        "title": "FSRS Einstellungen",
-        "enable_fsrs_for_decks": "FSRS für Stapel aktivieren",
-        "description": "Wähle aus, welche Stapel den FSRS-Algorithmus für verteilte Wiederholung verwenden sollen. Stapel ohne FSRS verwenden den einfachen Karteikartenmodus.",
-        "no_decks_selected": "Keine Stapel ausgewählt",
-        "all_decks": "Alle Stapel",
-        "decks_selected": "{{count}} von {{total}} Stapeln",
-        "empty": "Keine Stapel gefunden. Erstelle zuerst einen Stapel.",
-        "select_all": "Alle auswählen",
-        "select_none": "Keine auswählen",
-        "save_settings": "FSRS-Einstellungen speichern",
-        "deck_badge_fsrs": "FSRS",
-        "deck_badge_flashcard": "Karteikarte"
     },
     "card": {
         "front": "Vorderseite",
@@ -606,9 +601,6 @@
             "scheduling": "Planung",
             "keepProgress": "Fortschritt behalten",
             "startFresh": "Neu beginnen",
-            "algorithm": "Algorithmus",
-            "fsrs": "FSRS (empfohlen)",
-            "sm2": "SM-2",
             "conflict": "Konflikt",
             "skip": "Überspringen",
             "overwrite": "Überschreiben",
@@ -639,7 +631,6 @@
         "occlusion_generate": "Maskierungskarten konnten nicht generiert werden",
         "delete_cards": "Karten konnten nicht gelöscht werden",
         "session_create": "Lernsitzung konnte nicht erstellt werden",
-        "save_fsrs": "FSRS-Einstellungen konnten nicht gespeichert werden",
         "login_required": "Bitte melde dich an, um dein Profil zu sehen.",
         "youtube_invalid_url": "Ungültige YouTube-URL",
         "youtube_invalid_domain": "Ungültige YouTube-Domain",

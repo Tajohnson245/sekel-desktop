@@ -86,8 +86,22 @@ export function createDeck(deck: DeckInsert): Deck {
     getDb().prepare(`
         INSERT INTO decks (id, user_id, name, description, algorithm, parent_id, anki_id, anki_meta, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, deck.user_id, deck.name, deck.description ?? null, deck.algorithm ?? 'fsrs', deck.parent_id ?? null, deck.anki_id ?? null, deck.anki_meta ?? null, now, now);
+    `).run(id, deck.user_id, deck.name, deck.description ?? null, 'fsrs', deck.parent_id ?? null, deck.anki_id ?? null, deck.anki_meta ?? null, now, now);
     return fetchDeck(id)!;
+}
+
+/**
+ * Whether this user had a deck converted from the retired SM-2 mode to FSRS
+ * and hasn't acknowledged the one-time notice yet (set by the SEKEL-159
+ * migration).
+ */
+export function fetchFsrsGradingNotice(userId: string): boolean {
+    const row = getDb().prepare('SELECT 1 FROM sync_metadata WHERE key = ?').get(`fsrs_grading_notice:${userId}`);
+    return row != null;
+}
+
+export function clearFsrsGradingNotice(userId: string): void {
+    getDb().prepare('DELETE FROM sync_metadata WHERE key = ?').run(`fsrs_grading_notice:${userId}`);
 }
 
 export function updateDeck(id: string, updates: DeckUpdate): Deck {
@@ -97,7 +111,9 @@ export function updateDeck(id: string, updates: DeckUpdate): Deck {
 
     if (updates.name !== undefined) { sets.push('name = ?'); values.push(updates.name); }
     if (updates.description !== undefined) { sets.push('description = ?'); values.push(updates.description); }
-    if (updates.algorithm !== undefined) { sets.push('algorithm = ?'); values.push(updates.algorithm); }
+    // Every deck is scheduled by FSRS (SEKEL-159 retired the fake SM-2 mode);
+    // a legacy 'sm2' value is normalised rather than stored.
+    if (updates.algorithm !== undefined) { sets.push('algorithm = ?'); values.push('fsrs'); }
     if (updates.parent_id !== undefined) { sets.push('parent_id = ?'); values.push(updates.parent_id); }
     if (updates.anki_id !== undefined) { sets.push('anki_id = ?'); values.push(updates.anki_id); }
 

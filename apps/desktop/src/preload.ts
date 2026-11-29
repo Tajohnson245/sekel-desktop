@@ -69,6 +69,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
         updateDeck:            (id: string, updates: unknown) => ipcRenderer.invoke('db:updateDeck', id, updates),
         deleteDeck:            (id: string) => ipcRenderer.invoke('db:deleteDeck', id),
         deleteDecks:           (ids: string[]) => ipcRenderer.invoke('db:deleteDecks', ids),
+        fetchFsrsGradingNotice: (userId: string) => ipcRenderer.invoke('db:fetchFsrsGradingNotice', userId),
+        clearFsrsGradingNotice: (userId: string) => ipcRenderer.invoke('db:clearFsrsGradingNotice', userId),
         fetchDeckStats:        (deckId: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number, planScope?: unknown) => ipcRenderer.invoke('db:fetchDeckStats', deckId, userId, dailyNewLimit, dailyReviewLimit, planScope),
         fetchAllDueCardsCount: (userId: string, dailyNewLimit?: number, dailyReviewLimit?: number) => ipcRenderer.invoke('db:fetchAllDueCardsCount', userId, dailyNewLimit, dailyReviewLimit),
         fetchGlobalRetention:  (userId: string, days?: number) => ipcRenderer.invoke('db:fetchGlobalRetention', userId, days),
