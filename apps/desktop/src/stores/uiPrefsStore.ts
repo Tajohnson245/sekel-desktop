@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { useProfileStore } from './profileStore';
 import { getUiValue, readLocal, setUiValue, writeLocal } from '../lib/uiState';
 import { clampTargetRetention, DEFAULT_TARGET_RETENTION, setDesiredRetention } from '../lib/fsrs';
+import { normalizeBreakInterval, type BreakInterval } from '../lib/focusSession';
 
 /**
  * Display preferences. They follow the user between computers through
@@ -11,6 +12,7 @@ import { clampTargetRetention, DEFAULT_TARGET_RETENTION, setDesiredRetention } f
 const MINIMAL_STUDY_VIEW_KEY = 'sekel-minimal-study-view';
 const SPACE_GRADES_GOOD_KEY = 'sekel-space-grades-good';
 const DESIRED_RETENTION_KEY = 'sekel-desired-retention';
+const BREAK_INTERVAL_KEY = 'sekel-break-interval';
 
 /**
  * Desired retention lives in user_profiles.ui_state.desired_retention (no new
@@ -35,6 +37,9 @@ interface UiPrefsState {
     /** FSRS desired retention, 0.80–0.95 (default 0.90). Future intervals only. */
     desiredRetention: number;
     setDesiredRetention: (value: number) => void;
+    /** Suggest a break every N minutes of active study (SEKEL-167); 0 = off. Default 25. */
+    breakIntervalMinutes: BreakInterval;
+    setBreakIntervalMinutes: (value: BreakInterval) => void;
 }
 
 export const useUiPrefsStore = create<UiPrefsState>((set) => ({
@@ -56,6 +61,16 @@ export const useUiPrefsStore = create<UiPrefsState>((set) => ({
         writeLocal(DESIRED_RETENTION_KEY, String(next));
         setUiValue('desired_retention', undefined, next);
         set({ desiredRetention: next });
+    },
+    breakIntervalMinutes: (() => {
+        const raw = readLocal(BREAK_INTERVAL_KEY);
+        return normalizeBreakInterval(raw === null ? undefined : raw);
+    })(),
+    setBreakIntervalMinutes: (value) => {
+        const next = normalizeBreakInterval(value);
+        writeLocal(BREAK_INTERVAL_KEY, String(next));
+        setUiValue('break_interval_minutes', undefined, next);
+        set({ breakIntervalMinutes: next });
     },
 }));
 
@@ -79,6 +94,14 @@ useProfileStore.subscribe((state, prev) => {
         if (next !== current.desiredRetention) {
             writeLocal(DESIRED_RETENTION_KEY, String(next));
             useUiPrefsStore.setState({ desiredRetention: next });
+        }
+    }
+    const breakInterval = getUiValue('break_interval_minutes');
+    if (typeof breakInterval === 'number') {
+        const next = normalizeBreakInterval(breakInterval);
+        if (next !== current.breakIntervalMinutes) {
+            writeLocal(BREAK_INTERVAL_KEY, String(next));
+            useUiPrefsStore.setState({ breakIntervalMinutes: next });
         }
     }
 });

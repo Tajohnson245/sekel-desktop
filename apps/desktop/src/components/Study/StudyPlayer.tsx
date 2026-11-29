@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { ArrowLeft, CheckCircle2, Flag, FileText } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useCompleteSession, useRecordReview, useUndoReview } from '../../hooks/useSessions';
@@ -27,6 +27,12 @@ import {
     removeFromQueue, restoreToQueue, triageRevert, type CardTriagePatch,
 } from '../../lib/cardTriage';
 import type { RatingLogEntry } from '../../lib/sessionRecap';
+import {
+    activeMinutes, goalFromQueue, goalProgress, isBreakDue, type SessionGoal,
+} from '../../lib/focusSession';
+import { useActiveStudyClock } from '../../hooks/useActiveStudyClock';
+import { useFocusModeStore } from '../../stores/focusModeStore';
+import { BreakBanner, BreakScreen, GoalPrompt, GoalRing } from './FocusSession';
 
 import { Button, useToast } from '../UI';
 import type { Rating, CardUpdate } from '../../lib/types';
@@ -98,6 +104,11 @@ export interface StudyPlayerProps {
     onKeepGoing?: () => void;
     /** Recap "Review your N misses": start a pass over these card ids. */
     onReviewMisses?: (cardIds: string[]) => void;
+    /**
+     * Offer "Today's goal: clear N reviews + M new" before the first card
+     * (SEKEL-167) — today's cross-deck session, prefilled from its queue.
+     */
+    offerGoal?: boolean;
 }
 
 /**
@@ -111,7 +122,7 @@ export interface StudyPlayerProps {
 
 export default function StudyPlayer({
     source, title, cards: liveCards, isLoading, isFetching, refetch, createSession, onExit,
-    practiceCardIds, variant = 'standard', onKeepGoing, onReviewMisses,
+    practiceCardIds, variant = 'standard', onKeepGoing, onReviewMisses, offerGoal = false,
 }: StudyPlayerProps) {
     const key = sourceKey(source);
     const showFocusChip = isFocusedSource(source);
@@ -138,6 +149,11 @@ export default function StudyPlayer({
     const { showToast } = useToast();
     const minimalStudyView = useUiPrefsStore((s) => s.minimalStudyView);
     const spaceGradesGood = useUiPrefsStore((s) => s.spaceGradesGood);
+    const breakIntervalMinutes = useUiPrefsStore((s) => s.breakIntervalMinutes) ?? 0;
+    // Focus mode (SEKEL-167): full screen, no sidebar, minimal chrome.
+    const focusMode = useFocusModeStore((s) => s.active);
+    const setFocusMode = useFocusModeStore((s) => s.setActive);
+    const hideChrome = minimalStudyView || focusMode;
     // The user's desired retention (SEKEL-163) — the same value lib/fsrs schedules with.
     const targetRetentionPercent = Math.round(useUiPrefsStore((s) => s.desiredRetention) * 100);
 
@@ -186,6 +202,22 @@ export default function StudyPlayer({
     // buttons pulse until the user grades. Timeouts never grade on their own.
     const [timeUp, setTimeUp] = useState(false);
 
+    // ── Focus-session wrapper (SEKEL-167) ───────────────────────────
+    // Session goal: optional, offered once before the first card.
+    const [goal, setGoal] = useState<SessionGoal | null>(null);
+    const [goalPromptOpen, setGoalPromptOpen] = useState(false);
+    const goalOfferedRef = useRef(false);
+    // Breaks: active study time (idle > 60 s and breaks excluded) drives a
+    // banner between cards; a break pauses the clocks and freezes the queue.
+    const clock = useActiveStudyClock();
+    const breakSinceRef = useRef(0);
+    const [breakBanner, setBreakBanner] = useState(false);
+    const [breakStartedAt, setBreakStartedAt] = useState<number | null>(null);
+    const breakStartedAtRef = useRef<number | null>(null);
+    breakStartedAtRef.current = breakStartedAt;
+    const onBreak = breakStartedAt !== null;
+    const ratingZoneRef = useRef<HTMLDivElement | null>(null);
+
     const currentCard: CardWithNote | undefined = cards[currentIndex];
     const currentIsPractice = !!currentCard && !!practiceCardIds?.has(currentCard.id);
     const isComplete = currentIndex >= cards.length && cards.length > 0;
@@ -217,6 +249,13 @@ export default function StudyPlayer({
         setEditingCard(null);
         setLeechCard(null);
         setMenuOpen(false);
+        setGoal(null);
+        setGoalPromptOpen(false);
+        goalOfferedRef.current = false;
+        setBreakBanner(false);
+        setBreakStartedAt(null);
+        clock.reset();
+        breakSinceRef.current = 0;
     }, [key]);
 
     // Snapshot the queue once the query has settled on fresh data. Waiting for
@@ -249,6 +288,46 @@ export default function StudyPlayer({
             ensureSession().catch(() => showToast(t('errors.session_create'), 'error'));
         }
     }, [queue, userId]);
+
+    // Offer the session goal once the queue is in (today's session only).
+    const realQueueCards = useMemo(
+        () => (queue ?? []).filter((c) => !practiceCardIds?.has(c.id)),
+        [queue, practiceCardIds],
+    );
+    const suggestedGoal = useMemo(() => goalFromQueue(realQueueCards), [realQueueCards]);
+    useEffect(() => {
+        if (!offerGoal || goalOfferedRef.current || queue === null) return;
+        goalOfferedRef.current = true;
+        if (realQueueCards.length > 0 && reviewedCount === 0) setGoalPromptOpen(true);
+    }, [offerGoal, queue, realQueueCards.length, reviewedCount]);
+    const progress = useMemo(() => (goal ? goalProgress(goal, ratingLog) : null), [goal, ratingLog]);
+
+    // Focus mode ends with the session (or when the player goes away).
+    useEffect(() => () => setFocusMode(false), [setFocusMode]);
+
+    // Toasts (Undo, triage) sit above the rating buttons and the footer
+    // instead of covering the grades or the shortcut hints.
+    useLayoutEffect(() => {
+        const el = ratingZoneRef.current;
+        const root = document.documentElement;
+        if (!el) {
+            root.style.removeProperty('--toast-offset-bottom');
+            return;
+        }
+        const update = () => {
+            const top = el.getBoundingClientRect().top;
+            if (top > 0) root.style.setProperty('--toast-offset-bottom', `${Math.round(window.innerHeight - top + 12)}px`);
+        };
+        update();
+        const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null;
+        ro?.observe(el);
+        window.addEventListener('resize', update);
+        return () => {
+            ro?.disconnect();
+            window.removeEventListener('resize', update);
+            root.style.removeProperty('--toast-offset-bottom');
+        };
+    }, [hideChrome, isComplete, isQueueLoading, isEmpty]);
 
     // Hold back study reminders while the player is open (main process scheduler).
     useEffect(() => {
@@ -290,6 +369,7 @@ export default function StudyPlayer({
         setElapsedSeconds(0);
         setTimeUp(false);
         timerIntervalRef.current = setInterval(() => {
+            if (breakStartedAtRef.current !== null) return; // paused on a break
             const elapsed = Math.floor((Date.now() - cardStartTimeRef.current) / 1000);
             setElapsedSeconds(elapsed);
         }, 1000);
@@ -336,9 +416,16 @@ export default function StudyPlayer({
             setTotalDurationMs((prev) => prev + durationMs);
             setRatingLog((prev) => [...prev, {
                 cardId: currentCard.id, deckId: currentCard.note.deck_id, rating, durationMs, practice,
+                wasNew: currentCard.state === 'new',
             }]);
             setIsRevealed(false);
             setCurrentIndex((prev) => prev + 1);
+            // Studying on answers the goal prompt (no goal) and the break banner ("Keep going").
+            setGoalPromptOpen(false);
+            setBreakBanner((shown) => {
+                if (shown) breakSinceRef.current = clock.getActiveMs();
+                return false;
+            });
         };
         if (practiceCardIds?.has(currentCard.id)) {
             // Practice: no review row, no card update — the schedule is untouched.
@@ -415,7 +502,55 @@ export default function StudyPlayer({
         } finally {
             ratingInFlightRef.current = false;
         }
-    }, [currentCard, schedulingOptions, currentIndex, cards.length, maxSeconds, userId, reviewedCount, ensureSession, showToast, t, practiceCardIds]);
+    }, [currentCard, schedulingOptions, currentIndex, cards.length, maxSeconds, userId, reviewedCount, ensureSession, showToast, t, practiceCardIds, clock]);
+
+    // ── Breaks (SEKEL-167) ──────────────────────────────────────────
+    // Asked only when the next card comes up — never in the middle of a card.
+    useEffect(() => {
+        if (currentIndex === 0 || !cards[currentIndex] || isRevealed || onBreak || breakBanner) return;
+        if (isBreakDue({ activeMs: clock.getActiveMs(), sinceActiveMs: breakSinceRef.current, intervalMinutes: breakIntervalMinutes })) {
+            setBreakBanner(true);
+        }
+        // Only on advancing to a card: not on reveal / timer re-renders.
+    }, [currentIndex]);
+
+    const keepGoing = useCallback(() => {
+        breakSinceRef.current = clock.getActiveMs();
+        setBreakBanner(false);
+    }, [clock]);
+
+    const takeBreak = useCallback(() => {
+        clock.pause();
+        setBreakBanner(false);
+        setMenuOpen(false);
+        setSourceOpen(false);
+        setBreakStartedAt(Date.now());
+    }, [clock]);
+
+    const resumeFromBreak = useCallback(() => {
+        const startedAt = breakStartedAtRef.current;
+        if (startedAt === null) return;
+        // The card on screen didn't age during the break: its timer (and the
+        // review's duration) skip the paused stretch.
+        const pausedMs = Date.now() - startedAt;
+        cardStartTimeRef.current += pausedMs;
+        clock.resume();
+        breakSinceRef.current = clock.getActiveMs();
+        setBreakStartedAt(null);
+    }, [clock]);
+
+    // Goal met before the queue ran out: end here and see the recap.
+    const wrapUp = useCallback(() => {
+        if (reviewedCount === 0) return;
+        setQueue((q) => (q ?? []).slice(0, currentIndex));
+        setIsRevealed(false);
+        setBreakBanner(false);
+        if (sessionPromiseRef.current) {
+            void sessionPromiseRef.current
+                .then((id) => completeSession.mutateAsync(id))
+                .catch(() => { /* bookkeeping only */ });
+        }
+    }, [reviewedCount, currentIndex, completeSession]);
 
     // Undo last rating (spec §8). Restores the previous card's pre-review FSRS
     // state from the local snapshot (scheduling writes absolute values, so this
@@ -589,7 +724,8 @@ export default function StudyPlayer({
         const onKeyDown = (e: KeyboardEvent) => {
             // The edit drawer owns the keyboard (its rich-text editor is a
             // contenteditable, and Esc closes the drawer, not the session).
-            if (editingCard) return;
+            // The break screen takes its own keys (Enter / Space / Esc resume).
+            if (editingCard || breakStartedAtRef.current !== null) return;
             const tag = document.activeElement?.tagName;
             if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
             const plainKey = !e.ctrlKey && !e.metaKey && !e.altKey;
@@ -611,6 +747,12 @@ export default function StudyPlayer({
             if (sourceOpen && e.key === 'Escape') {
                 e.preventDefault();
                 setSourceOpen(false);
+                return;
+            }
+            // Esc leaves focus mode before it leaves the session.
+            if (focusMode && e.key === 'Escape') {
+                e.preventDefault();
+                setFocusMode(false);
                 return;
             }
 
@@ -672,6 +814,11 @@ export default function StudyPlayer({
                     e.preventDefault();
                     setSourceOpen((v) => !v);
                     break;
+                case 'z': case 'Z':
+                    if (!plainKey || e.repeat) return;
+                    e.preventDefault();
+                    setFocusMode(!focusMode);
+                    break;
                 case 'Escape':
                     e.preventDefault();
                     requestExit();
@@ -681,14 +828,15 @@ export default function StudyPlayer({
         document.addEventListener('keydown', onKeyDown);
         return () => document.removeEventListener('keydown', onKeyDown);
     }, [isComplete, isRevealed, spaceGradesGood, schedulingOptions, handleReveal, handleUnreveal, handleRate, handleUndo, requestExit,
-        editingCard, leechCard, menuOpen, openEditor, applyTriage, undoTriage, sourceOpen, currentSource, leechSource]);
+        editingCard, leechCard, menuOpen, openEditor, applyTriage, undoTriage, sourceOpen, currentSource, leechSource,
+        focusMode, setFocusMode]);
 
     // Timeout: flip a card whose question is still showing. Once the answer is
     // showing, only the user grades it (the timer must not feed the scheduler
     // a rating it didn't get), so the buttons pulse and we wait.
     useEffect(() => {
         if (!autoAdvance || elapsedSeconds < maxSeconds) return;
-        if (isSaving || !currentCard || timeUp) return;
+        if (isSaving || !currentCard || timeUp || onBreak) return;
         if (!isRevealed) {
             handleReveal();
             cardStartTimeRef.current = Date.now();
@@ -717,6 +865,11 @@ export default function StudyPlayer({
         setTimeUp(false);
         lastRatedRef.current = null;
         cardStartTimeRef.current = Date.now();
+        setGoal(null);
+        setGoalPromptOpen(false);
+        setBreakBanner(false);
+        clock.reset();
+        breakSinceRef.current = 0;
     };
 
     const renderCardContent = (template: string, fields: Record<string, string>) => {
@@ -834,6 +987,8 @@ export default function StudyPlayer({
                     onDone={onExit}
                     onKeepGoing={onKeepGoing ?? handleStudyAgain}
                     onReviewMisses={onReviewMisses}
+                    goal={goal}
+                    goalProgress={progress}
                 />
                 {triageOverlays}
             </>
@@ -893,8 +1048,19 @@ export default function StudyPlayer({
                         })}
                     </span>
                 </div>
-                {!minimalStudyView && (
-                    <div className="study-topbar__right">
+                <div className="study-topbar__right">
+                    {progress && (
+                        <GoalRing
+                            progress={progress}
+                            onWrapUp={progress.met && currentIndex < cards.length ? wrapUp : undefined}
+                        />
+                    )}
+                    {focusMode && (
+                        <span className="focus-mode-hint" data-testid="focus-mode-hint">
+                            {t('focus.mode.hint', { key: scKey('focusMode'), esc: scKey('exit') })}
+                        </span>
+                    )}
+                    {!hideChrome && (<>
                         <StudyTimer elapsedSeconds={elapsedSeconds} maxSeconds={maxSeconds} visible={showTimer} />
                         <span
                             className="chip chip-neutral"
@@ -911,14 +1077,31 @@ export default function StudyPlayer({
                                 {t('study.focus_mode_chip')}
                             </span>
                         )}
-                    </div>
-                )}
+                    </>)}
+                </div>
             </div>
             <div className="study-progress"><span style={{ width: `${progressPct}%` }} /></div>
 
             {/* Card + metadata */}
             <div className="study-content">
                 <div className="study-card-col">
+                    {goalPromptOpen && (
+                        <GoalPrompt
+                            suggested={suggestedGoal}
+                            onSet={(g) => {
+                                setGoalPromptOpen(false);
+                                setGoal(g.reviews + g.newCards > 0 ? g : null);
+                            }}
+                            onDismiss={() => setGoalPromptOpen(false)}
+                        />
+                    )}
+                    {breakBanner && (
+                        <BreakBanner
+                            minutes={activeMinutes(clock.getActiveMs() - breakSinceRef.current)}
+                            onTakeBreak={takeBreak}
+                            onKeepGoing={keepGoing}
+                        />
+                    )}
                     <div className="study-meta-chips">
                         {currentIsPractice && (
                             <span
@@ -1012,7 +1195,7 @@ export default function StudyPlayer({
             </div>
 
             {/* Rating row — always visible, disabled pre-reveal (zero shift, spec §7.2) */}
-            <div className="rating-zone">
+            <div className="rating-zone" ref={ratingZoneRef} data-testid="rating-zone">
                 <RatingButtons
                     options={schedulingOptions}
                     onRate={handleRate}
@@ -1023,12 +1206,12 @@ export default function StudyPlayer({
             </div>
 
             {/* Session footer + shortcut hints (hidden in minimal study view) */}
-            {!minimalStudyView && (
-                <div className="study-footer">
+            {!hideChrome && (
+                <div className="study-footer" data-testid="study-footer">
                     <div className="study-stats">
                         <span><em>{reviewedCount}</em> {t('study.footer.reviewed', { defaultValue: 'reviewed' })}</span>
-                        <span><em>{againCount}</em> {t('study.footer.again', { defaultValue: 'again' })}</span>
-                        <span><em>{avgSeconds != null ? `${avgSeconds}s` : '—'}</em> {t('study.footer.avg_time', { defaultValue: 'avg' })}</span>
+                        <span className="study-stat--secondary"><em>{againCount}</em> {t('study.footer.again', { defaultValue: 'again' })}</span>
+                        <span className="study-stat--secondary"><em>{avgSeconds != null ? `${avgSeconds}s` : '—'}</em> {t('study.footer.avg_time', { defaultValue: 'avg' })}</span>
                         <span
                             data-testid="session-accuracy"
                             title={t('study.footer.accuracy_tooltip', {
@@ -1045,16 +1228,9 @@ export default function StudyPlayer({
                                 ? t('study.sc_reveal_good', { defaultValue: 'reveal, then Good' })
                                 : t('study.sc_reveal', { defaultValue: 'reveal' })}
                         </span>
+                        {/* Essentials only (SEKEL-167); edit / triage / source / focus live in the ? sheet. */}
                         <span><span className="kbd">{scKey('rateAgain')}–{scKey('rateEasy')}</span> {t('study.sc_rate', { defaultValue: 'rate' })}</span>
                         <span><span className="kbd">{scKey('undo')}</span> {t('study.sc_undo', { defaultValue: 'undo' })}</span>
-                        <span><span className="kbd">{scKey('edit')}</span> {t('study.sc_edit', { defaultValue: 'edit' })}</span>
-                        <span data-testid="triage-hint">
-                            <span className="kbd">{scKey('suspend')}</span> <span className="kbd">{scKey('bury')}</span> <span className="kbd">{scKey('flag')}</span>{' '}
-                            {t('study.sc_triage', { defaultValue: 'suspend · bury · flag' })}
-                        </span>
-                        {isRevealed && currentSource && (
-                            <span data-testid="source-hint"><span className="kbd">{scKey('source')}</span> {t('study.sc_source', { defaultValue: 'source' })}</span>
-                        )}
                         <span><span className="kbd">{scKey('exit')}</span> {t('study.sc_exit', { defaultValue: 'exit' })}</span>
                         <span data-testid="all-shortcuts-hint"><span className="kbd">{scKey('cheatSheet')}</span> {t('study.sc_all', { defaultValue: 'all shortcuts' })}</span>
                     </div>
@@ -1062,6 +1238,14 @@ export default function StudyPlayer({
             )}
 
             {triageOverlays}
+
+            {onBreak && breakStartedAt !== null && (
+                <BreakScreen
+                    startedAt={breakStartedAt}
+                    cardsLeft={Math.max(0, cards.length - currentIndex)}
+                    onResume={resumeFromBreak}
+                />
+            )}
 
             {showExitConfirm && (
                 <div className="study-exit-confirm" role="dialog" aria-modal="true">

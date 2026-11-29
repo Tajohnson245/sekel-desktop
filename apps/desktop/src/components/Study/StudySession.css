@@ -241,24 +241,41 @@
     transition: width 180ms ease;
 }
 
-/* Session footer + shortcut hints (quiet mist/mono) */
+/* Session footer + shortcut hints (quiet mist/mono). One line: the hints are
+   the essentials only (SEKEL-167), and on a narrow window the secondary stats
+   step aside before anything wraps. */
 .study-footer {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    flex-wrap: wrap;
+    gap: 6px 16px;
     flex-shrink: 0;
     padding-top: 10px;
     border-top: 1px solid var(--stroke);
+    container-type: inline-size;
 }
 
 .study-stats,
 .study-shortcuts {
     display: flex;
-    gap: 18px;
+    gap: 14px;
     font-size: 12px;
     color: var(--mist);
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+}
+
+@container (max-width: 860px) {
+    .study-stats .study-stat--secondary {
+        display: none;
+    }
+}
+
+@container (max-width: 560px) {
+    .study-shortcuts {
+        flex-wrap: wrap;
+    }
 }
 
 .study-stats em {

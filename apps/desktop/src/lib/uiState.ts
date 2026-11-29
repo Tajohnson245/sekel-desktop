@@ -12,6 +12,7 @@
  *          briefings_seen?: { [tierKey]: true },
  *          space_grades_good?: boolean,
  *          desired_retention?: number (0.80–0.95, SEKEL-163),
+ *          break_interval_minutes?: 0 | 25 | 45 | 60 (SEKEL-167),
  *          notices_seen?: { [notice]: true },
  *          rebalance_acks?: { ["{examKey}:{evaluatedSince}"]: daysMissed } }
  */

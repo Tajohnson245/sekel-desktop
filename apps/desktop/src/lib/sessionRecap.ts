@@ -13,6 +13,8 @@ export interface RatingLogEntry {
     durationMs: number;
     /** Practice-only grade: no review row was written, the schedule is unchanged. */
     practice: boolean;
+    /** The card was new (first time seen) when graded — the session goal's "new" part (SEKEL-167). */
+    wasNew?: boolean;
 }
 
 /** A blueprint system's miss count this session (from the session's review rows). */
