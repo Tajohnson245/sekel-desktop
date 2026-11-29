@@ -122,6 +122,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
                 className="sidebar-search-btn"
                 onClick={openPalette}
                 data-testid="sidebar-palette-btn"
+                data-tour-id="sidebar-palette"
                 aria-keyshortcuts={paletteKeys.join('+').replace('⌘', 'Meta').replace('Ctrl', 'Control')}
                 title={t('palette.sidebar_hint')}
                 aria-label={t('palette.sidebar_hint')}

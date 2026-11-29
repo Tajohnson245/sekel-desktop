@@ -11,6 +11,8 @@ import { useEffect, useRef } from 'react';
 export type CommandIntent =
     | { type: 'new-card'; deckId: string }
     | { type: 'import' }
+    /** Open the study plan editor in Settings → Study (SEKEL-166). */
+    | { type: 'edit-study-plan' }
     /** Card-text hit: open the deck with its card list filtered to the query. */
     | { type: 'filter-cards'; deckId: string; query: string };
 

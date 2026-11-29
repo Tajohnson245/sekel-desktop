@@ -8,7 +8,8 @@ export function WelcomeSlides() {
     const slideIndex = useOnboardingStore((s) => s.slideIndex);
     const nextSlide = useOnboardingStore((s) => s.nextSlide);
     const prevSlide = useOnboardingStore((s) => s.prevSlide);
-    const requestSkip = useOnboardingStore((s) => s.requestSkip);
+    // One click skips the whole welcome (SEKEL-166) — no "are you sure?".
+    const skip = useOnboardingStore((s) => s.confirmSkip);
 
     const slideKey = String(slideIndex + 1);
     const isLast = slideIndex === TOTAL_SLIDES - 1;
@@ -40,7 +41,7 @@ export function WelcomeSlides() {
                 </div>
 
                 <div className="onboarding-slide-actions">
-                    <Button variant="ghost" onClick={requestSkip}>
+                    <Button variant="ghost" onClick={skip} data-testid="onboarding-skip">
                         {t('onboarding.skip')}
                     </Button>
                     <div className="onboarding-slide-actions-right">

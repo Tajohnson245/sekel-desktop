@@ -1,0 +1,139 @@
+/* Study plan — implementation intention (SEKEL-166) */
+
+.study-plan-intro {
+    font-size: 0.95rem;
+    color: var(--text-secondary);
+    margin: 0 0 1rem;
+}
+
+.study-plan-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.study-plan-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.study-plan-label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.study-plan-time {
+    width: 150px;
+}
+
+.study-plan-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.study-plan-custom {
+    max-width: 320px;
+}
+
+.study-plan-segments {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 8px);
+    overflow: hidden;
+    width: fit-content;
+}
+
+.study-plan-segment {
+    padding: 0.45rem 0.9rem;
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    border: none;
+    border-right: 1px solid var(--border);
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.study-plan-segment:last-child {
+    border-right: none;
+}
+
+.study-plan-segment.is-active {
+    background: var(--teal-tint);
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+.study-plan-remind {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.study-plan-preview {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    padding: 0.8rem 1rem;
+    border: 1px solid var(--teal-border);
+    border-radius: var(--radius, 8px);
+    background: var(--teal-soft);
+    color: var(--text-primary);
+    font-size: 0.95rem;
+    line-height: 1.45;
+}
+
+.study-plan-preview__icon {
+    flex-shrink: 0;
+    color: var(--teal);
+    margin-top: 1px;
+}
+
+.study-plan-preview.is-invalid {
+    border-color: var(--danger, #c0392b);
+    background: transparent;
+    color: var(--danger, #c0392b);
+}
+
+.study-plan-preview.is-invalid .study-plan-preview__icon {
+    color: inherit;
+}
+
+/* Dashboard line: "Your plan: … · Edit" */
+.study-plan-summary {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0.25rem 0 0.75rem;
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+}
+
+.study-plan-summary__icon {
+    color: var(--teal);
+    flex-shrink: 0;
+}
+
+.study-plan-summary__label {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.study-plan-summary__edit {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--teal);
+    font-size: 0.85rem;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.study-plan-summary__edit:hover {
+    text-decoration: underline;
+}

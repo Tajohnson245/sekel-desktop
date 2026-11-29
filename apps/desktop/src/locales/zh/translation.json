@@ -724,7 +724,8 @@
             "answer_leak_tip": "问题本身已经包含答案，考的是辨认而不是回忆。",
             "not_in_source": "来源中未找到",
             "not_in_source_tip": "答案的关键词没有出现在来源段落中。信任之前请先核对。"
-        }
+        },
+        "empty_cta": "生成卡片"
     },
     "modals": {
         "create": "创建",
@@ -917,7 +918,11 @@
         "status_not_enough": "复习次数还不足以比较：最近 30 天计入 {{count}} 次，需要 {{min}} 次。",
         "month": "月份",
         "reviews_counted": "计入的复习",
-        "change_target": "更改记忆目标"
+        "change_target": "更改记忆目标",
+        "empty_title": "完成第一次学习后，这里会显示你的统计",
+        "empty_desc": "复习几张卡片后再回来——记忆保持率、预测和热力图会从那时开始填充。",
+        "empty_cta_study": "开始学习",
+        "empty_cta_decks": "添加你的第一批卡片"
     },
     "exam": {
         "onboarding_step_exam": "选择考试",
@@ -953,7 +958,8 @@
         "remove_error": "移除考试配置失败",
         "update_date_title": "更新考试日期？",
         "update_date_button": "更新日期",
-        "update_date_desc": "你的学习计划将根据新的考试日期重新平衡，每日目标可能会有所变化。"
+        "update_date_desc": "你的学习计划将根据新的考试日期重新平衡，每日目标可能会有所变化。",
+        "onboarding_step_plan": "你会在何时何地学习？"
     },
     "classify": {
         "section_title": "卡片分类",
@@ -1159,37 +1165,13 @@
             "3": {
                 "eyebrow": "随时准备好",
                 "headline": "我们带你看看吧。",
-                "body": "快速导览,大约 90 秒。你可以随时跳过或重新播放。"
+                "body": "三个小提示，大约 20 秒。随时可以跳过，之后也能重新查看。"
             }
         },
         "steps": {
-            "dashboard-hero": {
-                "title": "今日概览",
-                "body": "到期卡片、今日活动、连续天数和考试倒计时——全在一行里。"
-            },
             "dashboard-intelligence": {
                 "title": "SEKEL 智能",
                 "body": "按考试系统跟踪你的准确率。每个系统完成 10 次复习后解锁,让你看到自己的强项和弱项。"
-            },
-            "dashboard-plan-overview": {
-                "title": "你的计划",
-                "body": "每日目标会随时调整。错过一天?SEKEL 会重新平衡,让你保持节奏。"
-            },
-            "dashboard-deck-health": {
-                "title": "牌组健康状况",
-                "body": "每个牌组的概览——卡片总数、已分类、到期数——你正在学习的一切。"
-            },
-            "dashboard-exam-readiness": {
-                "title": "考试准备",
-                "body": "考试大纲中的每个系统,包含权重、记忆率和当前状态。"
-            },
-            "dashboard-quick-actions": {
-                "title": "快捷操作",
-                "body": "直接进入今天的学习、从文档生成卡片,或打开你的计划。"
-            },
-            "documents-upload": {
-                "title": "生成卡片",
-                "body": "拖入 PDF、视频或笔记。SEKEL 会把它们变成智能卡片——高产出优先。"
             },
             "plan-targets": {
                 "title": "计划",
@@ -1207,41 +1189,21 @@
                 "title": "系统覆盖",
                 "body": "你的计划对每个考试系统的覆盖程度——一眼看出强项和薄弱环节。"
             },
-            "decks": {
-                "title": "你的牌组",
-                "body": "你所有的牌组都在这里。点击任意牌组开始学习或浏览卡片。"
+            "today-cta": {
+                "title": "在这里开始今天的复习",
+                "body": "一个按钮包含今天所有到期的卡片，并附有时间估计。时间不够？“Quick 5”会先复习最紧急的卡片。"
             },
-            "image-occlusion": {
-                "title": "视觉卡片",
-                "body": "适用于解剖、图表和路径。遮住重点,在学习时揭示。"
+            "get-started": {
+                "title": "获取你的第一批卡片",
+                "body": "导入 Anki 卡组，从 PDF 或笔记生成卡片，或从示例卡组开始，不到一分钟完成第一次复习。"
             },
-            "drafts": {
-                "title": "草稿",
-                "body": "你开始但未完成的卡片在这里等着——随时回来继续。"
+            "create-cards": {
+                "title": "随时添加卡片",
+                "body": "在这里导入 Anki 卡组或新建卡组。要把 PDF 或笔记变成卡片，请使用侧边栏中的“生成”。"
             },
-            "statistics": {
-                "title": "统计",
-                "body": "卡片成熟度、记忆率、错过的主题和复习热力图——一眼看清你的进度。"
-            },
-            "profile-info": {
-                "title": "个人资料",
-                "body": "姓名、头像、考试和目标日期——SEKEL 用来调整你的计划的基础信息。"
-            },
-            "profile-preferences": {
-                "title": "偏好设置",
-                "body": "主题、通知、智能开关和每日限额都在这里。"
-            },
-            "profile-study": {
-                "title": "学习",
-                "body": "你的考试、目标日期和每日学习目标——SEKEL 用它们来调整你的计划。"
-            },
-            "profile-backup": {
-                "title": "备份",
-                "body": "你的牌组会同步,你也可以随时导出以备份或迁移。"
-            },
-            "profile-account": {
-                "title": "账户",
-                "body": "密码、数据导入/导出、反馈和重新播放导览按钮都在这里。"
+            "command-palette": {
+                "title": "用 Ctrl+K 查找一切",
+                "body": "跳转到任意卡组、卡片、设置或操作：按 Ctrl+K（Mac 上为 ⌘K）或点击这里。按 ? 查看所有快捷键。"
             }
         }
     },
@@ -1253,7 +1215,7 @@
     "plan": {
         "title": "学习计划",
         "subtitle": "你的个性化备考计划",
-        "no_exam_title": "未设置考试",
+        "no_exam_title": "还没有计划",
         "no_exam_profile": "请在个人资料中设置考试日期以生成学习计划。",
         "no_plans_title": "准备好制定你的学习计划了吗？",
         "no_plans_desc": "计划模式会计算你每天需要学习多少张新卡片，才能在考试前覆盖全部内容。一切由你掌控——可根据自己的时间安排调整推荐值。",
@@ -1350,7 +1312,9 @@
         "scope_deleted_deck": "已删除的牌组",
         "degraded_banner": "此计划范围内有 {{count}} 个牌组已被删除。计划提供的卡片可能少于最初的预期。",
         "rebalance_accepted": "计划已更新",
-        "timeline_extended": "时间线已延长"
+        "timeline_extended": "时间线已延长",
+        "no_exam_desc": "设置你的考试以制定学习计划。",
+        "setup_exam_cta": "设置考试"
     },
     "studyHub": {
         "subtitle": "跨牌组复习——所有到期卡片，或仅针对你的薄弱系统。",
@@ -1510,7 +1474,9 @@
             "getting_closer_body": "距离考试不到 90 天。SEKEL 现在会在学习中优先安排高收益卡片 — 你的完整卡组随时可以浏览。",
             "exam_awareness_title": "考试提醒",
             "exam_awareness_body": "距离考试不到 6 个月。SEKEL 现在会在学习中优先安排高收益卡片 — 你的完整卡组随时可以浏览。"
-        }
+        },
+        "plan_due_body_one": "该复习了（{{cue}}）——有 {{count}} 张卡片在等你。",
+        "plan_due_body_other": "该复习了（{{cue}}）——有 {{count}} 张卡片在等你。"
     },
     "todayCta": {
         "eyebrow": "今日",
@@ -1642,7 +1608,8 @@
             "shortcuts": "键盘快捷键",
             "feedback": "发送反馈",
             "tour": "重新播放欢迎导览",
-            "sync": "立即同步"
+            "sync": "立即同步",
+            "study_plan": "编辑学习计划时间"
         }
     },
     "shortcuts": {
@@ -1684,5 +1651,62 @@
         "slide": "第 {{slide}} 张幻灯片",
         "unknown_doc": "上传的文档",
         "not_found": "在来源中没有找到与这张卡片匹配的段落，请谨慎对待。"
+    },
+    "studyPlan": {
+        "title": "你的学习计划",
+        "intro": "明确决定何时何地学习的人，更容易坚持下去。选一个时间和一个提示——SEKEL 会把它变成计划并提醒你。",
+        "time_label": "几点？",
+        "cue_label": "在哪里，或者紧接在什么之后？（可选）",
+        "cue": {
+            "after_breakfast": "早餐后",
+            "library": "在图书馆",
+            "after_class": "下课后",
+            "before_bed": "睡前"
+        },
+        "cue_phrase": {
+            "after_breakfast": "早餐后",
+            "library": "在图书馆",
+            "after_class": "下课后",
+            "before_bed": "睡前"
+        },
+        "cue_custom_placeholder": "其他，例如：在书桌前",
+        "minutes_label": "多长时间？",
+        "minutes_option": "{{count}} 分钟",
+        "minutes_long_option": "45+ 分钟",
+        "duration": "约 {{count}} 分钟",
+        "duration_long": "45+ 分钟",
+        "remind_label": "在这个时间提醒我",
+        "sentence": "每天 {{time}}，我会进行 SEKEL 复习（{{duration}}）。",
+        "sentence_cue": "每天 {{time}}，{{cue}}，我会进行 SEKEL 复习（{{duration}}）。",
+        "error_time": "请选择一个时间。",
+        "error_cue_too_long": "提示请少于 {{max}} 个字符。",
+        "error_minutes": "请选择学习时长。",
+        "skip": "暂时跳过",
+        "save": "保存计划",
+        "saved": "学习计划已保存",
+        "save_error": "无法保存你的学习计划。你可以稍后在“设置 → 学习”中设置。",
+        "your_plan": "你的计划：",
+        "no_plan": "决定何时何地学习——有计划的人更容易坚持。",
+        "edit": "编辑",
+        "edit_plan": "编辑计划",
+        "make_plan": "制定计划",
+        "settings_title": "学习计划",
+        "settings_desc": "选择每天学习的时间和地点。这个时间也会成为提醒。"
+    },
+    "getStarted": {
+        "title": "开始你的第一次复习",
+        "lead": "导入你已有的卡片，用你的资料制作新卡片，或者马上用示例卡组开始学习。",
+        "import_title": "导入 Anki 卡组（.apkg）",
+        "import_desc": "保留你的卡片、媒体和复习记录。",
+        "generate_title": "从 PDF 或笔记生成卡片",
+        "generate_desc": "上传文档，AI 会起草卡片供你检查。",
+        "sample_exam_title": "从 {{exam}} 示例卡组开始",
+        "sample_title": "从示例卡组开始",
+        "sample_exam_desc": "12 张高频入门卡片——不到一分钟就能完成第一次复习。",
+        "sample_desc": "8 张卡片，在练习中教你使用 SEKEL——不到一分钟就能完成第一次复习。",
+        "sample_creating": "正在添加示例卡组…",
+        "sample_added": "已添加“{{name}}”（{{count}} 张卡片）",
+        "sample_error": "无法添加示例卡组，请重试。",
+        "blank_deck_prefix": "想从零开始？"
     }
 }

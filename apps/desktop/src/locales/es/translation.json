@@ -327,7 +327,8 @@
             "answer_leak_tip": "La pregunta ya contiene su respuesta, así que evalúa reconocimiento, no recuerdo.",
             "not_in_source": "No encontrada en la fuente",
             "not_in_source_tip": "Los términos clave de la respuesta no aparecen en el pasaje de origen. Compruébala antes de fiarte."
-        }
+        },
+        "empty_cta": "Generar tarjetas"
     },
     "study": {
         "session_complete": "¡Sesión Completada!",
@@ -917,7 +918,11 @@
         "status_not_enough": "Aún no hay repasos suficientes para comparar: {{count}} contados en los últimos 30 días, se necesitan {{min}}.",
         "month": "Mes",
         "reviews_counted": "Repasos contados",
-        "change_target": "Cambiar objetivo de memoria"
+        "change_target": "Cambiar objetivo de memoria",
+        "empty_title": "Tus estadísticas aparecen después de tu primera sesión",
+        "empty_desc": "Repasa algunas tarjetas y vuelve: la retención, las previsiones y tu mapa de calor se llenarán a partir de ahí.",
+        "empty_cta_study": "Empezar a estudiar",
+        "empty_cta_decks": "Añadir tus primeras tarjetas"
     },
     "exam": {
         "onboarding_step_exam": "Elige tu examen",
@@ -953,7 +958,8 @@
         "remove_error": "No se pudo eliminar la configuración del examen",
         "update_date_title": "¿Actualizar la fecha del examen?",
         "update_date_button": "Actualizar fecha",
-        "update_date_desc": "Tu plan de estudio se reequilibrará para ajustarse a la nueva fecha del examen. Los objetivos diarios pueden cambiar."
+        "update_date_desc": "Tu plan de estudio se reequilibrará para ajustarse a la nueva fecha del examen. Los objetivos diarios pueden cambiar.",
+        "onboarding_step_plan": "¿Cuándo y dónde vas a estudiar?"
     },
     "classify": {
         "section_title": "Clasificar tarjetas",
@@ -1159,37 +1165,13 @@
             "3": {
                 "eyebrow": "Listo cuando quieras",
                 "headline": "Vamos a recorrer la app.",
-                "body": "Recorrido rápido, unos 90 segundos. Puedes omitirlo o repetirlo cuando quieras."
+                "body": "Tres consejos rápidos, unos 20 segundos. Puedes omitirlos cuando quieras y volver a verlos más tarde."
             }
         },
         "steps": {
-            "dashboard-hero": {
-                "title": "Tu día de un vistazo",
-                "body": "Tarjetas pendientes, actividad de hoy, racha y cuenta atrás del examen — todo en una fila."
-            },
             "dashboard-intelligence": {
                 "title": "SEKEL Intelligence",
                 "body": "Sigue tu precisión por sistema del examen. Se desbloquea tras 10 repasos por sistema, para que veas dónde eres fuerte y dónde flojo."
-            },
-            "dashboard-plan-overview": {
-                "title": "Tu plan",
-                "body": "Las metas diarias se ajustan sobre la marcha. ¿Te saltaste un día? SEKEL reequilibra para mantenerte en ruta."
-            },
-            "dashboard-deck-health": {
-                "title": "Estado de tus mazos",
-                "body": "Resumen por mazo — total de tarjetas, clasificadas y pendientes — de todo lo que estás estudiando."
-            },
-            "dashboard-exam-readiness": {
-                "title": "Preparación para el examen",
-                "body": "Cada sistema de tu temario, con su peso, retención y estado actual."
-            },
-            "dashboard-quick-actions": {
-                "title": "Acciones rápidas",
-                "body": "Salta directo a la sesión de hoy, genera tarjetas desde un documento o abre tu plan."
-            },
-            "documents-upload": {
-                "title": "Generar tarjetas",
-                "body": "Suelta un PDF, video o apuntes. SEKEL los convierte en tarjetas inteligentes — lo más relevante primero."
             },
             "plan-targets": {
                 "title": "Planes",
@@ -1207,41 +1189,21 @@
                 "title": "Cobertura por sistema",
                 "body": "Cuánto cubre tu plan de cada sistema del examen — un vistazo rápido a dónde estás fuerte o flojo."
             },
-            "decks": {
-                "title": "Tus mazos",
-                "body": "Todos tus mazos están aquí. Toca cualquiera para estudiar o revisar tarjetas."
+            "today-cta": {
+                "title": "Empieza aquí el repaso de hoy",
+                "body": "Un solo botón para todo lo que vence hoy, con una estimación de tiempo. ¿Poco tiempo? «Quick 5» toma las tarjetas más urgentes."
             },
-            "image-occlusion": {
-                "title": "Tarjetas visuales",
-                "body": "Para anatomía, diagramas y vías. Cubre lo importante y revélalo mientras estudias."
+            "get-started": {
+                "title": "Consigue tus primeras tarjetas",
+                "body": "Importa un mazo de Anki, genera tarjetas a partir de un PDF o apuntes, o empieza con un mazo de ejemplo y haz tu primer repaso en menos de un minuto."
             },
-            "drafts": {
-                "title": "Borradores",
-                "body": "Las tarjetas que empiezas pero no terminas esperan aquí — retómalas cuando quieras."
+            "create-cards": {
+                "title": "Añade tarjetas cuando quieras",
+                "body": "Importa aquí un mazo de Anki o crea un mazo nuevo. Para convertir un PDF o apuntes en tarjetas, usa «Generar» en la barra lateral."
             },
-            "statistics": {
-                "title": "Estadísticas",
-                "body": "Madurez de las tarjetas, retención, temas fallidos y mapas de repaso — tu progreso de un vistazo."
-            },
-            "profile-info": {
-                "title": "Perfil",
-                "body": "Nombre, avatar, examen y fecha objetivo — lo básico que SEKEL usa para ajustar tu plan."
-            },
-            "profile-preferences": {
-                "title": "Preferencias",
-                "body": "Tema, notificaciones, inteligencia activada o no, y límites diarios viven aquí."
-            },
-            "profile-study": {
-                "title": "Estudio",
-                "body": "Tu examen, fecha objetivo y metas diarias de estudio — SEKEL los usa para dar forma a tu plan."
-            },
-            "profile-backup": {
-                "title": "Copia de seguridad",
-                "body": "Tus mazos se sincronizan, y puedes exportarlos cuando quieras para respaldo o migración."
-            },
-            "profile-account": {
-                "title": "Cuenta",
-                "body": "Contraseña, importación/exportación de datos, comentarios y el botón para repetir el recorrido están aquí."
+            "command-palette": {
+                "title": "Encuentra cualquier cosa con Ctrl+K",
+                "body": "Ve a cualquier mazo, tarjeta, ajuste o acción: pulsa Ctrl+K (⌘K en Mac) o haz clic aquí. Pulsa ? para ver todos los atajos."
             }
         }
     },
@@ -1253,7 +1215,7 @@
     "plan": {
         "title": "Planes de estudio",
         "subtitle": "Tus planes personalizados de preparación para el examen",
-        "no_exam_title": "Ningún examen configurado",
+        "no_exam_title": "Aún no hay planes",
         "no_exam_profile": "Configura la fecha de tu examen en tu perfil para generar un plan de estudio.",
         "no_plans_title": "¿Listo para crear tu plan de estudio?",
         "no_plans_desc": "El modo Plan calcula cuántas tarjetas nuevas necesitas cada día para cubrir tu material antes del examen. Tú tienes el control — ajusta la recomendación a tu horario.",
@@ -1350,7 +1312,9 @@
         "scope_deleted_deck": "Mazo eliminado",
         "degraded_banner": "Se han eliminado {{count}} mazo(s) del alcance de este plan. Es posible que el plan ofrezca menos tarjetas de las previstas inicialmente.",
         "rebalance_accepted": "Plan actualizado",
-        "timeline_extended": "Plazo ampliado"
+        "timeline_extended": "Plazo ampliado",
+        "no_exam_desc": "Configura tu examen para crear un plan de estudio.",
+        "setup_exam_cta": "Configurar examen"
     },
     "studyHub": {
         "subtitle": "Repasa entre tus mazos: todo lo pendiente o solo tus sistemas débiles.",
@@ -1510,7 +1474,9 @@
             "getting_closer_body": "Faltan menos de 90 días para tu examen. SEKEL priorizará ahora las tarjetas de alto rendimiento en tus sesiones — tu mazo completo siempre está disponible para explorar.",
             "exam_awareness_title": "Examen a la vista",
             "exam_awareness_body": "Faltan menos de 6 meses para tu examen. SEKEL priorizará ahora las tarjetas de alto rendimiento en tus sesiones — tu mazo completo siempre está disponible para explorar."
-        }
+        },
+        "plan_due_body_one": "Hora de tu repaso {{cue}}: te espera {{count}} tarjeta.",
+        "plan_due_body_other": "Hora de tu repaso {{cue}}: te esperan {{count}} tarjetas."
     },
     "todayCta": {
         "eyebrow": "Hoy",
@@ -1642,7 +1608,8 @@
             "shortcuts": "Atajos de teclado",
             "feedback": "Enviar comentarios",
             "tour": "Repetir el recorrido de bienvenida",
-            "sync": "Sincronizar ahora"
+            "sync": "Sincronizar ahora",
+            "study_plan": "Editar la hora del plan de estudio"
         }
     },
     "shortcuts": {
@@ -1684,5 +1651,62 @@
         "slide": "diapositiva {{slide}}",
         "unknown_doc": "Documento subido",
         "not_found": "No se encontró un pasaje coincidente en la fuente para esta tarjeta. Trátala con cuidado."
+    },
+    "studyPlan": {
+        "title": "Tu plan de estudio",
+        "intro": "Quien decide exactamente cuándo y dónde va a estudiar lo cumple con mucha más frecuencia. Elige una hora y una señal: SEKEL la convierte en un plan y te lo recuerda.",
+        "time_label": "¿A qué hora?",
+        "cue_label": "¿Dónde, o justo después de qué? (opcional)",
+        "cue": {
+            "after_breakfast": "Después del desayuno",
+            "library": "En la biblioteca",
+            "after_class": "Después de clase",
+            "before_bed": "Antes de dormir"
+        },
+        "cue_phrase": {
+            "after_breakfast": "después del desayuno",
+            "library": "en la biblioteca",
+            "after_class": "después de clase",
+            "before_bed": "antes de dormir"
+        },
+        "cue_custom_placeholder": "Otra cosa, p. ej. en mi escritorio",
+        "minutes_label": "¿Cuánto tiempo?",
+        "minutes_option": "{{count}} min",
+        "minutes_long_option": "45+ min",
+        "duration": "~{{count}} min",
+        "duration_long": "45+ min",
+        "remind_label": "Recuérdamelo a esta hora",
+        "sentence": "Cuando sean las {{time}}, haré mi repaso de SEKEL ({{duration}}).",
+        "sentence_cue": "Cuando sean las {{time}} {{cue}}, haré mi repaso de SEKEL ({{duration}}).",
+        "error_time": "Elige una hora del día.",
+        "error_cue_too_long": "La señal debe tener menos de {{max}} caracteres.",
+        "error_minutes": "Elige cuánto tiempo vas a estudiar.",
+        "skip": "Omitir por ahora",
+        "save": "Guardar plan",
+        "saved": "Plan de estudio guardado",
+        "save_error": "No se pudo guardar tu plan de estudio. Puedes configurarlo más tarde en Ajustes → Estudio.",
+        "your_plan": "Tu plan:",
+        "no_plan": "Decide cuándo y dónde vas a estudiar: con un plan es más fácil cumplir.",
+        "edit": "Editar",
+        "edit_plan": "Editar plan",
+        "make_plan": "Crear un plan",
+        "settings_title": "Plan de estudio",
+        "settings_desc": "Elige una hora y un lugar diarios para estudiar. La hora también se convierte en un recordatorio."
+    },
+    "getStarted": {
+        "title": "Llega a tu primer repaso",
+        "lead": "Trae las tarjetas que ya tienes, crea otras nuevas a partir de tu material o empieza ahora mismo con un mazo de ejemplo.",
+        "import_title": "Importar un mazo de Anki (.apkg)",
+        "import_desc": "Conserva tus tarjetas, multimedia e historial de repasos.",
+        "generate_title": "Generar tarjetas a partir de un PDF o apuntes",
+        "generate_desc": "Sube un documento y la IA redacta tarjetas para que las revises.",
+        "sample_exam_title": "Empezar con un mazo de ejemplo para {{exam}}",
+        "sample_title": "Empezar con un mazo de ejemplo",
+        "sample_exam_desc": "12 tarjetas iniciales de alto rendimiento: tu primer repaso en menos de un minuto.",
+        "sample_desc": "8 tarjetas que te enseñan SEKEL mientras practicas: tu primer repaso en menos de un minuto.",
+        "sample_creating": "Añadiendo el mazo de ejemplo…",
+        "sample_added": "Se añadió «{{name}}» ({{count}} tarjetas)",
+        "sample_error": "No se pudo añadir el mazo de ejemplo. Inténtalo de nuevo.",
+        "blank_deck_prefix": "¿Prefieres empezar desde cero?"
     }
 }

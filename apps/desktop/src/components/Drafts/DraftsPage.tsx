@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Inbox, Trash2 } from 'lucide-react';
+import { Inbox, Sparkles, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDrafts, draftKeys } from '../../hooks/useDrafts';
 import { useAuthStore } from '../../stores/authStore';
+import { useAppNavigation } from '../../hooks/useAppNavigation';
 import { clearDrafts } from '../../lib/draftQueries';
 import { Button } from '../UI';
 import DraftReviewContainer from './DraftReviewContainer';
@@ -21,6 +22,7 @@ export default function DraftsPage() {
     const queryClient = useQueryClient();
     const { data: drafts = [], isLoading } = useDrafts();
     const [confirmClear, setConfirmClear] = useState(false);
+    const { goToDocuments } = useAppNavigation();
 
     const handleClear = async () => {
         if (!confirmClear) { setConfirmClear(true); return; }
@@ -57,10 +59,19 @@ export default function DraftsPage() {
             {isLoading ? (
                 <div className="drafts-loading">{t('common.loading')}</div>
             ) : drafts.length === 0 ? (
-                <div className="drafts-empty">
+                <div className="drafts-empty" data-testid="drafts-empty">
                     <Inbox size={48} />
                     <h3>{t('drafts.empty')}</h3>
                     <p>{t('drafts.empty_hint')}</p>
+                    {/* Empty states that act (SEKEL-166). */}
+                    <Button
+                        variant="primary"
+                        onClick={() => goToDocuments(searchParams.get('deckId') ?? undefined)}
+                        icon={<Sparkles size={16} />}
+                        data-testid="drafts-empty-generate"
+                    >
+                        {t('drafts.empty_cta')}
+                    </Button>
                 </div>
             ) : (
                 <DraftReviewContainer

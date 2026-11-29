@@ -315,6 +315,8 @@ interface ElectronDB {
     deleteDrafts:          (userId: string, ids: string[]) => Promise<number>;
     /** Accepts drafts into a deck as notes (format + source carried over) and deletes them. */
     acceptDrafts:          (userId: string, ids: string[], deckId: string) => Promise<{ cardIds: string[]; accepted: number }>;
+    /** Insert a bundled sample deck (SEKEL-166) in the given UI language. */
+    createSampleDeck:      (userId: string, sampleId: string, language: string) => Promise<{ deckId: string; deckName: string; cardCount: number }>;
     /** A note's source link (SEKEL-165), or null when it has none. */
     fetchNoteSource:       (noteId: string) => Promise<NoteSource | null>;
     // Export
@@ -341,7 +343,8 @@ export interface ThresholdShiftResult {
 }
 
 interface ElectronNotify {
-    configure: (config: { userId: string; enabled: boolean; reminderTimes: string[] }) => Promise<void>;
+    /** `planCue` (SEKEL-166): the study plan's cue for the reminder copy; omit to keep the last one, null to clear. */
+    configure: (config: { userId: string; enabled: boolean; reminderTimes: string[]; planCue?: { cue: string | null; cueText: string | null } | null }) => Promise<void>;
     streak: (userId: string) => Promise<number>;
     thresholdShift: (userId: string) => Promise<ThresholdShiftResult>;
     show: (title: string, body: string) => Promise<void>;

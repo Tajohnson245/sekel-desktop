@@ -24,6 +24,8 @@ import type { Deck } from '../../lib/types';
 import SekelIntelligencePanel, { IntelligenceHiddenBar } from './SekelIntelligencePanel';
 import { FeedbackSection } from '../Profile/FeedbackSection';
 import StreakPanel from './StreakPanel';
+import GetStartedEmptyState from '../Onboarding/GetStartedEmptyState';
+import StudyPlanSummary from '../StudyPlan/StudyPlanSummary';
 import './Dashboard.css';
 
 // ── Zone 1 — Hero stat card ──────────────────────────────────────────────────
@@ -166,7 +168,7 @@ export default function Dashboard() {
     // summary (spec §10: numbers reconcile across screens).
     const { totalDue: dueCount }                          = useDeckDueCounts();
     const { data: todaySummary }                          = useTodaySummary(userId);
-    const { data: decks = [] }                            = useDecks();
+    const { data: decks = [], isSuccess: decksLoaded }    = useDecks();
     const { data: reviewHistory = [] }                    = useReviewHistory(userId);
     // The one "today" CTA — same resolution and session as the Study Hub's.
     const todayPlan                                       = useTodayStudyPlan();
@@ -218,6 +220,8 @@ export default function Dashboard() {
         ? Math.round(planView.projectedCoverage * 100)
         : null;
     const newToday = todaySummary?.newCount ?? null;
+    // No decks yet (SEKEL-166): the page becomes three ways to a first review.
+    const noDecks = decksLoaded && decks.length === 0;
 
     return (
         <div className="dashboard">
@@ -236,276 +240,288 @@ export default function Dashboard() {
                 </button>
             </div>
 
-            {/* ── Today's one call to action (SEKEL-161) ─────────────────────── */}
-            <TodayCta plan={todayPlan} />
-
-            {/* ── Exam hero (teal feature panel, spec §7.1) ─────────────────── */}
-            {hasExamDate ? (
-                <div className="panel feature-panel exam-hero">
-                    <div className="exam-hero__main">
-                        <span className="exam-hero__blueprint">{examProfile!.exam_label}</span>
-                        <div className="exam-hero__countdown">
-                            {daysUntilExam! > 0 ? (
-                                <>
-                                    {daysUntilExam}{' '}
-                                    <span className="exam-hero__countdown-unit">
-                                        {t('dashboard.days_until_exam', { count: daysUntilExam! })}
-                                    </span>
-                                </>
-                            ) : daysUntilExam === 0 ? t('dashboard.exam_day') : t('dashboard.exam_passed')}
-                        </div>
-                        <div className="exam-hero__pace">
-                            {onPace ? t('dashboard.on_pace') : t('dashboard.behind_plan')}
-                            {projectedCoverage !== null && ` · ${t('dashboard.projected_coverage_by_exam', { pct: projectedCoverage })}`}
-                        </div>
-                    </div>
-                    {projectedCoverage !== null && (
-                        <div className="exam-hero__mastery">
-                            <span className="exam-hero__mastery-num">{projectedCoverage}%</span>
-                            <span className="exam-hero__mastery-label">{t('dashboard.projected_coverage')}</span>
-                        </div>
-                    )}
-                </div>
+            {/* ── Today's one call to action (SEKEL-161), or how to get started ─ */}
+            {noDecks ? (
+                <GetStartedEmptyState surface="dashboard" />
             ) : (
-                <button className="panel exam-hero exam-hero--empty" onClick={() => goToProfile('study')}>
-                    {t('dashboard.set_exam_date_pace')} →
-                </button>
+                <div data-tour-id="today-cta">
+                    <TodayCta plan={todayPlan} />
+                </div>
             )}
 
-            {/* ── Count-triad stat row (spec §7.1) ──────────────────────────── */}
-            <div className="db-hero" data-tour-id="dashboard-hero-row">
-                <StatCard
-                    label={t('dashboard.due_today')}
-                    value={dueCount}
-                    valueColor="var(--teal)"
-                    sub={completedToday > 0 ? t('dashboard.completed_today', { count: completedToday }) : t('dashboard.none_completed')}
-                />
-                <StatCard
-                    label={t('dashboard.new_cards')}
-                    value={newToday}
-                    valueColor="var(--violet)"
-                    unit={t('dashboard.unit_cards', { count: newToday ?? 0 })}
-                    sub={newToday && newToday > 0 ? t('dashboard.introduced_today') : null}
-                    emptyPrompt={newToday === null ? t('dashboard.no_new_cards') : undefined}
-                    onEmptyClick={() => goToDecks()}
-                />
-                <StatCard
-                    label={t('dashboard.accuracy_today')}
-                    title={t('dashboard.accuracy_today_tooltip')}
-                    value={todayAccuracy}
-                    valueColor="var(--amber)"
-                    unit={todayAccuracy !== null ? '%' : undefined}
-                    sub={t('dashboard.today')}
-                    emptyPrompt={todayAccuracy === null ? t('dashboard.no_reviews_today') : undefined}
-                    onEmptyClick={() => goToDecks()}
-                />
-                <StatCard
-                    label={t('dashboard.avg_load')}
-                    value={hasActivePlan ? planTarget : (completedToday > 0 ? completedToday : null)}
-                    valueColor="var(--mist)"
-                    unit={t('dashboard.cards_per_day')}
-                    sub={hasActivePlan ? t('dashboard.done_today', { count: studiedToday }) : null}
-                    emptyPrompt={!hasActivePlan && completedToday === 0 ? t('dashboard.build_plan_prompt') : undefined}
-                    onEmptyClick={() => navigate('/plan')}
-                />
-            </div>
+            {/* ── The study plan: an if-then implementation intention (SEKEL-166) */}
+            <StudyPlanSummary />
 
-            {/* ── Forgiving streak + weekly goal (lib/streak) ───────────────── */}
-            <StreakPanel
-                streak={streak}
-                today={todayKey}
-                onStartStudy={() => goToCrossDeckSession({ scope: todayPlan.scope })}
-                onCatchUp={() => goToCrossDeckSession({ scope: todayPlan.scope, limit: QUICK_SESSION_CARDS })}
-            />
-
-            {/* ── Zone 2: SEKEL Intelligence ────────────────────────────────── */}
-            <div className="db-section" data-tour-id="dashboard-intelligence">
-                {intelligence ? (
-                    intelligenceEnabled ? (
-                        <SekelIntelligencePanel
-                            intelligence={intelligence}
-                            onStartFocused={() => goToStudyHub('focused')}
-                            onHide={() => userId && updateProfile(userId, { intelligence_enabled: false })}
-                            onGoToProfile={() => goToProfile('study')}
-                            onGoToDecks={() => goToDecks()}
-                        />
-                    ) : (
-                        <IntelligenceHiddenBar
-                            onShow={() => userId && updateProfile(userId, { intelligence_enabled: true })}
-                        />
-                    )
-                ) : null}
-            </div>
-
-            {/* Soft plan nudge — only when exam date set but no active plan */}
-            {!planLoad && !hasActivePlan && hasExamDate && (
-                <p className="dashboard-plan-nudge">
-                    {t('dashboard.no_plan_yet')}{' '}
-                    <button className="dashboard-plan-nudge__link" onClick={() => navigate('/plan')}>
-                        {t('dashboard.build_plan_link')} →
+            {!noDecks && (<>
+                {/* ── Exam hero (teal feature panel, spec §7.1) ─────────────────── */}
+                {hasExamDate ? (
+                    <div className="panel feature-panel exam-hero">
+                        <div className="exam-hero__main">
+                            <span className="exam-hero__blueprint">{examProfile!.exam_label}</span>
+                            <div className="exam-hero__countdown">
+                                {daysUntilExam! > 0 ? (
+                                    <>
+                                        {daysUntilExam}{' '}
+                                        <span className="exam-hero__countdown-unit">
+                                            {t('dashboard.days_until_exam', { count: daysUntilExam! })}
+                                        </span>
+                                    </>
+                                ) : daysUntilExam === 0 ? t('dashboard.exam_day') : t('dashboard.exam_passed')}
+                            </div>
+                            <div className="exam-hero__pace">
+                                {onPace ? t('dashboard.on_pace') : t('dashboard.behind_plan')}
+                                {projectedCoverage !== null && ` · ${t('dashboard.projected_coverage_by_exam', { pct: projectedCoverage })}`}
+                            </div>
+                        </div>
+                        {projectedCoverage !== null && (
+                            <div className="exam-hero__mastery">
+                                <span className="exam-hero__mastery-num">{projectedCoverage}%</span>
+                                <span className="exam-hero__mastery-label">{t('dashboard.projected_coverage')}</span>
+                            </div>
+                        )}
+                    </div>
+                ) : (
+                    <button className="panel exam-hero exam-hero--empty" onClick={() => goToProfile('study')}>
+                        {t('dashboard.set_exam_date_pace')} →
                     </button>
-                </p>
-            )}
+                )}
 
-            {/* ── Plan Overview ───────────────────────────────────────────── */}
-            <section className="dash-section" data-tour-id="dashboard-plan-overview">
-                <div className="dash-section__row">
-                    {/* Plan Overview */}
-                    <div className="db-card">
-                        <div className="db-card__header">
-                            <h3 className="db-card__title">{t('dashboard.plan_overview')}</h3>
-                            {activePlanResult && (
+                {/* ── Count-triad stat row (spec §7.1) ──────────────────────────── */}
+                <div className="db-hero" data-tour-id="dashboard-hero-row">
+                    <StatCard
+                        label={t('dashboard.due_today')}
+                        value={dueCount}
+                        valueColor="var(--teal)"
+                        sub={completedToday > 0 ? t('dashboard.completed_today', { count: completedToday }) : t('dashboard.none_completed')}
+                    />
+                    <StatCard
+                        label={t('dashboard.new_cards')}
+                        value={newToday}
+                        valueColor="var(--violet)"
+                        unit={t('dashboard.unit_cards', { count: newToday ?? 0 })}
+                        sub={newToday && newToday > 0 ? t('dashboard.introduced_today') : null}
+                        emptyPrompt={newToday === null ? t('dashboard.no_new_cards') : undefined}
+                        onEmptyClick={() => goToDecks()}
+                    />
+                    <StatCard
+                        label={t('dashboard.accuracy_today')}
+                        title={t('dashboard.accuracy_today_tooltip')}
+                        value={todayAccuracy}
+                        valueColor="var(--amber)"
+                        unit={todayAccuracy !== null ? '%' : undefined}
+                        sub={t('dashboard.today')}
+                        emptyPrompt={todayAccuracy === null ? t('dashboard.no_reviews_today') : undefined}
+                        onEmptyClick={() => goToDecks()}
+                    />
+                    <StatCard
+                        label={t('dashboard.avg_load')}
+                        value={hasActivePlan ? planTarget : (completedToday > 0 ? completedToday : null)}
+                        valueColor="var(--mist)"
+                        unit={t('dashboard.cards_per_day')}
+                        sub={hasActivePlan ? t('dashboard.done_today', { count: studiedToday }) : null}
+                        emptyPrompt={!hasActivePlan && completedToday === 0 ? t('dashboard.build_plan_prompt') : undefined}
+                        onEmptyClick={() => navigate('/plan')}
+                    />
+                </div>
+
+                {/* ── Forgiving streak + weekly goal (lib/streak) ───────────────── */}
+                <StreakPanel
+                    streak={streak}
+                    today={todayKey}
+                    onStartStudy={() => goToCrossDeckSession({ scope: todayPlan.scope })}
+                    onCatchUp={() => goToCrossDeckSession({ scope: todayPlan.scope, limit: QUICK_SESSION_CARDS })}
+                />
+
+                {/* ── Zone 2: SEKEL Intelligence ────────────────────────────────── */}
+                <div className="db-section" data-tour-id="dashboard-intelligence">
+                    {intelligence ? (
+                        intelligenceEnabled ? (
+                            <SekelIntelligencePanel
+                                intelligence={intelligence}
+                                onStartFocused={() => goToStudyHub('focused')}
+                                onHide={() => userId && updateProfile(userId, { intelligence_enabled: false })}
+                                onGoToProfile={() => goToProfile('study')}
+                                onGoToDecks={() => goToDecks()}
+                            />
+                        ) : (
+                            <IntelligenceHiddenBar
+                                onShow={() => userId && updateProfile(userId, { intelligence_enabled: true })}
+                            />
+                        )
+                    ) : null}
+                </div>
+
+                {/* Soft plan nudge — only when exam date set but no active plan */}
+                {!planLoad && !hasActivePlan && hasExamDate && (
+                    <p className="dashboard-plan-nudge">
+                        {t('dashboard.no_plan_yet')}{' '}
+                        <button className="dashboard-plan-nudge__link" onClick={() => navigate('/plan')}>
+                            {t('dashboard.build_plan_link')} →
+                        </button>
+                    </p>
+                )}
+
+                {/* ── Plan Overview ───────────────────────────────────────────── */}
+                <section className="dash-section" data-tour-id="dashboard-plan-overview">
+                    <div className="dash-section__row">
+                        {/* Plan Overview */}
+                        <div className="db-card">
+                            <div className="db-card__header">
+                                <h3 className="db-card__title">{t('dashboard.plan_overview')}</h3>
+                                {activePlanResult && (
+                                    <button
+                                        className="db-card__subtitle-link"
+                                        onClick={() => navigate('/plan')}
+                                    >
+                                        {t('dashboard.view_plan')} →
+                                    </button>
+                                )}
+                            </div>
+                            {activePlanResult ? (
+                                <div className="db-plan-overview">
+                                    <div className="db-plan-row">
+                                        <span className="db-plan-row__label">{t('dashboard.todays_target')}</span>
+                                        <span className="db-plan-row__value">
+                                            {planProgress?.studiedToday ?? 0}
+                                            <span className="db-plan-row__of"> {t('dashboard.of_new_cards', { count: activePlanResult.plan.cardsPerDay })}</span>
+                                        </span>
+                                    </div>
+                                    <div className="db-plan-progress-bar">
+                                        <div
+                                            className="db-plan-progress-bar__fill"
+                                            style={{
+                                                width: `${Math.min(100, Math.round(((planProgress?.studiedToday ?? 0) / activePlanResult.plan.cardsPerDay) * 100))}%`,
+                                            }}
+                                        />
+                                    </div>
+                                    <div className="db-plan-stats">
+                                        {planProgress != null && (
+                                            <div className="db-plan-stat">
+                                                <span className="db-plan-stat__value">{planProgress.studiedSincePlanStart}</span>
+                                                <span className="db-plan-stat__label">{t('dashboard.stat_introduced')}</span>
+                                            </div>
+                                        )}
+                                        {planProgress != null && (
+                                            <div className="db-plan-stat">
+                                                <span className="db-plan-stat__value">{planProgress.currentUnseen}</span>
+                                                <span className="db-plan-stat__label">{t('dashboard.stat_unseen')}</span>
+                                            </div>
+                                        )}
+                                        <div className="db-plan-stat">
+                                            <span className="db-plan-stat__value">
+                                                {projectedCoverage !== null ? `${projectedCoverage}%` : '—'}
+                                            </span>
+                                            <span className="db-plan-stat__label">{t('dashboard.stat_proj_coverage')}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            ) : (
                                 <button
-                                    className="db-card__subtitle-link"
+                                    className="db-stat-card__empty-prompt"
                                     onClick={() => navigate('/plan')}
                                 >
-                                    {t('dashboard.view_plan')} →
+                                    {t('dashboard.start_plan')} →
                                 </button>
                             )}
                         </div>
-                        {activePlanResult ? (
-                            <div className="db-plan-overview">
-                                <div className="db-plan-row">
-                                    <span className="db-plan-row__label">{t('dashboard.todays_target')}</span>
-                                    <span className="db-plan-row__value">
-                                        {planProgress?.studiedToday ?? 0}
-                                        <span className="db-plan-row__of"> {t('dashboard.of_new_cards', { count: activePlanResult.plan.cardsPerDay })}</span>
-                                    </span>
-                                </div>
-                                <div className="db-plan-progress-bar">
-                                    <div
-                                        className="db-plan-progress-bar__fill"
-                                        style={{
-                                            width: `${Math.min(100, Math.round(((planProgress?.studiedToday ?? 0) / activePlanResult.plan.cardsPerDay) * 100))}%`,
-                                        }}
+                    </div>
+                </section>
+
+                {/* ── Your Decks ────────────────────────────────────────────────── */}
+                {decks.length > 0 && (
+                    <section className="dash-section" data-tour-id="dashboard-deck-health">
+                        <h3 className="dash-section__title">{t('decks.your_decks')}</h3>
+                        <div className="db-card">
+                            <div className="db-card__header">
+                                <h3 className="db-card__title">{t('dashboard.deck_health')}</h3>
+                                {!hasExamDate && (
+                                    <span className="db-card__subtitle">{t('dashboard.deck_health_no_exam')}</span>
+                                )}
+                            </div>
+                            <div className="db-deck-list">
+                                {decks.map(deck => (
+                                    <DeckHealthRow
+                                        key={deck.id}
+                                        deck={deck}
+                                        userId={userId!}
+                                        examKey={examProfile?.exam_key}
                                     />
-                                </div>
-                                <div className="db-plan-stats">
-                                    {planProgress != null && (
-                                        <div className="db-plan-stat">
-                                            <span className="db-plan-stat__value">{planProgress.studiedSincePlanStart}</span>
-                                            <span className="db-plan-stat__label">{t('dashboard.stat_introduced')}</span>
-                                        </div>
-                                    )}
-                                    {planProgress != null && (
-                                        <div className="db-plan-stat">
-                                            <span className="db-plan-stat__value">{planProgress.currentUnseen}</span>
-                                            <span className="db-plan-stat__label">{t('dashboard.stat_unseen')}</span>
-                                        </div>
-                                    )}
-                                    <div className="db-plan-stat">
-                                        <span className="db-plan-stat__value">
-                                            {projectedCoverage !== null ? `${projectedCoverage}%` : '—'}
-                                        </span>
-                                        <span className="db-plan-stat__label">{t('dashboard.stat_proj_coverage')}</span>
-                                    </div>
-                                </div>
+                                ))}
                             </div>
-                        ) : (
-                            <button
-                                className="db-stat-card__empty-prompt"
-                                onClick={() => navigate('/plan')}
-                            >
-                                {t('dashboard.start_plan')} →
-                            </button>
-                        )}
-                    </div>
-                </div>
-            </section>
+                        </div>
+                    </section>
+                )}
 
-            {/* ── Your Decks ────────────────────────────────────────────────── */}
-            {decks.length > 0 && (
-                <section className="dash-section" data-tour-id="dashboard-deck-health">
-                    <h3 className="dash-section__title">{t('decks.your_decks')}</h3>
-                    <div className="db-card">
-                        <div className="db-card__header">
-                            <h3 className="db-card__title">{t('dashboard.deck_health')}</h3>
-                            {!hasExamDate && (
-                                <span className="db-card__subtitle">{t('dashboard.deck_health_no_exam')}</span>
-                            )}
+                {/* ── Exam Readiness ────────────────────────────────────────────── */}
+                {showReadiness && (
+                    <section className="dash-section" data-tour-id="dashboard-exam-readiness">
+                        <h3 className="dash-section__title">{t('dashboard.exam_readiness')}</h3>
+                        <div className="db-card db-card--readiness">
+                            <div className="db-card__header">
+                                <h3 className="db-card__title">{t('dashboard.by_blueprint_weight')}</h3>
+                                <span className="db-card__subtitle">
+                                    {examProfile!.exam_label}
+                                </span>
+                            </div>
+                            <div className="db-readiness-table">
+                                <div className="db-readiness-header">
+                                    <span>{t('dashboard.col_system')}</span>
+                                    <span>{t('dashboard.col_blueprint')}</span>
+                                    <span title={t('dashboard.col_accuracy_tooltip')}>{t('dashboard.col_accuracy')}</span>
+                                    <span>{t('dashboard.col_status')}</span>
+                                </div>
+                                {readinessSystems.map(system => {
+                                    const hasData = system.totalReviewsInWindow > 0;
+                                    const level   = readinessLevel(system.accuracy, hasData);
+                                    return (
+                                        <div key={system.systemKey} className="db-readiness-row">
+                                            <span className="db-readiness-row__name">{system.label}</span>
+                                            <span className="db-readiness-row__weight">
+                                                {Math.round(system.blueprintWeightMin)}–{Math.round(system.blueprintWeightMax)}%
+                                            </span>
+                                            <span className="db-readiness-row__pct">
+                                                {hasData && system.accuracy !== null ? `${Math.round(system.accuracy * 100)}%` : '—'}
+                                            </span>
+                                            <span className={`db-readiness-row__indicator db-readiness-row__indicator--${level}`}>
+                                                {t(READINESS_LABEL_KEYS[level])}
+                                            </span>
+                                        </div>
+                                    );
+                                })}
+                            </div>
                         </div>
-                        <div className="db-deck-list">
-                            {decks.map(deck => (
-                                <DeckHealthRow
-                                    key={deck.id}
-                                    deck={deck}
-                                    userId={userId!}
-                                    examKey={examProfile?.exam_key}
-                                />
-                            ))}
-                        </div>
+                    </section>
+                )}
+
+                {/* ── Quick Actions ─────────────────────────────────────────────── */}
+                <section className="dash-section" data-tour-id="dashboard-quick-actions">
+                    <h3 className="dash-section__title">{t('dashboard.quick_actions')}</h3>
+                    <div className="dash-quick-actions__grid">
+                        <button
+                            className="db-action-btn"
+                            onClick={() => navigate('/documents')}
+                        >
+                            <Zap size={15} />
+                            {t('dashboard.action_generate')}
+                        </button>
+                        <button
+                            className="db-action-btn"
+                            onClick={() => navigate('/plan')}
+                        >
+                            <CalendarDays size={15} />
+                            {t('dashboard.action_plan')}
+                        </button>
+                        <button
+                            className="db-action-btn"
+                            onClick={() => setShowFeedback(true)}
+                        >
+                            <MessageSquare size={15} />
+                            {t('dashboard.action_feedback')}
+                        </button>
                     </div>
                 </section>
-            )}
 
-            {/* ── Exam Readiness ────────────────────────────────────────────── */}
-            {showReadiness && (
-                <section className="dash-section" data-tour-id="dashboard-exam-readiness">
-                    <h3 className="dash-section__title">{t('dashboard.exam_readiness')}</h3>
-                    <div className="db-card db-card--readiness">
-                        <div className="db-card__header">
-                            <h3 className="db-card__title">{t('dashboard.by_blueprint_weight')}</h3>
-                            <span className="db-card__subtitle">
-                                {examProfile!.exam_label}
-                            </span>
-                        </div>
-                        <div className="db-readiness-table">
-                            <div className="db-readiness-header">
-                                <span>{t('dashboard.col_system')}</span>
-                                <span>{t('dashboard.col_blueprint')}</span>
-                                <span title={t('dashboard.col_accuracy_tooltip')}>{t('dashboard.col_accuracy')}</span>
-                                <span>{t('dashboard.col_status')}</span>
-                            </div>
-                            {readinessSystems.map(system => {
-                                const hasData = system.totalReviewsInWindow > 0;
-                                const level   = readinessLevel(system.accuracy, hasData);
-                                return (
-                                    <div key={system.systemKey} className="db-readiness-row">
-                                        <span className="db-readiness-row__name">{system.label}</span>
-                                        <span className="db-readiness-row__weight">
-                                            {Math.round(system.blueprintWeightMin)}–{Math.round(system.blueprintWeightMax)}%
-                                        </span>
-                                        <span className="db-readiness-row__pct">
-                                            {hasData && system.accuracy !== null ? `${Math.round(system.accuracy * 100)}%` : '—'}
-                                        </span>
-                                        <span className={`db-readiness-row__indicator db-readiness-row__indicator--${level}`}>
-                                            {t(READINESS_LABEL_KEYS[level])}
-                                        </span>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    </div>
-                </section>
-            )}
-
-            {/* ── Quick Actions ─────────────────────────────────────────────── */}
-            <section className="dash-section" data-tour-id="dashboard-quick-actions">
-                <h3 className="dash-section__title">{t('dashboard.quick_actions')}</h3>
-                <div className="dash-quick-actions__grid">
-                    <button
-                        className="db-action-btn"
-                        onClick={() => navigate('/documents')}
-                    >
-                        <Zap size={15} />
-                        {t('dashboard.action_generate')}
-                    </button>
-                    <button
-                        className="db-action-btn"
-                        onClick={() => navigate('/plan')}
-                    >
-                        <CalendarDays size={15} />
-                        {t('dashboard.action_plan')}
-                    </button>
-                    <button
-                        className="db-action-btn"
-                        onClick={() => setShowFeedback(true)}
-                    >
-                        <MessageSquare size={15} />
-                        {t('dashboard.action_feedback')}
-                    </button>
-                </div>
-            </section>
+            </>)}
 
             {/* Feedback Modal */}
             {showFeedback && (
