@@ -23,7 +23,7 @@ import { createDeck, createNote, createNoteType, createCard, deleteDeck, recordR
 import { SyncEngine, nextParkedRetryDelay, PARKED_RETRY_MAX_MS, PARKED_RETRY_MIN_MS } from '../main/sync/engine';
 import { classifyRpcError } from '../main/sync/supabaseTransport';
 import { markRestored } from '../main/sync/meta';
-import { SyncError, type SyncTransport } from '../main/sync/types';
+import { SyncError, type SyncStatus, type SyncTransport } from '../main/sync/types';
 
 let pg: PGlite;
 /** A fresh account per test, so devices only ever see that test's data. */
@@ -105,7 +105,7 @@ function newDevice(name: string, examOffset = 0): Device {
 }
 
 /** An engine for a device; a second one on the same device is the app restarting. */
-function engineFor(device: Device, deviceId: string): SyncEngine {
+function engineFor(device: Device, deviceId: string, onStatus?: (s: SyncStatus) => void): SyncEngine {
     const userId = USER;
     return new SyncEngine({
         db: () => device.db,
@@ -114,6 +114,7 @@ function engineFor(device: Device, deviceId: string): SyncEngine {
         deviceId: () => deviceId,
         mediaDir: () => device.mediaDir,
         now: () => clock ?? Date.now(),
+        onStatus,
     });
 }
 
@@ -463,6 +464,26 @@ describe('retrying parked rows (SEKEL-169)', () => {
         for (let i = 0; i < 20; i++) d = nextParkedRetryDelay(d);
         expect(d).toBe(PARKED_RETRY_MAX_MS);
         expect(PARKED_RETRY_MAX_MS).toBe(6 * 60 * 60_000);
+    });
+
+    it('keeps "last synced" on ticks that never reach the server, and sends no duplicate status', async () => {
+        const T0 = Date.now();
+        clock = T0;
+        const a = newDevice('a');
+        const seen: string[] = [];
+        a.engine = engineFor(a, randomUUID(), (s) => seen.push(s.state));
+        const first = await a.engine.tick();
+        expect(first.lastSyncAt).toBe(new Date(T0).toISOString());
+        const count = seen.length;
+
+        clock = T0 + 30_000; // nothing pending, no pull or hello due
+        const second = await a.engine.tick();
+        expect(second.lastSyncAt).toBe(new Date(T0).toISOString());
+        expect(seen.length).toBe(count);
+
+        clock = T0 + 3 * 60_000; // the periodic pull is due: the server is reached again
+        const third = await a.engine.tick();
+        expect(third.lastSyncAt).toBe(new Date(clock).toISOString());
     });
 
     it('counts failed cycles in a row and clears the streak after a good one', async () => {

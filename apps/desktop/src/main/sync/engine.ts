@@ -96,7 +96,10 @@ export class SyncEngine {
     }
 
     private setStatus(patch: Partial<SyncStatus>): void {
-        this.status = { ...this.status, ...patch };
+        const next = { ...this.status, ...patch };
+        // Most timer ticks change nothing; don't send every window the same status again.
+        if (JSON.stringify(next) === JSON.stringify(this.status)) return;
+        this.status = next;
         this.deps.onStatus?.(this.getStatus());
     }
 
@@ -176,10 +179,14 @@ export class SyncEngine {
         const userId = session.userId;
         const db = this.deps.db();
         const transport = this.deps.transportFor(session);
+        // lastSyncAt means "the server confirmed we're in step", so a tick
+        // that had nothing to do and never reached the server keeps the old time.
+        let contacted = false;
         try {
             if (force || this.helloUser !== userId || now - this.helloAt > HELLO_EVERY_MS) {
                 const sentAt = this.now();
                 const hello = await transport.hello();
+                contacted = true;
                 const rtt = this.now() - sentAt;
                 const offset = Date.parse(hello.server_time) - (sentAt + rtt / 2);
                 this.clockOffsetMs = Math.abs(offset) > CLOCK_SKEW_MS ? offset : 0;
@@ -196,6 +203,7 @@ export class SyncEngine {
 
             if (needsRestoreReconcile(db, userId)) {
                 await this.reconcileRestore(db, userId, transport);
+                contacted = true;
             } else if (!getMeta(db, `backfilled:${userId}`)) {
                 enqueueAll(db, userId, 'own-time');
                 setMeta(db, `backfilled:${userId}`, new Date(this.now()).toISOString());
@@ -203,11 +211,15 @@ export class SyncEngine {
 
             const retriedParked = this.retryParkedIfDue(db, userId, opts.pushOnly === true);
             const { pending } = countOutbox(db, userId);
-            if (pending > 0) await this.pushAll(db, userId, transport, false);
+            if (pending > 0) {
+                await this.pushAll(db, userId, transport, false);
+                contacted = true;
+            }
             if (retriedParked) this.scheduleParkedRetry(db, userId);
 
             if (!opts.pushOnly && (force || this.pullRequested || this.now() - this.lastPullAt > PULL_EVERY_MS || inboxSize(db, userId) > 0)) {
                 await this.pullAll(db, userId, transport);
+                contacted = true;
                 this.pullRequested = false;
                 this.lastPullAt = this.now();
             }
@@ -215,7 +227,10 @@ export class SyncEngine {
             this.backoffMs = BACKOFF_MIN_MS;
             this.retryAt = 0;
             this.failureStreak = 0;
-            this.setStatus({ state: 'idle', phase: null, progress: 0, lastSyncAt: new Date(this.now()).toISOString(), lastError: null, ...this.counts(db, userId) });
+            this.setStatus({
+                state: 'idle', phase: null, progress: 0, lastError: null, ...this.counts(db, userId),
+                lastSyncAt: contacted ? new Date(this.now()).toISOString() : this.status.lastSyncAt,
+            });
         } catch (err) {
             this.handleError(err, db, userId);
         }
