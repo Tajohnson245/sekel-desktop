@@ -735,6 +735,18 @@ interface ElectronTour {
     onReplay: (cb: () => void) => () => void;
 }
 
+/** Focus mode (SEKEL-167): the study window goes full screen; SEKEL notifications are held back. */
+interface ElectronWindow {
+    /** Resolves to the window state after the change (null if no window). */
+    setFocusMode: (active: boolean) => Promise<{
+        active: boolean;
+        fullScreen: boolean;
+        bounds: { x: number; y: number; width: number; height: number };
+    } | null>;
+    /** The window left full screen by other means (OS shortcut): focus mode ended. */
+    onFocusModeEnded: (cb: () => void) => () => void;
+}
+
 interface ElectronAPI {
     /** Static. NodeJS.Platform value resolved at preload load. */
     platform: NodeJS.Platform;
@@ -759,6 +771,7 @@ interface ElectronAPI {
     plan: ElectronPlan;
     update: ElectronUpdate;
     tour: ElectronTour;
+    window: ElectronWindow;
 }
 
 declare global {

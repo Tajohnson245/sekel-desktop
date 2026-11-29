@@ -257,6 +257,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
         },
     },
 
+    // Focus mode (SEKEL-167): full screen + muted SEKEL notifications.
+    window: {
+        setFocusMode: (active: boolean) => ipcRenderer.invoke('window:setFocusMode', active),
+        onFocusModeEnded: (cb: () => void) => {
+            const listener = () => cb();
+            ipcRenderer.on('window:focusModeEnded', listener);
+            return () => ipcRenderer.removeListener('window:focusModeEnded', listener);
+        },
+    },
+
     plan: {
         compute:      (userId: string, examKey: string, deckIds?: string[]) =>
                           ipcRenderer.invoke('plan:compute', userId, examKey, deckIds),

@@ -1609,7 +1609,9 @@
             "feedback": "Feedback senden",
             "tour": "Willkommenstour erneut abspielen",
             "sync": "Jetzt synchronisieren",
-            "study_plan": "Lernzeit im Lernplan ändern"
+            "study_plan": "Lernzeit im Lernplan ändern",
+            "focus_mode_on": "Fokusmodus starten (Vollbild)",
+            "focus_mode_off": "Fokusmodus beenden"
         }
     },
     "shortcuts": {
@@ -1638,7 +1640,8 @@
         "flag": "Karte markieren",
         "exit": "Sitzung beenden",
         "footer": "Drücke überall {{keys}}, um alle Befehle zu durchsuchen.",
-        "source": "Quelle einer KI-Karte anzeigen"
+        "source": "Quelle einer KI-Karte anzeigen",
+        "focus_mode": "Fokusmodus (Vollbild, Benachrichtigungen stumm)"
     },
     "source": {
         "title": "Quelle",
@@ -1708,5 +1711,51 @@
         "sample_added": "„{{name}}“ hinzugefügt ({{count}} Karten)",
         "sample_error": "Das Beispieldeck konnte nicht hinzugefügt werden. Bitte versuch es erneut.",
         "blank_deck_prefix": "Lieber bei null anfangen?"
+    },
+    "focus": {
+        "goal": {
+            "prompt_label": "Sitzungsziel",
+            "lead": "Heutiges Ziel:",
+            "clear": "erledige",
+            "reviews_one": "Wiederholung",
+            "reviews_other": "Wiederholungen",
+            "reviews_label": "Zu erledigende Wiederholungen",
+            "new": "neue",
+            "new_label": "Neue Karten zum Lernen",
+            "set": "Ziel setzen",
+            "skip": "Diesmal kein Ziel",
+            "ring_label": "Fortschritt zum heutigen Ziel",
+            "ring_value": "{{done}}/{{total}}",
+            "ring_tooltip": "Ziel: {{done}} von {{total}} erledigt",
+            "met_short": "Ziel erreicht",
+            "wrap_up": "Hier beenden",
+            "met_title": "Ziel erreicht",
+            "met_body_one": "Du hast die {{count}} geplante Wiederholung erledigt.",
+            "met_body_other": "Du hast die {{count}} geplanten Wiederholungen erledigt.",
+            "met_body_new_one": "Du hast wie geplant {{reviews}} Wiederholungen erledigt und {{count}} neue Karte gelernt.",
+            "met_body_new_other": "Du hast wie geplant {{reviews}} Wiederholungen erledigt und {{count}} neue Karten gelernt.",
+            "partial": "Ziel: {{done}} von {{total}} erledigt. Was du geschafft hast, zählt trotzdem."
+        },
+        "break": {
+            "banner_one": "{{count}} Minute gelernt — eine 5-minütige Pause hilft dir, konzentriert zu bleiben.",
+            "banner_other": "{{count}} Minuten gelernt — eine 5-minütige Pause hilft dir, konzentriert zu bleiben.",
+            "take": "Pause machen",
+            "keep_going": "Weitermachen",
+            "title": "Kurze Pause",
+            "over_title": "Pause vorbei",
+            "hint": "Steh auf, streck dich, schau in die Ferne. Deine Sitzung wartet.",
+            "next_one": "Als Nächstes: noch {{count}} Karte · ~{{min}} Min.",
+            "next_other": "Als Nächstes: noch {{count}} Karten · ~{{min}} Min.",
+            "resume": "Fortsetzen",
+            "paused_note": "Die Sitzungsuhr ist angehalten.",
+            "setting_label": "Pausen-Erinnerungen",
+            "setting_desc": "Schlägt nach so viel aktiver Lernzeit eine kurze Pause vor (Leerlauf zählt nicht). Erscheint zwischen Karten, nie mitten in einer Karte.",
+            "setting_off": "Aus",
+            "setting_minutes_one": "Alle {{count}} Min.",
+            "setting_minutes_other": "Alle {{count}} Min."
+        },
+        "mode": {
+            "hint": "Fokusmodus · {{key}} oder {{esc}} zum Beenden"
+        }
     }
 }

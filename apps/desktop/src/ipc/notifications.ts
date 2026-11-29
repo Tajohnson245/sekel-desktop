@@ -91,6 +91,13 @@ let notificationsEnabled = false;
 let currentPlanCue: PlanCue | null = null;
 /** ms timestamp a study session opened in the renderer, or null. */
 let sessionActiveSince: number | null = null;
+/** Focus mode is on (SEKEL-167): no SEKEL notification interrupts it. */
+let notificationsMuted = false;
+
+/** Focus mode holds back every SEKEL notification (reminders, streak, threshold shift). */
+export function setNotificationsMuted(muted: boolean): void {
+    notificationsMuted = muted;
+}
 
 interface PersistedNotifyState {
     language: string;
@@ -132,6 +139,10 @@ function streakFor(userId: string) {
 }
 
 function showNotification(title: string, body: string) {
+    if (notificationsMuted) {
+        log.info('Notification held back: focus mode is on');
+        return;
+    }
     const notification = new Notification({ title, body, silent: false });
     notification.on('click', () => {
         const win = BrowserWindow.getAllWindows()[0];

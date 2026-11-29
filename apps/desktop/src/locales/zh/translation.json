@@ -1609,7 +1609,9 @@
             "feedback": "发送反馈",
             "tour": "重新播放欢迎导览",
             "sync": "立即同步",
-            "study_plan": "编辑学习计划时间"
+            "study_plan": "编辑学习计划时间",
+            "focus_mode_on": "进入专注模式（全屏）",
+            "focus_mode_off": "退出专注模式"
         }
     },
     "shortcuts": {
@@ -1638,7 +1640,8 @@
         "flag": "标记卡片",
         "exit": "结束学习",
         "footer": "在任何位置按 {{keys}} 即可搜索所有命令。",
-        "source": "显示 AI 卡片的来源"
+        "source": "显示 AI 卡片的来源",
+        "focus_mode": "专注模式（全屏，静音通知）"
     },
     "source": {
         "title": "来源",
@@ -1708,5 +1711,51 @@
         "sample_added": "已添加“{{name}}”（{{count}} 张卡片）",
         "sample_error": "无法添加示例卡组，请重试。",
         "blank_deck_prefix": "想从零开始？"
+    },
+    "focus": {
+        "goal": {
+            "prompt_label": "本次学习目标",
+            "lead": "今日目标：",
+            "clear": "完成",
+            "reviews_one": "张复习",
+            "reviews_other": "张复习",
+            "reviews_label": "要完成的复习数",
+            "new": "张新卡",
+            "new_label": "要学习的新卡数",
+            "set": "设定目标",
+            "skip": "这次不设目标",
+            "ring_label": "今日目标进度",
+            "ring_value": "{{done}}/{{total}}",
+            "ring_tooltip": "目标：已完成 {{done}} / {{total}}",
+            "met_short": "目标达成",
+            "wrap_up": "到此结束",
+            "met_title": "目标达成",
+            "met_body_one": "你完成了计划的 {{count}} 张复习。",
+            "met_body_other": "你完成了计划的 {{count}} 张复习。",
+            "met_body_new_one": "你按计划完成了 {{reviews}} 张复习，并学习了 {{count}} 张新卡。",
+            "met_body_new_other": "你按计划完成了 {{reviews}} 张复习，并学习了 {{count}} 张新卡。",
+            "partial": "目标：已完成 {{done}} / {{total}}。你学过的内容同样算数。"
+        },
+        "break": {
+            "banner_one": "已学习 {{count}} 分钟——休息 5 分钟有助于保持专注。",
+            "banner_other": "已学习 {{count}} 分钟——休息 5 分钟有助于保持专注。",
+            "take": "休息一下",
+            "keep_going": "继续学习",
+            "title": "休息五分钟",
+            "over_title": "休息结束",
+            "hint": "站起来伸展一下，望望远处。你的学习会在这里等你。",
+            "next_one": "接下来：还剩 {{count}} 张卡片 · 约 {{min}} 分钟",
+            "next_other": "接下来：还剩 {{count}} 张卡片 · 约 {{min}} 分钟",
+            "resume": "继续",
+            "paused_note": "学习计时已暂停。",
+            "setting_label": "休息提醒",
+            "setting_desc": "在主动学习达到该时长后建议短暂休息（闲置时间不计入）。只在两张卡片之间出现，绝不会打断正在看的卡片。",
+            "setting_off": "关闭",
+            "setting_minutes_one": "每 {{count}} 分钟",
+            "setting_minutes_other": "每 {{count}} 分钟"
+        },
+        "mode": {
+            "hint": "专注模式 · 按 {{key}} 或 {{esc}} 退出"
+        }
     }
 }

@@ -2,7 +2,7 @@ import {
     LayoutDashboard, GraduationCap, Layers, CalendarRange, BarChart3, Settings, FileStack,
     Sparkles, ImageIcon, Play, Zap, Repeat, BookOpen, FolderOpen, Plus, FilePlus2, Upload,
     FileText, EyeOff, Palette, Languages, Space, Target, Keyboard, MessageSquare, RotateCcw,
-    RefreshCw, User, SlidersHorizontal, HardDrive, ShieldCheck, CalendarClock,
+    RefreshCw, User, SlidersHorizontal, HardDrive, ShieldCheck, CalendarClock, Maximize2,
 } from 'lucide-react';
 import type { PaletteCommand } from './types';
 import { shortcutKeys } from '../shortcuts';
@@ -50,6 +50,8 @@ export interface CommandActions {
     generate: (deckId?: string) => void;
     setMinimalStudyView: (value: boolean) => void;
     setSpaceGradesGood: (value: boolean) => void;
+    /** Focus mode (SEKEL-167): full screen, minimal study view, notifications muted. */
+    setFocusMode: (value: boolean) => void;
     setTheme: (theme: ThemeName) => void;
     setLanguage: (code: string) => void;
     openMemoryTarget: () => void;
@@ -72,6 +74,8 @@ export interface CommandContext {
     language: string;
     minimalStudyView: boolean;
     spaceGradesGood: boolean;
+    /** Focus mode is on (SEKEL-167). */
+    focusMode?: boolean;
     syncAvailable: boolean;
     tourAvailable: boolean;
     mac?: boolean;
@@ -244,10 +248,23 @@ export function buildCommands(ctx: CommandContext): PaletteCommand[] {
 
     // ── Toggles (safe mid-session) ──────────────────────────────────────────
     defs.push({
+        id: 'toggle.focus_mode',
+        group: 'toggles',
+        label: ctx.focusMode ? t('palette.cmd.focus_mode_off') : t('palette.cmd.focus_mode_on'),
+        aliases: ['focus mode', 'full screen', 'fullscreen', 'distraction free', 'zen', 'do not disturb', 'mute notifications'],
+        icon: Maximize2,
+        shortcut: shortcutKeys('focusMode', ctx.mac),
+        contextual: true,
+        safeInStudy: true,
+        // A study-session mode: it hides the session chrome and ends with the session.
+        when: (_c, s) => s.inStudy,
+        run: () => a.setFocusMode(!ctx.focusMode),
+    });
+    defs.push({
         id: 'toggle.minimal',
         group: 'toggles',
         label: ctx.minimalStudyView ? t('palette.cmd.minimal_off') : t('palette.cmd.minimal_on'),
-        aliases: ['minimal study view', 'focus mode', 'distraction free', 'hide hints', 'zen'],
+        aliases: ['minimal study view', 'hide hints', 'hide footer', 'clean view'],
         icon: EyeOff,
         contextual: sc.inStudy,
         safeInStudy: true,

@@ -1609,7 +1609,9 @@
             "feedback": "Enviar comentarios",
             "tour": "Repetir el recorrido de bienvenida",
             "sync": "Sincronizar ahora",
-            "study_plan": "Editar la hora del plan de estudio"
+            "study_plan": "Editar la hora del plan de estudio",
+            "focus_mode_on": "Activar modo concentración (pantalla completa)",
+            "focus_mode_off": "Salir del modo concentración"
         }
     },
     "shortcuts": {
@@ -1638,7 +1640,8 @@
         "flag": "Marcar la tarjeta",
         "exit": "Terminar la sesión",
         "footer": "Pulsa {{keys}} en cualquier lugar para buscar todos los comandos.",
-        "source": "Mostrar la fuente de una tarjeta de IA"
+        "source": "Mostrar la fuente de una tarjeta de IA",
+        "focus_mode": "Modo concentración (pantalla completa, notificaciones silenciadas)"
     },
     "source": {
         "title": "Fuente",
@@ -1708,5 +1711,51 @@
         "sample_added": "Se añadió «{{name}}» ({{count}} tarjetas)",
         "sample_error": "No se pudo añadir el mazo de ejemplo. Inténtalo de nuevo.",
         "blank_deck_prefix": "¿Prefieres empezar desde cero?"
+    },
+    "focus": {
+        "goal": {
+            "prompt_label": "Objetivo de la sesión",
+            "lead": "Objetivo de hoy:",
+            "clear": "completar",
+            "reviews_one": "repaso",
+            "reviews_other": "repasos",
+            "reviews_label": "Repasos por completar",
+            "new": "nuevas",
+            "new_label": "Tarjetas nuevas por aprender",
+            "set": "Fijar objetivo",
+            "skip": "Sin objetivo esta vez",
+            "ring_label": "Progreso hacia el objetivo de hoy",
+            "ring_value": "{{done}}/{{total}}",
+            "ring_tooltip": "Objetivo: {{done}} de {{total}} completadas",
+            "met_short": "Objetivo cumplido",
+            "wrap_up": "Terminar aquí",
+            "met_title": "Objetivo cumplido",
+            "met_body_one": "Completaste el {{count}} repaso que te propusiste.",
+            "met_body_other": "Completaste los {{count}} repasos que te propusiste.",
+            "met_body_new_one": "Completaste {{reviews}} repasos y aprendiste {{count}} tarjeta nueva, como planeaste.",
+            "met_body_new_other": "Completaste {{reviews}} repasos y aprendiste {{count}} tarjetas nuevas, como planeaste.",
+            "partial": "Objetivo: {{done}} de {{total}} completadas. Lo que hiciste también cuenta."
+        },
+        "break": {
+            "banner_one": "Llevas {{count}} minuto — una pausa de 5 minutos te ayuda a mantener la concentración.",
+            "banner_other": "Llevas {{count}} minutos — una pausa de 5 minutos te ayuda a mantener la concentración.",
+            "take": "Tomar un descanso",
+            "keep_going": "Seguir",
+            "title": "Cinco minutos",
+            "over_title": "Se acabó el descanso",
+            "hint": "Levántate, estírate, mira algo lejano. Tu sesión te espera.",
+            "next_one": "Siguiente: queda {{count}} tarjeta · ~{{min}} min",
+            "next_other": "Siguiente: quedan {{count}} tarjetas · ~{{min}} min",
+            "resume": "Reanudar",
+            "paused_note": "El reloj de la sesión está en pausa.",
+            "setting_label": "Recordatorios de descanso",
+            "setting_desc": "Sugiere un breve descanso tras este tiempo de estudio activo (el tiempo inactivo no cuenta). Aparece entre tarjetas, nunca a mitad de una.",
+            "setting_off": "Desactivado",
+            "setting_minutes_one": "Cada {{count}} min",
+            "setting_minutes_other": "Cada {{count}} min"
+        },
+        "mode": {
+            "hint": "Modo concentración · {{key}} o {{esc}} para salir"
+        }
     }
 }
