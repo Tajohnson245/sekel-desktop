@@ -68,7 +68,7 @@ module.exports = {
     // Walk the full production dependency tree and copy each package from
     // wherever npm placed it (local node_modules or hoisted to monorepo root).
     afterCopy: [
-      (buildPath, _electronVersion, _platform, _arch, callback) => {
+      (buildPath, _electronVersion, platform, arch, callback) => {
         try {
           const fs = require('fs');
           const buildNM = path.join(buildPath, 'node_modules');
@@ -92,12 +92,33 @@ module.exports = {
             return fs.existsSync(rootPath) ? rootPath : null;
           }
 
-          // Walk a package.json's `dependencies` and recurse.
+          // An optional dependency is copied only when it is a platform
+          // package for the target (declares os/cpu that match) -- e.g. the
+          // napi-rs prebuilt @open-spaced-repetition/binding-win32-x64-msvc
+          // behind the FSRS optimizer (SEKEL-170). Platform-neutral optional
+          // deps (that binding's WASI fallbacks) are skipped.
+          function isTargetPlatformPackage(depName) {
+            const src = findSrc(depName);
+            if (!src) return false;
+            try {
+              const pkg = JSON.parse(fs.readFileSync(path.join(src, 'package.json'), 'utf8'));
+              if (!pkg.os && !pkg.cpu) return false;
+              if (pkg.os && !pkg.os.includes(platform)) return false;
+              if (pkg.cpu && !pkg.cpu.includes(arch)) return false;
+              return true;
+            } catch (_) { return false; }
+          }
+
+          // Walk a package.json's `dependencies` (and target-platform
+          // `optionalDependencies`) and recurse.
           function walkDeps(pkgJsonPath) {
             if (!fs.existsSync(pkgJsonPath)) return;
             try {
               const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
               for (const dep of Object.keys(pkgJson.dependencies || {})) copyDep(dep);
+              for (const dep of Object.keys(pkgJson.optionalDependencies || {})) {
+                if (isTargetPlatformPackage(dep)) copyDep(dep);
+              }
             } catch (_) {}
           }
 
@@ -161,6 +182,17 @@ module.exports = {
           if (fs.existsSync(bs3Src)) {
             console.log('[forge] Overwriting better-sqlite3 with rebuilt binary...');
             fs.cpSync(bs3Src, bs3Dest, { recursive: true, force: true });
+          }
+
+          // The FSRS optimizer's native addon must exist for this target. A
+          // cross-arch build (macOS x64 on an arm64 runner) installs it first
+          // -- see "Install FSRS optimizer binary" in release.yml.
+          const osrDir = path.join(buildNM, '@open-spaced-repetition');
+          const hasFsrsNative = fs.existsSync(osrDir)
+            && fs.readdirSync(osrDir).some((d) => d.startsWith(`binding-${platform}-${arch}`));
+          if (!hasFsrsNative) {
+            console.warn(`[forge] WARNING: no @open-spaced-repetition/binding-${platform}-${arch}* package copied; `
+              + 'personalized FSRS optimization will be unavailable in this build.');
           }
 
           callback();

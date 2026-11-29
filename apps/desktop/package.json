@@ -89,6 +89,7 @@
     "@fontsource/inter": "^5.2.8",
     "@fontsource/lora": "^5.2.8",
     "@fontsource/roboto-mono": "^5.2.9",
+    "@open-spaced-repetition/binding": "0.6.3",
     "@sekel/components": "*",
     "@sekel/db": "*",
     "@sekel/observability": "*",
