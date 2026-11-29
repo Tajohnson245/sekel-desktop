@@ -1641,7 +1641,9 @@
         "exit": "Terminar la sesión",
         "footer": "Pulsa {{keys}} en cualquier lugar para buscar todos los comandos.",
         "source": "Mostrar la fuente de una tarjeta de IA",
-        "focus_mode": "Modo concentración (pantalla completa, notificaciones silenciadas)"
+        "focus_mode": "Modo concentración (pantalla completa, notificaciones silenciadas)",
+        "confidence_unsure": "No seguro, y mostrar (si la confianza está activada)",
+        "confidence_sure": "Seguro, y mostrar (si la confianza está activada)"
     },
     "source": {
         "title": "Fuente",
@@ -1757,5 +1759,46 @@
         "mode": {
             "hint": "Modo concentración · {{key}} o {{esc}} para salir"
         }
+    },
+    "confidence": {
+        "setting_label": "Preguntar qué tan seguro estoy antes de mostrar",
+        "setting_desc": "Antes de que aparezca la respuesta, elige Seguro o No seguro (Q / W). Nunca cambia cómo se programan las tarjetas: eso lo sigue haciendo tu calificación Otra vez / Difícil / Bien / Fácil. Un error con seguridad recibe una mirada más atenta y un repaso rápido, y Estadísticas muestra cuánto coincide tu seguridad con tu memoria.",
+        "prompt": "¿Qué tan seguro estás?",
+        "sure": "Seguro",
+        "unsure": "No seguro",
+        "skip_hint": "o {{key}} para solo mostrar",
+        "sc_hint": "no seguro / seguro",
+        "you_said_sure": "Dijiste: seguro",
+        "you_said_unsure": "Dijiste: no seguro",
+        "hyper_title": "Estabas seguro: mira con atención.",
+        "hyper_body": "Los errores cometidos con seguridad son los más fáciles de corregir ahora. Esta tarjeta vuelve en unas pocas tarjetas para un repaso rápido.",
+        "hyper_continue": "Continuar",
+        "recheck_chip": "Repaso",
+        "recheck_tooltip": "Una segunda mirada rápida a una tarjeta de la que estabas seguro y fallaste. Solo práctica: no cambia la programación.",
+        "recap_rechecked_one": "{{count}} error con seguridad: repasado.",
+        "recap_rechecked_other": "{{count}} errores con seguridad: repasados.",
+        "recap_partial_one": "{{count}} error con seguridad, {{done}} repasado(s).",
+        "recap_partial_other": "{{count}} errores con seguridad, {{done}} repasado(s).",
+        "recap_right_one": "Acertaste en el repaso: {{count}} de {{total}}.",
+        "recap_right_other": "Acertaste en el repaso: {{count}} de {{total}}.",
+        "stats_title": "Calibración de la confianza",
+        "stats_desc": "Con qué frecuencia acertaste cuando dijiste Seguro o No seguro antes de mostrar. Acierto = no calificado Otra vez.",
+        "stats_range": "Periodo",
+        "stats_days_one": "{{count}} día",
+        "stats_days_other": "{{count}} días",
+        "stats_when_sure": "Cuando estabas seguro",
+        "stats_when_unsure": "Cuando no estabas seguro",
+        "stats_reviews_one": "{{count}} repaso",
+        "stats_reviews_other": "{{count}} repasos",
+        "stats_bucket_tip": "{{correct}} de {{total}} correctos",
+        "stats_confident_misses_one": "error con seguridad (seguro y luego Otra vez)",
+        "stats_confident_misses_other": "errores con seguridad (seguro y luego Otra vez)",
+        "stats_not_enough": "Activa la pregunta de confianza en Ajustes para ver la calibración. Aparece cuando tengas {{min}} repasos marcados ({{count}} hasta ahora).",
+        "stats_open_settings": "Abrir ajustes de estudio",
+        "verdict_well_calibrated": "Cuando estás seguro, aciertas el {{sure}} % de las veces: bien calibrado.",
+        "verdict_somewhat_overconfident": "Cuando estás seguro, aciertas el {{sure}} % de las veces: un poco más seguro de lo que recuerdas. Tómate un momento con las tarjetas 'seguras'.",
+        "verdict_overconfident": "Cuando estás seguro, solo aciertas el {{sure}} % de las veces. A menudo estás más seguro de lo que recuerdas: ve más despacio con las tarjetas 'seguras'.",
+        "verdict_underconfident": "Aciertas el {{unsure}} % de las veces incluso cuando no estás seguro: tus dudas suelen ser infundadas. Confía un poco más en tu memoria.",
+        "verdict_not_enough_data": "Marca más tarjetas como Seguro para obtener una valoración."
     }
 }

@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
-import { ArrowLeft, CheckCircle2, Flag, FileText } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Flag, FileText, Eye } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useCompleteSession, useRecordReview, useUndoReview } from '../../hooks/useSessions';
 import { useCardTriage } from '../../hooks/useDecks';
@@ -33,6 +33,9 @@ import {
 import { useActiveStudyClock } from '../../hooks/useActiveStudyClock';
 import { useFocusModeStore } from '../../stores/focusModeStore';
 import { BreakBanner, BreakScreen, GoalPrompt, GoalRing } from './FocusSession';
+import {
+    insertRecheck, isConfidentMiss, removeRecheck, type Confidence, type RecheckMarked,
+} from '../../lib/confidence';
 
 import { Button, useToast } from '../UI';
 import type { Rating, CardUpdate } from '../../lib/types';
@@ -45,8 +48,11 @@ import { shortcutKeys } from '../../lib/shortcuts';
 /** Footer key label from the shared shortcut registry (SEKEL-164). */
 const scKey = (id: string) => shortcutKeys(id)?.join(' ') ?? '';
 
+/** A queue slot: a card, or a practice re-check of a confident miss (SEKEL-168). */
+type QueueCard = RecheckMarked<CardWithNote>;
+
 interface RateSnapshot {
-    card: CardWithNote;
+    card: QueueCard;
     index: number;
     rating: Rating;
     durationMs: number;
@@ -54,6 +60,10 @@ interface RateSnapshot {
     reviewId: string | null;
     /** A practice grade wrote nothing, so its Undo only steps back. */
     practice: boolean;
+    /** The pre-reveal confidence given for this card (SEKEL-168), restored on Undo. */
+    confidence: Confidence | null;
+    /** A confident miss queued a re-check; Undo takes it out again. */
+    queuedRecheck: boolean;
 }
 
 /** A suspend / bury / flag, kept for Undo (key U or the toast's button). */
@@ -142,14 +152,16 @@ export default function StudyPlayer({
     // replaced mid-session. Rating a card changes what the due-cards query
     // returns (the card is no longer due), and swapping that shorter list in
     // under `currentIndex` used to skip the next card.
-    const [queue, setQueue] = useState<CardWithNote[] | null>(null);
+    const [queue, setQueue] = useState<QueueCard[] | null>(null);
     const [awaitingFresh, setAwaitingFresh] = useState(false);
-    const cards = useMemo(() => queue ?? [], [queue]);
+    const cards = useMemo<QueueCard[]>(() => queue ?? [], [queue]);
     const { t } = useTranslation();
     const { showToast } = useToast();
     const minimalStudyView = useUiPrefsStore((s) => s.minimalStudyView);
     const spaceGradesGood = useUiPrefsStore((s) => s.spaceGradesGood);
     const breakIntervalMinutes = useUiPrefsStore((s) => s.breakIntervalMinutes) ?? 0;
+    // Optional pre-reveal "Sure / Unsure" (SEKEL-168). A tag, never a grade.
+    const askConfidence = useUiPrefsStore((s) => s.askConfidence) ?? false;
     // Focus mode (SEKEL-167): full screen, no sidebar, minimal chrome.
     const focusMode = useFocusModeStore((s) => s.active);
     const setFocusMode = useFocusModeStore((s) => s.setActive);
@@ -218,8 +230,21 @@ export default function StudyPlayer({
     const onBreak = breakStartedAt !== null;
     const ratingZoneRef = useRef<HTMLDivElement | null>(null);
 
-    const currentCard: CardWithNote | undefined = cards[currentIndex];
-    const currentIsPractice = !!currentCard && !!practiceCardIds?.has(currentCard.id);
+    // ── Confidence & hypercorrection (SEKEL-168) ────────────────────
+    // The answer to "how sure are you?" for the card on screen (null = not
+    // asked / Space revealed without choosing). A Sure card graded Again is
+    // held on screen with its answer highlighted ("You were sure — look
+    // closely") until the user continues, and a practice re-check of it is
+    // queued a few cards later.
+    const [confidence, setConfidence] = useState<Confidence | null>(null);
+    const [correctionHold, setCorrectionHold] = useState<{ leech: CardWithNote | null } | null>(null);
+    const correctionHoldRef = useRef(correctionHold);
+    correctionHoldRef.current = correctionHold;
+
+    const currentCard: QueueCard | undefined = cards[currentIndex];
+    const currentIsRecheck = !!currentCard?.recheck;
+    const currentIsPractice = !!currentCard && (currentIsRecheck || !!practiceCardIds?.has(currentCard.id));
+    const showConfidencePrompt = askConfidence && !!currentCard && !currentIsPractice && !isRevealed && !correctionHold;
     const isComplete = currentIndex >= cards.length && cards.length > 0;
     const isQueueLoading = queue === null;
     const isEmpty = queue !== null && queue.length === 0;
@@ -254,6 +279,8 @@ export default function StudyPlayer({
         goalOfferedRef.current = false;
         setBreakBanner(false);
         setBreakStartedAt(null);
+        setConfidence(null);
+        setCorrectionHold(null);
         clock.reset();
         breakSinceRef.current = 0;
     }, [key]);
@@ -283,7 +310,7 @@ export default function StudyPlayer({
 
     useEffect(() => {
         // A practice-only pass writes no reviews, so it opens no session row.
-        const hasRealCards = !!queue && queue.some((c) => !practiceCardIds?.has(c.id));
+        const hasRealCards = !!queue && queue.some((c) => !c.recheck && !practiceCardIds?.has(c.id));
         if (hasRealCards && userId) {
             ensureSession().catch(() => showToast(t('errors.session_create'), 'error'));
         }
@@ -291,7 +318,7 @@ export default function StudyPlayer({
 
     // Offer the session goal once the queue is in (today's session only).
     const realQueueCards = useMemo(
-        () => (queue ?? []).filter((c) => !practiceCardIds?.has(c.id)),
+        () => (queue ?? []).filter((c) => !c.recheck && !practiceCardIds?.has(c.id)),
         [queue, practiceCardIds],
     );
     const suggestedGoal = useMemo(() => goalFromQueue(realQueueCards), [realQueueCards]);
@@ -404,32 +431,61 @@ export default function StudyPlayer({
         });
     }, []);
 
+    // Next card: hide the answer, clear the confidence, answer the goal prompt
+    // (no goal) and the break banner ("Keep going") by studying on.
+    const moveNext = useCallback(() => {
+        setIsRevealed(false);
+        setConfidence(null);
+        setCurrentIndex((prev) => prev + 1);
+        setGoalPromptOpen(false);
+        setBreakBanner((shown) => {
+            if (shown) breakSinceRef.current = clock.getActiveMs();
+            return false;
+        });
+    }, [clock]);
+
+    // "Continue" from the hypercorrection hold (Space / Enter / button).
+    const continueFromCorrection = useCallback(() => {
+        const hold = correctionHoldRef.current;
+        if (!hold) return;
+        setCorrectionHold(null);
+        moveNext();
+        if (hold.leech) setLeechCard(hold.leech);
+    }, [moveNext]);
+
     const handleRate = useCallback(async (rating: Rating) => {
         if (!currentCard || !schedulingOptions || !userId) return;
-        if (ratingInFlightRef.current) return;
+        if (ratingInFlightRef.current || correctionHoldRef.current) return;
         ratingInFlightRef.current = true;
-        const isLastCard = currentIndex + 1 >= cards.length;
+        const isRecheck = !!currentCard.recheck;
+        const isPractice = isRecheck || !!practiceCardIds?.has(currentCard.id);
+        // Confidence is only asked on real reviews; a re-check never records one.
+        const cardConfidence = isPractice ? null : confidence;
+        const confidentMiss = isConfidentMiss(cardConfidence, rating, isPractice);
+        // A confident miss queues its re-check, so it is never the last card.
+        const isLastCard = currentIndex + 1 >= cards.length && !confidentMiss;
         const durationMs = Math.min(Date.now() - cardStartTimeRef.current, maxSeconds * 1000);
-        const advance = (practice: boolean) => {
-            setReviewedCount((prev) => prev + 1);
-            if (rating === 'again') setAgainCount((prev) => prev + 1);
-            setTotalDurationMs((prev) => prev + durationMs);
+        const logGrade = (practice: boolean) => {
+            // A re-check is a quick practice look, not another review: it stays
+            // out of the reviewed / again / time counters (the recap counts it apart).
+            if (!isRecheck) {
+                setReviewedCount((prev) => prev + 1);
+                if (rating === 'again') setAgainCount((prev) => prev + 1);
+                setTotalDurationMs((prev) => prev + durationMs);
+            }
             setRatingLog((prev) => [...prev, {
                 cardId: currentCard.id, deckId: currentCard.note.deck_id, rating, durationMs, practice,
                 wasNew: currentCard.state === 'new',
+                ...(isRecheck ? { recheck: true } : {}),
+                ...(cardConfidence !== null ? { confidence: cardConfidence } : {}),
             }]);
-            setIsRevealed(false);
-            setCurrentIndex((prev) => prev + 1);
-            // Studying on answers the goal prompt (no goal) and the break banner ("Keep going").
-            setGoalPromptOpen(false);
-            setBreakBanner((shown) => {
-                if (shown) breakSinceRef.current = clock.getActiveMs();
-                return false;
-            });
         };
-        if (practiceCardIds?.has(currentCard.id)) {
+        if (isPractice) {
             // Practice: no review row, no card update — the schedule is untouched.
-            lastRatedRef.current = { card: currentCard, index: currentIndex, rating, durationMs, reviewId: null, practice: true };
+            lastRatedRef.current = {
+                card: currentCard, index: currentIndex, rating, durationMs, reviewId: null, practice: true,
+                confidence: null, queuedRecheck: false,
+            };
             lastActionRef.current = 'rate';
             try {
                 if (isLastCard && sessionPromiseRef.current) {
@@ -437,7 +493,8 @@ export default function StudyPlayer({
                     await completeSession.mutateAsync(id);
                 }
             } catch { /* the session row is bookkeeping; never block the pass on it */ }
-            advance(true);
+            logGrade(true);
+            moveNext();
             ratingInFlightRef.current = false;
             return;
         }
@@ -479,11 +536,23 @@ export default function StudyPlayer({
                     stability_after: updates.stability ?? 0,
                     difficulty_after: updates.difficulty ?? 0,
                     scheduled_days: updates.scheduled_days ?? 0,
+                    // Only when asked: absent keeps "not asked" apart from "unsure".
+                    ...(cardConfidence !== null ? { confidence: cardConfidence } : {}),
                 },
             });
 
+            // A confident miss: re-test it a few cards from now, as practice
+            // (FSRS already schedules the relearning; no second review row).
+            if (confidentMiss) {
+                const recheckCard = { ...currentCard, ...updates } as CardWithNote;
+                setQueue((q) => insertRecheck(q ?? [], currentIndex, recheckCard).queue);
+            }
+
             // Snapshot for single-level Undo (spec §8, key U).
-            lastRatedRef.current = { card: currentCard, index: currentIndex, rating, durationMs, reviewId: review?.id ?? null, practice: false };
+            lastRatedRef.current = {
+                card: currentCard, index: currentIndex, rating, durationMs, reviewId: review?.id ?? null, practice: false,
+                confidence: cardConfidence, queuedRecheck: confidentMiss,
+            };
             lastActionRef.current = 'rate';
 
             // Cheap, fire-and-forget: lets the main process count reviews and
@@ -495,14 +564,29 @@ export default function StudyPlayer({
                 window.electronAPI?.notify.streak(userId);
             }
 
-            advance(false);
-            if (leech) setLeechCard({ ...currentCard, ...updates } as CardWithNote);
+            logGrade(false);
+            const leechCardNext = leech ? ({ ...currentCard, ...updates } as CardWithNote) : null;
+            if (confidentMiss) {
+                // Hold the answer on screen until the user has looked at it.
+                setCorrectionHold({ leech: leechCardNext });
+            } else {
+                moveNext();
+                if (leechCardNext) setLeechCard(leechCardNext);
+            }
         } catch {
             showToast(t('errors.generic', { defaultValue: 'Something went wrong — please try again' }), 'error');
         } finally {
             ratingInFlightRef.current = false;
         }
-    }, [currentCard, schedulingOptions, currentIndex, cards.length, maxSeconds, userId, reviewedCount, ensureSession, showToast, t, practiceCardIds, clock]);
+    }, [currentCard, schedulingOptions, currentIndex, cards.length, maxSeconds, userId, reviewedCount, ensureSession, showToast, t,
+        practiceCardIds, confidence, moveNext]);
+
+    // Sure / Unsure, then reveal: one keystroke (Q / W) or one click.
+    const chooseConfidence = useCallback((value: Confidence) => {
+        if (!currentCard || isRevealed || correctionHoldRef.current) return;
+        setConfidence(value);
+        setIsRevealed(true);
+    }, [currentCard, isRevealed]);
 
     // ── Breaks (SEKEL-167) ──────────────────────────────────────────
     // Asked only when the next card comes up — never in the middle of a card.
@@ -542,7 +626,11 @@ export default function StudyPlayer({
     // Goal met before the queue ran out: end here and see the recap.
     const wrapUp = useCallback(() => {
         if (reviewedCount === 0) return;
-        setQueue((q) => (q ?? []).slice(0, currentIndex));
+        // During a hypercorrection hold the card on screen is already graded.
+        const end = correctionHoldRef.current ? currentIndex + 1 : currentIndex;
+        setCorrectionHold(null);
+        setQueue((q) => (q ?? []).slice(0, end));
+        setCurrentIndex(end);
         setIsRevealed(false);
         setBreakBanner(false);
         if (sessionPromiseRef.current) {
@@ -565,10 +653,17 @@ export default function StudyPlayer({
         }
         const c = snap.card;
         const stepBack = () => {
-            setReviewedCount((p) => Math.max(0, p - 1));
-            if (snap.rating === 'again') setAgainCount((p) => Math.max(0, p - 1));
-            setTotalDurationMs((p) => Math.max(0, p - snap.durationMs));
+            // A re-check grade never touched the counters (see logGrade).
+            if (!snap.card.recheck) {
+                setReviewedCount((p) => Math.max(0, p - 1));
+                if (snap.rating === 'again') setAgainCount((p) => Math.max(0, p - 1));
+                setTotalDurationMs((p) => Math.max(0, p - snap.durationMs));
+            }
             setRatingLog((prev) => prev.slice(0, -1));
+            // The undone confident miss takes its queued re-check with it.
+            if (snap.queuedRecheck) setQueue((q) => removeRecheck(q ?? [], snap.index, c.id));
+            setCorrectionHold(null);
+            setConfidence(snap.confidence);
             setCurrentIndex(snap.index);
             setIsRevealed(true);
             lastRatedRef.current = null;
@@ -629,6 +724,7 @@ export default function StudyPlayer({
             setQueue((q) => restoreToQueue(q ?? [], at, snap.card));
             setCurrentIndex(at);
             setIsRevealed(false);
+            setConfidence(null);
         } else {
             setQueue((q) => patchQueueCard(q ?? [], snap.card.id, snap.revert as Partial<CardWithNote>));
         }
@@ -640,6 +736,8 @@ export default function StudyPlayer({
     const applyTriage = useCallback(async (kind: 'suspend' | 'bury' | 'flag', target?: CardWithNote) => {
         const card = target ?? currentCard;
         if (!card || !userId || triageInFlightRef.current) return;
+        // The hypercorrection hold shows a graded card: nothing to set aside until Continue.
+        if (!target && correctionHoldRef.current) return;
         const patch: CardTriagePatch = kind === 'suspend'
             ? { suspended: 1 }
             : kind === 'bury'
@@ -663,6 +761,7 @@ export default function StudyPlayer({
             const remaining = cards.length - 1;
             setQueue((q) => removeFromQueue(q ?? [], removedAt));
             setIsRevealed(false);
+            setConfidence(null);
             // Set aside the last card of a session that had grades: close it out.
             if (removedAt >= remaining && remaining > 0 && sessionPromiseRef.current) {
                 void sessionPromiseRef.current
@@ -755,8 +854,25 @@ export default function StudyPlayer({
                 setFocusMode(false);
                 return;
             }
+            // Hypercorrection hold (SEKEL-168): the graded answer stays up until
+            // Space / Enter continues. Undo, source, focus and Esc still work;
+            // grading and triage wait.
+            if (correctionHoldRef.current) {
+                if (e.key === ' ' || e.key === 'Enter') {
+                    e.preventDefault();
+                    if (!e.repeat) continueFromCorrection();
+                    return;
+                }
+                if (!['u', 'U', 'o', 'O', 'z', 'Z', 'Escape'].includes(e.key)) return;
+            }
 
             switch (e.key) {
+                case 'q': case 'Q': case 'w': case 'W':
+                    // Sure (W) / Unsure (Q), then reveal — only when asked.
+                    if (!plainKey || e.repeat || !showConfidencePrompt) return;
+                    e.preventDefault();
+                    chooseConfidence(e.key.toLowerCase() === 'w' ? 1 : 0);
+                    break;
                 case ' ':
                     e.preventDefault();
                     if (!isRevealed) {
@@ -829,14 +945,14 @@ export default function StudyPlayer({
         return () => document.removeEventListener('keydown', onKeyDown);
     }, [isComplete, isRevealed, spaceGradesGood, schedulingOptions, handleReveal, handleUnreveal, handleRate, handleUndo, requestExit,
         editingCard, leechCard, menuOpen, openEditor, applyTriage, undoTriage, sourceOpen, currentSource, leechSource,
-        focusMode, setFocusMode]);
+        focusMode, setFocusMode, showConfidencePrompt, chooseConfidence, continueFromCorrection]);
 
     // Timeout: flip a card whose question is still showing. Once the answer is
     // showing, only the user grades it (the timer must not feed the scheduler
     // a rating it didn't get), so the buttons pulse and we wait.
     useEffect(() => {
         if (!autoAdvance || elapsedSeconds < maxSeconds) return;
-        if (isSaving || !currentCard || timeUp || onBreak) return;
+        if (isSaving || !currentCard || timeUp || onBreak || correctionHold) return;
         if (!isRevealed) {
             handleReveal();
             cardStartTimeRef.current = Date.now();
@@ -861,6 +977,8 @@ export default function StudyPlayer({
         setTotalDurationMs(0);
         setRatingLog([]);
         setIsRevealed(false);
+        setConfidence(null);
+        setCorrectionHold(null);
         setElapsedSeconds(0);
         setTimeUp(false);
         lastRatedRef.current = null;
@@ -1103,13 +1221,27 @@ export default function StudyPlayer({
                         />
                     )}
                     <div className="study-meta-chips">
-                        {currentIsPractice && (
+                        {currentIsRecheck ? (
+                            <span
+                                className="chip chip-amber"
+                                data-testid="recheck-chip"
+                                title={t('confidence.recheck_tooltip')}
+                            >
+                                <Eye size={12} style={{ marginRight: 4, verticalAlign: '-1px' }} />
+                                {t('confidence.recheck_chip')}
+                            </span>
+                        ) : currentIsPractice && (
                             <span
                                 className="chip chip-neutral"
                                 data-testid="practice-chip"
                                 title={t('recap.practice_tooltip')}
                             >
                                 {t('recap.practice_chip')}
+                            </span>
+                        )}
+                        {isRevealed && confidence !== null && !currentIsPractice && (
+                            <span className="chip chip-neutral" data-testid="confidence-chip">
+                                {confidence === 1 ? t('confidence.you_said_sure') : t('confidence.you_said_unsure')}
                             </span>
                         )}
                         {yieldScore != null && (
@@ -1171,12 +1303,16 @@ export default function StudyPlayer({
                     </div>
 
                     <div
-                        className="study-card-surface"
+                        className={`study-card-surface${correctionHold ? ' study-card-surface--hypercorrect' : ''}`}
                         role="button"
                         tabIndex={0}
                         aria-label={isRevealed ? t('study.tap_to_flip') : t('study.show_answer')}
-                        onClick={() => { if (!isRevealed) handleReveal(); else handleUnreveal(); }}
-                        onKeyDown={(e) => { if (e.key === 'Enter') { if (!isRevealed) handleReveal(); else handleUnreveal(); } }}
+                        data-testid="card-surface"
+                        onClick={() => { if (correctionHold) return; if (!isRevealed) handleReveal(); else handleUnreveal(); }}
+                        onKeyDown={(e) => {
+                            // The document listener continues a hypercorrection hold on Enter.
+                            if (e.key === 'Enter' && !correctionHold) { if (!isRevealed) handleReveal(); else handleUnreveal(); }
+                        }}
                     >
                         {/* No forced mode — CardViewer honors the user's card-style,
                             flip-animation, and card-size settings (spec §7.2's stacked
@@ -1191,6 +1327,43 @@ export default function StudyPlayer({
                         />
                     </div>
 
+                    {/* Pre-reveal confidence (SEKEL-168): optional tag, never a grade. */}
+                    {showConfidencePrompt && (
+                        <div className="study-confidence" role="group" aria-label={t('confidence.prompt')} data-testid="confidence-prompt">
+                            <span className="study-confidence__label">{t('confidence.prompt')}</span>
+                            <button
+                                type="button"
+                                className="study-confidence__btn"
+                                onClick={() => chooseConfidence(0)}
+                                data-testid="confidence-unsure"
+                            >
+                                {t('confidence.unsure')} <span className="kbd">{scKey('confidenceUnsure')}</span>
+                            </button>
+                            <button
+                                type="button"
+                                className="study-confidence__btn study-confidence__btn--sure"
+                                onClick={() => chooseConfidence(1)}
+                                data-testid="confidence-sure"
+                            >
+                                {t('confidence.sure')} <span className="kbd">{scKey('confidenceSure')}</span>
+                            </button>
+                            <span className="study-confidence__skip">
+                                {t('confidence.skip_hint', { key: scKey('reveal') })}
+                            </span>
+                        </div>
+                    )}
+                    {/* Hypercorrection: a confident miss is the error most worth a closer look. */}
+                    {correctionHold && (
+                        <div className="study-hypercorrection" role="status" data-testid="hypercorrection-note">
+                            <p className="study-hypercorrection__text">
+                                <strong>{t('confidence.hyper_title')}</strong> {t('confidence.hyper_body')}
+                            </p>
+                            <Button variant="secondary" onClick={continueFromCorrection}>
+                                {t('confidence.hyper_continue')} <span className="kbd">{scKey('reveal')}</span>
+                            </Button>
+                        </div>
+                    )}
+
                 </div>
             </div>
 
@@ -1200,8 +1373,8 @@ export default function StudyPlayer({
                     options={schedulingOptions}
                     onRate={handleRate}
                     isLoading={isSaving}
-                    disabled={!isRevealed}
-                    timeUp={timeUp && isRevealed}
+                    disabled={!isRevealed || !!correctionHold}
+                    timeUp={timeUp && isRevealed && !correctionHold}
                 />
             </div>
 
@@ -1228,6 +1401,12 @@ export default function StudyPlayer({
                                 ? t('study.sc_reveal_good', { defaultValue: 'reveal, then Good' })
                                 : t('study.sc_reveal', { defaultValue: 'reveal' })}
                         </span>
+                        {askConfidence && (
+                            <span data-testid="confidence-hint">
+                                <span className="kbd">{scKey('confidenceUnsure')}</span>/<span className="kbd">{scKey('confidenceSure')}</span>{' '}
+                                {t('confidence.sc_hint')}
+                            </span>
+                        )}
                         {/* Essentials only (SEKEL-167); edit / triage / source / focus live in the ? sheet. */}
                         <span><span className="kbd">{scKey('rateAgain')}–{scKey('rateEasy')}</span> {t('study.sc_rate', { defaultValue: 'rate' })}</span>
                         <span><span className="kbd">{scKey('undo')}</span> {t('study.sc_undo', { defaultValue: 'undo' })}</span>

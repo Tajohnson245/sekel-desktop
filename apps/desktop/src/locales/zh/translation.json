@@ -1641,7 +1641,9 @@
         "exit": "结束学习",
         "footer": "在任何位置按 {{keys}} 即可搜索所有命令。",
         "source": "显示 AI 卡片的来源",
-        "focus_mode": "专注模式（全屏，静音通知）"
+        "focus_mode": "专注模式（全屏，静音通知）",
+        "confidence_unsure": "不确定，然后翻面（开启信心标记时）",
+        "confidence_sure": "确定，然后翻面（开启信心标记时）"
     },
     "source": {
         "title": "来源",
@@ -1757,5 +1759,46 @@
         "mode": {
             "hint": "专注模式 · 按 {{key}} 或 {{esc}} 退出"
         }
+    },
+    "confidence": {
+        "setting_label": "翻面前询问我有多确定",
+        "setting_desc": "在答案显示之前，选择“确定”或“不确定”（Q / W）。它从不改变卡片的排程——排程仍由你的 重来 / 困难 / 良好 / 简单 评分决定。自信却答错的卡片会被重点提示并很快复查一次，统计页面会显示你的信心与实际记忆是否吻合。",
+        "prompt": "你有多确定？",
+        "sure": "确定",
+        "unsure": "不确定",
+        "skip_hint": "或按 {{key}} 直接翻面",
+        "sc_hint": "不确定 / 确定",
+        "you_said_sure": "你的判断：确定",
+        "you_said_unsure": "你的判断：不确定",
+        "hyper_title": "你刚才很确定——仔细看看。",
+        "hyper_body": "自信时犯的错现在最容易纠正。这张卡片会在几张之后回来快速复查一次。",
+        "hyper_continue": "继续",
+        "recheck_chip": "复查",
+        "recheck_tooltip": "对一张你很确定却答错的卡片快速再看一眼。仅为练习：不会改变排程。",
+        "recap_rechecked_one": "{{count}} 次自信答错——已复查。",
+        "recap_rechecked_other": "{{count}} 次自信答错——已复查。",
+        "recap_partial_one": "{{count}} 次自信答错，已复查 {{done}} 次。",
+        "recap_partial_other": "{{count}} 次自信答错，已复查 {{done}} 次。",
+        "recap_right_one": "复查答对：{{total}} 次中 {{count}} 次。",
+        "recap_right_other": "复查答对：{{total}} 次中 {{count}} 次。",
+        "stats_title": "信心校准",
+        "stats_desc": "翻面前你说“确定”和“不确定”时各自答对的比例。答对 = 未评为“重来”。",
+        "stats_range": "时间范围",
+        "stats_days_one": "{{count}} 天",
+        "stats_days_other": "{{count}} 天",
+        "stats_when_sure": "你确定时",
+        "stats_when_unsure": "你不确定时",
+        "stats_reviews_one": "{{count}} 次复习",
+        "stats_reviews_other": "{{count}} 次复习",
+        "stats_bucket_tip": "{{total}} 次中答对 {{correct}} 次",
+        "stats_confident_misses_one": "次自信答错（确定，然后重来）",
+        "stats_confident_misses_other": "次自信答错（确定，然后重来）",
+        "stats_not_enough": "在设置中开启信心标记即可查看校准。累计 {{min}} 次带标记的复习后显示（目前 {{count}} 次）。",
+        "stats_open_settings": "打开学习设置",
+        "verdict_well_calibrated": "你确定时，{{sure}}% 的情况答对——校准良好。",
+        "verdict_somewhat_overconfident": "你确定时，{{sure}}% 的情况答对——比实际记忆略显自信。遇到“确定”的卡片稍作停顿。",
+        "verdict_overconfident": "你确定时，只有 {{sure}}% 的情况答对。你常常比实际记忆更自信——遇到“确定”的卡片要放慢。",
+        "verdict_underconfident": "即使不确定，你也有 {{unsure}}% 的情况答对——你的怀疑往往多余。多相信自己的记忆一些。",
+        "verdict_not_enough_data": "多将一些卡片标记为“确定”，即可获得评估。"
     }
 }

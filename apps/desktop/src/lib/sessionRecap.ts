@@ -15,6 +15,10 @@ export interface RatingLogEntry {
     practice: boolean;
     /** The card was new (first time seen) when graded — the session goal's "new" part (SEKEL-167). */
     wasNew?: boolean;
+    /** Pre-reveal confidence given before the reveal (SEKEL-168): 1 sure, 0 unsure; absent = not asked. */
+    confidence?: 0 | 1;
+    /** A practice re-check of a confident miss (SEKEL-168) — not counted as another review. */
+    recheck?: boolean;
 }
 
 /** A blueprint system's miss count this session (from the session's review rows). */
@@ -42,6 +46,12 @@ export interface RecapSummary {
     weakest: WeakestArea | null;
     /** Every grade was practice (nothing touched the schedule). */
     practiceOnly: boolean;
+    /** Real reviews marked Sure and graded Again (SEKEL-168). */
+    confidentMisses: number;
+    /** Re-checks of confident misses done this session. */
+    rechecked: number;
+    /** Re-checks not graded Again. */
+    recheckedRight: number;
 }
 
 /**
@@ -55,15 +65,26 @@ export function deriveRecap(
     deckNames: ReadonlyMap<string, string>,
     systemMisses: SystemMisses[] = [],
 ): RecapSummary {
-    const reviewed = log.length;
     let durationMs = 0;
     let againCount = 0;
     const missed: string[] = [];
     const missedSet = new Set<string>();
     const deckAgains = new Map<string, number>();
+    let confidentMisses = 0;
+    let rechecked = 0;
+    let recheckedRight = 0;
+    let reviewed = 0;
 
     for (const e of log) {
         durationMs += e.durationMs;
+        // A re-check is a second look at a card already counted (SEKEL-168).
+        if (e.recheck) {
+            rechecked += 1;
+            if (e.rating !== 'again') recheckedRight += 1;
+            continue;
+        }
+        reviewed += 1;
+        if (!e.practice && e.confidence === 1 && e.rating === 'again') confidentMisses += 1;
         if (e.rating !== 'again') continue;
         againCount += 1;
         deckAgains.set(e.deckId, (deckAgains.get(e.deckId) ?? 0) + 1);
@@ -103,6 +124,9 @@ export function deriveRecap(
         missedCardIds: missed,
         weakest,
         practiceOnly: reviewed > 0 && log.every((e) => e.practice),
+        confidentMisses,
+        rechecked,
+        recheckedRight,
     };
 }
 

@@ -13,6 +13,7 @@ const MINIMAL_STUDY_VIEW_KEY = 'sekel-minimal-study-view';
 const SPACE_GRADES_GOOD_KEY = 'sekel-space-grades-good';
 const DESIRED_RETENTION_KEY = 'sekel-desired-retention';
 const BREAK_INTERVAL_KEY = 'sekel-break-interval';
+const ASK_CONFIDENCE_KEY = 'sekel-ask-confidence';
 
 /**
  * Desired retention lives in user_profiles.ui_state.desired_retention (no new
@@ -40,6 +41,9 @@ interface UiPrefsState {
     /** Suggest a break every N minutes of active study (SEKEL-167); 0 = off. Default 25. */
     breakIntervalMinutes: BreakInterval;
     setBreakIntervalMinutes: (value: BreakInterval) => void;
+    /** Ask "Sure / Unsure" before the answer is revealed (SEKEL-168). Default off. */
+    askConfidence: boolean;
+    setAskConfidence: (value: boolean) => void;
 }
 
 export const useUiPrefsStore = create<UiPrefsState>((set) => ({
@@ -72,6 +76,12 @@ export const useUiPrefsStore = create<UiPrefsState>((set) => ({
         setUiValue('break_interval_minutes', undefined, next);
         set({ breakIntervalMinutes: next });
     },
+    askConfidence: readLocal(ASK_CONFIDENCE_KEY) === '1',
+    setAskConfidence: (value) => {
+        writeLocal(ASK_CONFIDENCE_KEY, value ? '1' : '0');
+        setUiValue('ask_confidence', undefined, value);
+        set({ askConfidence: value });
+    },
 }));
 
 // When the profile loads (or another device changed it), adopt its values.
@@ -87,6 +97,11 @@ useProfileStore.subscribe((state, prev) => {
     if (typeof spaceGood === 'boolean' && spaceGood !== current.spaceGradesGood) {
         writeLocal(SPACE_GRADES_GOOD_KEY, spaceGood ? '1' : '0');
         useUiPrefsStore.setState({ spaceGradesGood: spaceGood });
+    }
+    const askConfidence = getUiValue('ask_confidence');
+    if (typeof askConfidence === 'boolean' && askConfidence !== current.askConfidence) {
+        writeLocal(ASK_CONFIDENCE_KEY, askConfidence ? '1' : '0');
+        useUiPrefsStore.setState({ askConfidence });
     }
     const retention = getUiValue('desired_retention');
     if (typeof retention === 'number') {

@@ -56,6 +56,27 @@ describe('deriveRecap', () => {
         expect(deriveRecap([e('a', 'd1', 'again', 1, true), e('b', 'd1', 'good', 1, true)], decks).practiceOnly).toBe(true);
         expect(deriveRecap([e('a', 'd1', 'again', 1, true), e('b', 'd1', 'good', 1, false)], decks).practiceOnly).toBe(false);
     });
+
+    it('counts confident misses and their re-checks without counting a re-check as another review (SEKEL-168)', () => {
+        const r = deriveRecap([
+            { ...e('a', 'd1', 'again'), confidence: 1 },
+            { ...e('b', 'd1', 'again'), confidence: 1 },
+            { ...e('c', 'd1', 'good'), confidence: 1 },
+            { ...e('d', 'd1', 'again'), confidence: 0 },
+            e('e', 'd1', 'again'),
+            { ...e('a', 'd1', 'good', 2000, true), recheck: true },
+            { ...e('b', 'd1', 'again', 2000, true), recheck: true },
+        ], decks);
+        expect(r.reviewed).toBe(5);
+        expect(r.againCount).toBe(4);
+        expect(r.accuracy).toBe(20);
+        expect(r.missedCardIds).toEqual(['a', 'b', 'd', 'e']);
+        expect(r.durationMs).toBe(5 * 5000 + 2 * 2000);
+        expect(r.confidentMisses).toBe(2);
+        expect(r.rechecked).toBe(2);
+        expect(r.recheckedRight).toBe(1);
+        expect(r.practiceOnly).toBe(false);
+    });
 });
 
 describe('splitDuration', () => {

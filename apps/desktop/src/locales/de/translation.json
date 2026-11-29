@@ -1641,7 +1641,9 @@
         "exit": "Sitzung beenden",
         "footer": "Drücke überall {{keys}}, um alle Befehle zu durchsuchen.",
         "source": "Quelle einer KI-Karte anzeigen",
-        "focus_mode": "Fokusmodus (Vollbild, Benachrichtigungen stumm)"
+        "focus_mode": "Fokusmodus (Vollbild, Benachrichtigungen stumm)",
+        "confidence_unsure": "Unsicher, dann aufdecken (wenn Sicherheit aktiv ist)",
+        "confidence_sure": "Sicher, dann aufdecken (wenn Sicherheit aktiv ist)"
     },
     "source": {
         "title": "Quelle",
@@ -1757,5 +1759,46 @@
         "mode": {
             "hint": "Fokusmodus · {{key}} oder {{esc}} zum Beenden"
         }
+    },
+    "confidence": {
+        "setting_label": "Vor dem Aufdecken fragen, wie sicher ich bin",
+        "setting_desc": "Bevor die Antwort erscheint, tippst du auf Sicher oder Unsicher (Q / W). Das ändert nie die Planung der Karten — das macht weiterhin deine Bewertung Nochmal / Schwer / Gut / Einfach. Ein sicherer Fehler bekommt einen genaueren Blick und eine kurze Nachprüfung, und die Statistik zeigt, wie gut deine Sicherheit zu deinem Erinnern passt.",
+        "prompt": "Wie sicher bist du?",
+        "sure": "Sicher",
+        "unsure": "Unsicher",
+        "skip_hint": "oder {{key}}, um nur aufzudecken",
+        "sc_hint": "unsicher / sicher",
+        "you_said_sure": "Deine Angabe: sicher",
+        "you_said_unsure": "Deine Angabe: unsicher",
+        "hyper_title": "Du warst sicher — schau genau hin.",
+        "hyper_body": "Sichere Fehler lassen sich jetzt am leichtesten korrigieren. Diese Karte kommt in ein paar Karten zur kurzen Nachprüfung zurück.",
+        "hyper_continue": "Weiter",
+        "recheck_chip": "Nachprüfung",
+        "recheck_tooltip": "Ein kurzer zweiter Blick auf eine Karte, bei der du sicher warst und danebenlagst. Nur Übung: Die Planung ändert sich nicht.",
+        "recap_rechecked_one": "{{count}} sicherer Fehler — nachgeprüft.",
+        "recap_rechecked_other": "{{count}} sichere Fehler — nachgeprüft.",
+        "recap_partial_one": "{{count}} sicherer Fehler, {{done}} nachgeprüft.",
+        "recap_partial_other": "{{count}} sichere Fehler, {{done}} nachgeprüft.",
+        "recap_right_one": "Bei der Nachprüfung richtig: {{count}} von {{total}}.",
+        "recap_right_other": "Bei der Nachprüfung richtig: {{count}} von {{total}}.",
+        "stats_title": "Kalibrierung der Sicherheit",
+        "stats_desc": "Wie oft du richtig lagst, wenn du vor dem Aufdecken Sicher bzw. Unsicher gesagt hast. Richtig = nicht mit Nochmal bewertet.",
+        "stats_range": "Zeitraum",
+        "stats_days_one": "{{count}} Tag",
+        "stats_days_other": "{{count}} Tage",
+        "stats_when_sure": "Wenn du sicher warst",
+        "stats_when_unsure": "Wenn du unsicher warst",
+        "stats_reviews_one": "{{count}} Wiederholung",
+        "stats_reviews_other": "{{count}} Wiederholungen",
+        "stats_bucket_tip": "{{correct}} von {{total}} richtig",
+        "stats_confident_misses_one": "sicherer Fehler (sicher, dann Nochmal)",
+        "stats_confident_misses_other": "sichere Fehler (sicher, dann Nochmal)",
+        "stats_not_enough": "Aktiviere die Sicherheitsabfrage in den Einstellungen, um die Kalibrierung zu sehen. Sie erscheint ab {{min}} markierten Wiederholungen (bisher {{count}}).",
+        "stats_open_settings": "Lerneinstellungen öffnen",
+        "verdict_well_calibrated": "Wenn du sicher bist, liegst du in {{sure}} % der Fälle richtig — gut kalibriert.",
+        "verdict_somewhat_overconfident": "Wenn du sicher bist, liegst du in {{sure}} % der Fälle richtig — etwas sicherer, als dein Gedächtnis hergibt. Nimm dir bei 'sicheren' Karten einen Moment.",
+        "verdict_overconfident": "Wenn du sicher bist, liegst du nur in {{sure}} % der Fälle richtig. Du bist oft sicherer, als dein Gedächtnis hergibt — geh 'sichere' Karten langsamer an.",
+        "verdict_underconfident": "Du liegst in {{unsure}} % der Fälle richtig, auch wenn du unsicher bist — deine Zweifel sind oft unbegründet. Vertrau deinem Gedächtnis etwas mehr.",
+        "verdict_not_enough_data": "Markiere mehr Karten als Sicher, um eine Einschätzung zu bekommen."
     }
 }

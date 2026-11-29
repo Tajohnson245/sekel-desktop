@@ -611,3 +611,89 @@
 .study-leech__source .source-panel {
     width: 100%;
 }
+
+/* ── Pre-reveal confidence + hypercorrection (SEKEL-168) ─────────────── */
+
+.study-confidence {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--mist);
+}
+
+.study-confidence__label {
+    margin-right: 4px;
+}
+
+.study-confidence__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--paper);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.study-confidence__btn:hover,
+.study-confidence__btn:focus-visible {
+    border-color: var(--teal-border, var(--teal));
+}
+
+.study-confidence__btn--sure {
+    border-color: var(--teal-border, var(--teal));
+    background: var(--teal-soft);
+}
+
+.study-confidence__skip {
+    font-family: var(--font-mono);
+    font-size: 11px;
+}
+
+/* A confident miss: a calm amber outline on the answer, no shake or flash. */
+.study-card-surface--hypercorrect {
+    outline: 2px solid var(--amber);
+    outline-offset: 4px;
+    cursor: default;
+    animation: study-hypercorrect-in 240ms ease-out;
+}
+
+@keyframes study-hypercorrect-in {
+    from { outline-color: transparent; }
+    to   { outline-color: var(--amber); }
+}
+
+.study-hypercorrection {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: var(--r-card);
+    border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent);
+    background: var(--amber-tint);
+}
+
+.study-hypercorrection__text {
+    margin: 0;
+    font-size: 14px;
+    color: var(--paper);
+}
+
+.study-hypercorrection__text strong {
+    color: var(--amber);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .study-card-surface--hypercorrect {
+        animation: none;
+    }
+}

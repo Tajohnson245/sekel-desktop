@@ -31,6 +31,9 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
     { id: 'searchDecks', group: 'decks', keys: ['/'], labelKey: 'search_decks' },
 
     { id: 'reveal', group: 'study', keys: ['Space'], labelKey: 'reveal' },
+    // Pre-reveal confidence (SEKEL-168), only when turned on in Settings → Study.
+    { id: 'confidenceUnsure', group: 'study', keys: ['Q'], labelKey: 'confidence_unsure' },
+    { id: 'confidenceSure', group: 'study', keys: ['W'], labelKey: 'confidence_sure' },
     { id: 'rateAgain', group: 'study', keys: ['1'], labelKey: 'rate_again' },
     { id: 'rateHard', group: 'study', keys: ['2'], labelKey: 'rate_hard' },
     { id: 'rateGood', group: 'study', keys: ['3'], labelKey: 'rate_good' },

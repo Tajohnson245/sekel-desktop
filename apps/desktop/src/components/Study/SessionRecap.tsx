@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CheckCircle2, CalendarClock, Target, RotateCcw, ArrowRight, ChevronDown, ChevronUp, Flag as GoalIcon } from 'lucide-react';
+import { CheckCircle2, CalendarClock, Target, RotateCcw, ArrowRight, ChevronDown, ChevronUp, Flag as GoalIcon, Eye } from 'lucide-react';
 import { Button, SessionAnalytics } from '../UI';
 import { useAuthStore } from '../../stores/authStore';
 import { useDecks, useDueInWindow } from '../../hooks/useDecks';
@@ -178,6 +178,20 @@ export default function SessionRecap({
                                     name: recap.weakest.label,
                                     count: recap.weakest.againCount,
                                 })}
+                            </span>
+                        </li>
+                    )}
+                    {/* Confident misses and their re-checks (SEKEL-168). */}
+                    {recap.confidentMisses > 0 && (
+                        <li className="session-recap__item" data-testid="recap-confident-misses">
+                            <Eye size={16} className="session-recap__item-icon" />
+                            <span>
+                                {recap.rechecked >= recap.confidentMisses
+                                    ? t('confidence.recap_rechecked', { count: recap.confidentMisses })
+                                    : t('confidence.recap_partial', { count: recap.confidentMisses, done: recap.rechecked })}
+                                {recap.rechecked > 0 && (
+                                    <> {t('confidence.recap_right', { count: recap.recheckedRight, total: recap.rechecked })}</>
+                                )}
                             </span>
                         </li>
                     )}
