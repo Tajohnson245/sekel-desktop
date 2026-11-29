@@ -11,6 +11,7 @@ import { useDeckDueCounts, deckDueTotal } from '../hooks/useDeckDueCounts';
 import { useIsAdmin } from '../hooks/useIsAdmin';
 import { usePaletteStore } from '../stores/paletteStore';
 import { shortcutKeys } from '../lib/shortcuts';
+import { SyncIndicator } from '../components/Sync/SyncIndicator';
 import '../components/CommandPalette/CommandPalette.css';
 
 interface NavItemDef {
@@ -214,6 +215,8 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
                         </span>
                         <span className="sidebar-user__email">{user.email}</span>
                     </button>
+                    {/* Quiet cloud-sync status (SEKEL-169) */}
+                    {!collapsed && <SyncIndicator variant="footer" />}
                     <button
                         className="sidebar-icon-btn"
                         onClick={() => navigate('/profile')}
