@@ -87,6 +87,11 @@ export function syncNow(): Promise<SyncStatus> {
     return getEngine().syncNow();
 }
 
+/** Puts rows the server rejected back in the queue and syncs now. */
+export function retryFailedSync(): Promise<SyncStatus> {
+    return getEngine().retryFailed();
+}
+
 export function getSyncStatus(): SyncStatus {
     return getEngine().getStatus();
 }

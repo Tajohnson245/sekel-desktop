@@ -213,6 +213,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     sync: {
         getStatus: () => ipcRenderer.invoke('sync:getStatus'),
         syncNow:   () => ipcRenderer.invoke('sync:syncNow'),
+        retryFailed: () => ipcRenderer.invoke('sync:retryFailed'),
+        nudge:     () => ipcRenderer.invoke('sync:nudge'),
         onStatus:  (cb: (status: unknown) => void) => {
             const listener = (_event: unknown, status: unknown) => cb(status);
             ipcRenderer.on('sync:status', listener);
