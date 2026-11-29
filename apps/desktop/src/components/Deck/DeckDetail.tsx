@@ -9,6 +9,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { useExamProfile } from '../../hooks/useExamProfile';
 import CardList from '../Card/CardList';
 import NoteEditor from '../Card/NoteEditor';
+import { useCommandIntent } from '../../lib/commandPalette/intents';
 import DeckEditor from './DeckEditor';
 import SessionModeBriefing, { getTierKey } from './SessionModeBriefing';
 import { Button, useToast } from '../UI';
@@ -80,6 +81,9 @@ export default function DeckDetail() {
         setEditingNote(null);
         setShowNoteEditor(true);
     };
+
+    // Command palette "New card in <deck>" (SEKEL-164).
+    useCommandIntent((i) => i.type === 'new-card' && i.deckId === id, handleAddNote);
 
     if (deckLoading) {
         return <div className="loading">{t('decks.loading')}</div>;

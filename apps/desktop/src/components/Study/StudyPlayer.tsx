@@ -31,6 +31,10 @@ import { DEFAULT_NOTE_TYPES } from '../../lib/types';
 import type { CardWithNote } from '../../lib/queries';
 import { renderAnkiTemplate } from '../../lib/mediaResolver';
 import './StudySession.css';
+import { shortcutKeys } from '../../lib/shortcuts';
+
+/** Footer key label from the shared shortcut registry (SEKEL-164). */
+const scKey = (id: string) => shortcutKeys(id)?.join(' ') ?? '';
 
 interface RateSnapshot {
     card: CardWithNote;
@@ -958,19 +962,20 @@ export default function StudyPlayer({
                     </div>
                     <div className="study-shortcuts">
                         <span data-testid="space-hint">
-                            <span className="kbd">Space</span>{' '}
+                            <span className="kbd">{scKey('reveal')}</span>{' '}
                             {spaceGradesGood
                                 ? t('study.sc_reveal_good', { defaultValue: 'reveal, then Good' })
                                 : t('study.sc_reveal', { defaultValue: 'reveal' })}
                         </span>
-                        <span><span className="kbd">1–4</span> {t('study.sc_rate', { defaultValue: 'rate' })}</span>
-                        <span><span className="kbd">U</span> {t('study.sc_undo', { defaultValue: 'undo' })}</span>
-                        <span><span className="kbd">E</span> {t('study.sc_edit', { defaultValue: 'edit' })}</span>
+                        <span><span className="kbd">{scKey('rateAgain')}–{scKey('rateEasy')}</span> {t('study.sc_rate', { defaultValue: 'rate' })}</span>
+                        <span><span className="kbd">{scKey('undo')}</span> {t('study.sc_undo', { defaultValue: 'undo' })}</span>
+                        <span><span className="kbd">{scKey('edit')}</span> {t('study.sc_edit', { defaultValue: 'edit' })}</span>
                         <span data-testid="triage-hint">
-                            <span className="kbd">S</span> <span className="kbd">B</span> <span className="kbd">F</span>{' '}
+                            <span className="kbd">{scKey('suspend')}</span> <span className="kbd">{scKey('bury')}</span> <span className="kbd">{scKey('flag')}</span>{' '}
                             {t('study.sc_triage', { defaultValue: 'suspend · bury · flag' })}
                         </span>
-                        <span><span className="kbd">Esc</span> {t('study.sc_exit', { defaultValue: 'exit' })}</span>
+                        <span><span className="kbd">{scKey('exit')}</span> {t('study.sc_exit', { defaultValue: 'exit' })}</span>
+                        <span data-testid="all-shortcuts-hint"><span className="kbd">{scKey('cheatSheet')}</span> {t('study.sc_all', { defaultValue: 'all shortcuts' })}</span>
                     </div>
                 </div>
             )}

@@ -20,6 +20,7 @@ import { useOnboardingStore, isOnboardingCompletedLocally, clearOnboardingComple
 import { useGlobalKeyboard } from '../hooks/useGlobalKeyboard';
 import { getUiValue, readLocal, setUiValue, writeLocal } from '../lib/uiState';
 import Sidebar from './Sidebar';
+import CommandPaletteHost from '../components/CommandPalette/CommandPaletteHost';
 
 /**
  * Rebalance notice — surfaces Plan Mode's silent morning rebalance (spec §9.1).
@@ -238,6 +239,7 @@ export default function AppLayout() {
                 <OnboardingTour />
                 <FeatureUnlockTours />
                 <UpdateAvailableModal />
+                <CommandPaletteHost />
             </div>
         </DeckEditorProvider>
     );

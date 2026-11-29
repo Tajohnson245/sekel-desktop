@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { LogOut, Settings as SettingsIcon, User as UserIcon, ChevronsLeft } from 'lucide-react';
+import { LogOut, Settings as SettingsIcon, User as UserIcon, ChevronsLeft, Search } from 'lucide-react';
 import sekelLogo from '../../assets/sekel_logo_draft.png';
 import { useAuthStore } from '../stores/authStore';
 import { useProfileStore } from '../stores/profileStore';
@@ -9,6 +9,9 @@ import { useDrafts } from '../hooks/useDrafts';
 import { useDecks } from '../hooks/useDecks';
 import { useDeckDueCounts, deckDueTotal } from '../hooks/useDeckDueCounts';
 import { useIsAdmin } from '../hooks/useIsAdmin';
+import { usePaletteStore } from '../stores/paletteStore';
+import { shortcutKeys } from '../lib/shortcuts';
+import '../components/CommandPalette/CommandPalette.css';
 
 interface NavItemDef {
     id: string;
@@ -51,6 +54,8 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
     const { data: decks = [] } = useDecks();
     const { byDeck } = useDeckDueCounts();
     const isAdmin = useIsAdmin();
+    const openPalette = usePaletteStore((s) => s.openPalette);
+    const paletteKeys = useMemo(() => shortcutKeys('palette') ?? [], []);
 
     const navGroups: NavGroup[] = useMemo(() => {
         const groups: NavGroup[] = [
@@ -111,6 +116,22 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
                     <ChevronsLeft size={16} />
                 </button>
             </div>
+
+            {/* Command palette entry for mouse users; teaches the chord (SEKEL-164). */}
+            <button
+                className="sidebar-search-btn"
+                onClick={openPalette}
+                data-testid="sidebar-palette-btn"
+                aria-keyshortcuts={paletteKeys.join('+').replace('⌘', 'Meta').replace('Ctrl', 'Control')}
+                title={t('palette.sidebar_hint')}
+                aria-label={t('palette.sidebar_hint')}
+            >
+                <Search size={14} aria-hidden />
+                <span className="sidebar-search-btn__label">{t('palette.sidebar_label')}</span>
+                <span className="sidebar-search-btn__keys" aria-hidden>
+                    {paletteKeys.map((k) => <span key={k} className="kbd">{k}</span>)}
+                </span>
+            </button>
 
             <nav className="sidebar-nav" aria-label={t('nav.primary_aria')}>
                 {navGroups.map((group) => (

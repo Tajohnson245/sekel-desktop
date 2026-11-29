@@ -360,7 +360,7 @@ export default function DeckList() {
                                     {t('decks.delete_decks')}
                                 </Button>
                             )}
-                            <ImportAnkiButton onSuccess={handleImportSuccess} />
+                            <ImportAnkiButton onSuccess={handleImportSuccess} listenForCommand />
                             <Button variant="primary" onClick={openDeckEditor} data-testid="create-deck-btn" icon={<Plus size={16} />}>
                                 {t('decks.new_deck')}
                             </Button>

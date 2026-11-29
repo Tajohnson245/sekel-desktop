@@ -13,6 +13,7 @@ import {
     FLAG_COLORS, TRIAGE_FILTERS, flagKey, isBuried, matchesTriageFilter,
     type CardTriagePatch, type TriageFilter,
 } from '../../lib/cardTriage';
+import { useCommandIntent } from '../../lib/commandPalette/intents';
 import './CardList.css';
 
 interface CardListProps {
@@ -35,6 +36,12 @@ export default function CardList({ deckId, onAddCard, onGenerateAI, onEdit }: Ca
     const cardTriage = useCardTriage();
     const unsuspendDeck = useUnsuspendDeck();
     const { showToast } = useToast();
+
+    // A command-palette card hit lands here with the list filtered to it (SEKEL-164).
+    useCommandIntent(
+        (i) => i.type === 'filter-cards' && i.deckId === deckId,
+        (i) => { if (i.type === 'filter-cards') { setFilter('all'); setQuery(i.query); } },
+    );
 
     // Search across the note's field values (question, answer, extras).
     const stripHtml = (s: string) => s.replace(/<[^>]*>/g, ' ');

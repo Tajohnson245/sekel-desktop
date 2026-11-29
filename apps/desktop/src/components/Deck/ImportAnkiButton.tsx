@@ -8,6 +8,7 @@ import ImportSuccessModal from '../Import/ImportSuccessModal';
 import ImportErrorModal from '../Import/ImportErrorModal';
 import { useAuthStore } from '../../stores/authStore';
 import { useAppNavigation } from '../../hooks/useAppNavigation';
+import { useCommandIntent } from '../../lib/commandPalette/intents';
 import type {
     ApkgImportResult,
     ImportSummary,
@@ -28,9 +29,11 @@ type Phase =
 
 interface ImportAnkiButtonProps {
     onSuccess: (result: ImportResult) => void;
+    /** Answer the command palette's "Import" (SEKEL-164). Only one mounted instance should. */
+    listenForCommand?: boolean;
 }
 
-export default function ImportAnkiButton({ onSuccess }: ImportAnkiButtonProps) {
+export default function ImportAnkiButton({ onSuccess, listenForCommand = false }: ImportAnkiButtonProps) {
     const [phase, setPhase] = useState<Phase>({ name: 'idle' });
     const { t } = useTranslation();
     const user = useAuthStore(s => s.user);
@@ -83,6 +86,8 @@ export default function ImportAnkiButton({ onSuccess }: ImportAnkiButtonProps) {
             setPhase({ name: 'error', error: err instanceof Error ? err : new Error(t('import.errorGeneric')) });
         }
     };
+
+    useCommandIntent((i) => i.type === 'import', () => { void handleClick(); }, listenForCommand);
 
     const handleConfirm = async (payload: Omit<ImportOptionsPayload, 'userId'>) => {
         const deckOptions: ImportOptionsDeck[] = payload.decks;
