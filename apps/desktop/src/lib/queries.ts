@@ -59,6 +59,7 @@ export const fetchCardsByNote = (noteId: string) => db().fetchCardsByNote(noteId
 
 // ── Notes ────────────────────────────────────────────────────────────────────
 export const fetchNotesByDeck = (deckId: string) => db().fetchNotesByDeck(deckId);
+export const searchNotes = (userId: string, query: string, limit?: number) => db().searchNotes(userId, query, limit);
 export const createNote = (note: NoteInsert) => db().createNote(note);
 export const updateNote = (id: string, updates: NoteUpdate) => db().updateNote(id, updates);
 export const deleteNote = (id: string) => db().deleteNote(id);

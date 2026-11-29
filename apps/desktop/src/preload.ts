@@ -104,6 +104,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
         fetchCardsByNote:      (noteId: string) => ipcRenderer.invoke('db:fetchCardsByNote', noteId),
         // Notes
         fetchNotesByDeck:      (deckId: string) => ipcRenderer.invoke('db:fetchNotesByDeck', deckId),
+        searchNotes:           (userId: string, query: string, limit?: number) => ipcRenderer.invoke('db:searchNotes', userId, query, limit),
         createNote:            (note: unknown) => ipcRenderer.invoke('db:createNote', note),
         updateNote:            (id: string, updates: unknown) => ipcRenderer.invoke('db:updateNote', id, updates),
         deleteNote:            (id: string) => ipcRenderer.invoke('db:deleteNote', id),
