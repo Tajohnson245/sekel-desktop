@@ -182,7 +182,9 @@
             "new": "Nouvelles",
             "learning": "Appr.",
             "review": "Révision",
-            "total": "Total"
+            "total": "Total",
+            "suspended": "Suspendues",
+            "leeches": "Sangsues"
         },
         "delete_confirm_title": "Supprimer le Paquet",
         "delete_confirm_message": "Êtes-vous sûr de vouloir supprimer ce paquet ? Cette action est irréversible.",
@@ -316,7 +318,6 @@
         "sc_exit": "quitter",
         "undo_unavailable": "Impossible d'annuler — la liste a changé",
         "undo_done": "Dernière note annulée",
-        "edit_soon": "La modification des cartes en cours de session arrive bientôt",
         "exit_title": "Quitter la session ?",
         "exit_body": "Votre progression est conservée.",
         "keep_studying": "Continuer à étudier",
@@ -330,7 +331,39 @@
             "body": "Vos paquets utilisent désormais la notation FSRS à 4 boutons — À revoir/Difficile/Bon/Facile indiquent au planificateur ce dont vous vous souveniez vraiment.",
             "dismiss": "Compris"
         },
-        "desirable_difficulty": "Les séances mélangées semblent plus difficiles — c’est justement pour ça qu’elles marchent."
+        "desirable_difficulty": "Les séances mélangées semblent plus difficiles — c’est justement pour ça qu’elles marchent.",
+        "sc_edit": "modifier",
+        "sc_triage": "suspendre · reporter · marquer",
+        "triage": {
+            "menu_label": "Actions sur la carte",
+            "edit": "Modifier la carte",
+            "suspend": "Suspendre",
+            "bury": "Reporter à demain",
+            "flag_as": "Marquer en {{color}}",
+            "flag_clear": "Retirer le marqueur",
+            "flags": {
+                "red": "Rouge",
+                "orange": "Orange",
+                "green": "Vert",
+                "blue": "Bleu",
+                "pink": "Rose",
+                "turquoise": "Turquoise",
+                "purple": "Violet"
+            },
+            "restored": "Carte restaurée",
+            "suspended_toast": "Suspendue — elle ne reviendra pas tant que vous ne la réactivez pas",
+            "buried_toast": "Reportée à demain",
+            "flagged_toast": "Marquée en {{color}}",
+            "flag_cleared_toast": "Marqueur retiré",
+            "undo": "Annuler",
+            "edit_saved": "Carte mise à jour",
+            "leech_chip": "Sangsue",
+            "leech_tooltip": "Vous avez souvent oublié cette carte. Pensez à la réécrire ou à la suspendre.",
+            "leech_title": "Cette carte vous échappe sans cesse",
+            "leech_body": "Vous l'avez oubliée {{count}} fois. La réécrire, la scinder en cartes plus petites ou la suspendre pour l'instant ?",
+            "leech_keep": "Garder",
+            "leech_edit": "Modifier"
+        }
     },
     "auth": {
         "login": "Connexion",
@@ -592,7 +625,30 @@
         "delete_card": "Supprimer la carte",
         "image_badge": "Image",
         "search_placeholder": "Rechercher des cartes dans ce paquet",
-        "no_matches": "Aucune carte ne correspond à votre recherche"
+        "no_matches": "Aucune carte ne correspond à votre recherche",
+        "triage": {
+            "filter_label": "Filtrer les cartes",
+            "filter_all": "Toutes",
+            "filter_suspended": "Suspendues",
+            "filter_buried": "Reportées",
+            "filter_leech": "Sangsues",
+            "filter_flagged": "Marquées",
+            "unsuspend_all": "Tout réactiver ({{count}})",
+            "select": "Sélectionner",
+            "select_all": "Tout sélectionner",
+            "selected_count": "{{count}} sélectionnée(s)",
+            "bulk_suspend": "Suspendre",
+            "bulk_unsuspend": "Réactiver",
+            "bulk_unbury": "Ne plus reporter",
+            "bulk_clear_flag": "Retirer le marqueur",
+            "clear_selection": "Effacer la sélection",
+            "bulk_done_one": "{{count}} carte mise à jour",
+            "bulk_done_other": "{{count}} cartes mises à jour",
+            "no_filtered": "Aucune carte ici",
+            "badge_suspended": "Suspendue",
+            "badge_buried": "Reportée",
+            "badge_leech": "Sangsue"
+        }
     },
     "drafts": {
         "title": "Brouillons",

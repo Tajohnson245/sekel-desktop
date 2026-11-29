@@ -182,7 +182,9 @@
             "new": "新卡",
             "learning": "学习中",
             "review": "复习",
-            "total": "总计"
+            "total": "总计",
+            "suspended": "已暂停",
+            "leeches": "顽固卡"
         },
         "delete_confirm_title": "删除牌组",
         "delete_confirm_message": "你确定要删除这个牌组吗？此操作无法撤销。",
@@ -316,7 +318,6 @@
         "sc_exit": "退出",
         "undo_unavailable": "无法撤销——列表已变更",
         "undo_done": "已撤销上一次评分",
-        "edit_soon": "学习中编辑卡片功能即将推出",
         "exit_title": "退出本次学习？",
         "exit_body": "你的进度会被保留。",
         "keep_studying": "继续学习",
@@ -330,7 +331,39 @@
             "body": "你的卡组现在使用 FSRS 四键评分 — 重来/困难/良好/容易 会告诉调度器你实际记住了多少。",
             "dismiss": "知道了"
         },
-        "desirable_difficulty": "混合学习感觉更难 — 这正是它有效的原因。"
+        "desirable_difficulty": "混合学习感觉更难 — 这正是它有效的原因。",
+        "sc_edit": "编辑",
+        "sc_triage": "暂停 · 搁置 · 标记",
+        "triage": {
+            "menu_label": "卡片操作",
+            "edit": "编辑卡片",
+            "suspend": "暂停",
+            "bury": "搁置到明天",
+            "flag_as": "标记为{{color}}",
+            "flag_clear": "清除标记",
+            "flags": {
+                "red": "红色",
+                "orange": "橙色",
+                "green": "绿色",
+                "blue": "蓝色",
+                "pink": "粉色",
+                "turquoise": "青色",
+                "purple": "紫色"
+            },
+            "restored": "卡片已恢复",
+            "suspended_toast": "已暂停——在你取消暂停之前不会再出现",
+            "buried_toast": "已搁置到明天",
+            "flagged_toast": "已标记为{{color}}",
+            "flag_cleared_toast": "已清除标记",
+            "undo": "撤销",
+            "edit_saved": "卡片已更新",
+            "leech_chip": "顽固卡",
+            "leech_tooltip": "这张卡片你已忘记多次。可以考虑重写或暂停它。",
+            "leech_title": "这张卡片总是记不住",
+            "leech_body": "你已经忘记它 {{count}} 次了。要重写、拆分成更小的卡片，还是先暂停？",
+            "leech_keep": "保留",
+            "leech_edit": "编辑"
+        }
     },
     "auth": {
         "login": "登录",
@@ -592,7 +625,30 @@
         "delete_card": "删除卡片",
         "image_badge": "图片",
         "search_placeholder": "搜索此牌组中的卡片",
-        "no_matches": "没有符合搜索条件的卡片"
+        "no_matches": "没有符合搜索条件的卡片",
+        "triage": {
+            "filter_label": "筛选卡片",
+            "filter_all": "全部",
+            "filter_suspended": "已暂停",
+            "filter_buried": "已搁置",
+            "filter_leech": "顽固卡",
+            "filter_flagged": "已标记",
+            "unsuspend_all": "全部取消暂停（{{count}}）",
+            "select": "选择",
+            "select_all": "全选",
+            "selected_count": "已选 {{count}} 张",
+            "bulk_suspend": "暂停",
+            "bulk_unsuspend": "取消暂停",
+            "bulk_unbury": "取消搁置",
+            "bulk_clear_flag": "清除标记",
+            "clear_selection": "清除选择",
+            "bulk_done_one": "已更新 {{count}} 张卡片",
+            "bulk_done_other": "已更新 {{count}} 张卡片",
+            "no_filtered": "这里没有卡片",
+            "badge_suspended": "已暂停",
+            "badge_buried": "已搁置",
+            "badge_leech": "顽固卡"
+        }
     },
     "drafts": {
         "title": "草稿",

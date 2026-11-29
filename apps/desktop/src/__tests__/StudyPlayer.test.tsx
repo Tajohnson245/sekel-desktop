@@ -16,6 +16,24 @@ vi.mock('../hooks/useSessions', () => ({
     useUndoReview: () => ({ mutateAsync: undoReviewMutate, isPending: false }),
     useCompleteSession: () => ({ mutateAsync: completeSessionMutate }),
 }));
+// In-session triage (SEKEL-162): one call per suspend / bury / flag / undo.
+const triageMutate = vi.fn(async (_v: { cardIds: string[]; patch: Record<string, unknown> }) => 1);
+vi.mock('../hooks/useDecks', () => ({
+    useCardTriage: () => ({ mutateAsync: triageMutate, isPending: false }),
+}));
+// The edit drawer: a stand-in that "saves" new front text for the note.
+vi.mock('../components/Card/NoteEditor', () => ({
+    default: ({ editingNote, onSaved, onClose }: {
+        editingNote: { id: string; fields: Record<string, string> };
+        onSaved?: (fields: Record<string, string>) => void;
+        onClose: () => void;
+    }) => (
+        <div data-testid="note-editor" data-note={editingNote.id}>
+            <button onClick={() => { onSaved?.({ ...editingNote.fields, Front: `${editingNote.fields.Front} (edited)` }); onClose(); }}>save-edit</button>
+            <button onClick={onClose}>cancel-edit</button>
+        </div>
+    ),
+}));
 vi.mock('../hooks/useExamProfile', () => ({ useExamProfile: () => ({ data: undefined }) }));
 vi.mock('../hooks/useYield', () => ({ useYieldScores: () => ({ data: undefined }) }));
 vi.mock('../stores/authStore', () => ({
@@ -344,5 +362,159 @@ describe('StudyPlayer recap + practice (SEKEL-161)', () => {
         expect(recordReviewMutate).toHaveBeenCalledTimes(1);
         // The last card was practice, but the session row the real grade opened is still closed.
         await waitFor(() => expect(completeSessionMutate).toHaveBeenCalledWith('session-1'));
+    });
+});
+
+// ── In-session triage (SEKEL-162) ───────────────────────────────────────────
+
+/** The last toast's action (the Undo button), if it had one. */
+function lastToastAction(): { label: string; onClick: () => void } | undefined {
+    const call = showToast.mock.calls.at(-1) as unknown[] | undefined;
+    return (call?.[2] as { action?: { label: string; onClick: () => void } } | undefined)?.action;
+}
+
+describe('StudyPlayer edit drawer (E)', () => {
+    it('opens the note editor for the current card and shows the edit in place, same slot', async () => {
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        press('e');
+        expect(screen.getByTestId('note-editor').getAttribute('data-note')).toBe('n-A');
+
+        // Study keys are inert while editing: no reveal, no grade.
+        press(' ');
+        press('3');
+        expect(revealed()).toBe(false);
+        expect(recordReviewMutate).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByText('save-edit'));
+        await waitFor(() => expect(screen.queryByTestId('note-editor')).toBeNull());
+        expect(front()).toBe('A (edited)');
+        expect(recordReviewMutate).not.toHaveBeenCalled();
+        expect(triageMutate).not.toHaveBeenCalled();
+
+        // The queue position is unchanged: grading continues with B next.
+        await rateCurrent('3');
+        await waitFor(() => expect(front()).toBe('B'));
+    });
+});
+
+describe('StudyPlayer suspend / bury / flag', () => {
+    it('S suspends the card, advances, writes no review, and Undo puts it back in its slot', async () => {
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        press('s');
+        await waitFor(() => expect(triageMutate).toHaveBeenCalledWith({ cardIds: ['A'], patch: { suspended: 1 } }));
+        await waitFor(() => expect(front()).toBe('B'));
+        expect(recordReviewMutate).not.toHaveBeenCalled();
+        expect(screen.getByText(/of 2 due/)).toBeTruthy();
+
+        const undo = lastToastAction();
+        expect(undo?.label).toBe('Undo');
+        await act(async () => { undo!.onClick(); });
+        await waitFor(() => expect(triageMutate).toHaveBeenLastCalledWith({ cardIds: ['A'], patch: { suspended: 0 } }));
+        await waitFor(() => expect(front()).toBe('A'));
+        expect(screen.getByText(/of 3 due/)).toBeTruthy();
+    });
+
+    it('B buries until the next local day start and advances', async () => {
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        press('b');
+        await waitFor(() => expect(triageMutate).toHaveBeenCalledTimes(1));
+        const patch = triageMutate.mock.calls[0][0].patch as { buried_until: string };
+        const until = new Date(patch.buried_until);
+        expect(until.getTime()).toBeGreaterThan(Date.now());
+        expect([until.getHours(), until.getMinutes()]).toEqual([0, 0]);
+        await waitFor(() => expect(front()).toBe('B'));
+        expect(recordReviewMutate).not.toHaveBeenCalled();
+    });
+
+    it('U undoes a bury when it was the last action', async () => {
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        press('b');
+        await waitFor(() => expect(front()).toBe('B'));
+        press('u');
+        await waitFor(() => expect(triageMutate).toHaveBeenLastCalledWith({ cardIds: ['A'], patch: { buried_until: null } }));
+        await waitFor(() => expect(front()).toBe('A'));
+        expect(undoReviewMutate).not.toHaveBeenCalled();
+    });
+
+    it('F cycles the flag in place without advancing', async () => {
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        press('f');
+        await waitFor(() => expect(triageMutate).toHaveBeenCalledWith({ cardIds: ['A'], patch: { flag: 1 } }));
+        await waitFor(() => expect(screen.getByTestId('flag-chip').textContent).toContain('study.triage.flags.red'));
+        expect(front()).toBe('A');
+        press('f');
+        await waitFor(() => expect(triageMutate).toHaveBeenLastCalledWith({ cardIds: ['A'], patch: { flag: 2 } }));
+        expect(recordReviewMutate).not.toHaveBeenCalled();
+    });
+
+    it('the ⋯ menu offers the same actions with their shortcuts', async () => {
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        fireEvent.click(screen.getByTestId('card-actions-trigger'));
+        const menu = screen.getByTestId('card-actions-menu');
+        expect(menu.textContent).toContain('Edit card');
+        expect(menu.textContent).toContain('Bury until tomorrow');
+        expect(menu.textContent).toMatch(/E.*S.*B.*F/);
+        fireEvent.click(screen.getByTestId('card-action-suspend'));
+        await waitFor(() => expect(triageMutate).toHaveBeenCalledWith({ cardIds: ['A'], patch: { suspended: 1 } }));
+        await waitFor(() => expect(front()).toBe('B'));
+        expect(screen.queryByTestId('card-actions-menu')).toBeNull();
+    });
+});
+
+describe('StudyPlayer leech prompt', () => {
+    function lapsingCard(id: string, lapses: number): CardWithNote {
+        return { ...card(id), lapses } as CardWithNote;
+    }
+
+    it('marks the card a leech on its 6th lapse and offers Edit / Suspend / Keep', async () => {
+        render(<StudyPlayer {...props({ cards: [lapsingCard('A', 5), card('B')] })} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        await rateCurrent('1');
+        const updates = (recordReviewMutate.mock.calls[0] as unknown as [{ updates: { lapses: number; is_leech?: number } }])[0].updates;
+        expect(updates.lapses).toBe(6);
+        expect(updates.is_leech).toBe(1);
+
+        await waitFor(() => expect(screen.getByTestId('leech-prompt')).toBeTruthy());
+        expect(screen.getByTestId('leech-prompt').textContent).toContain('6 times');
+        // The prompt is modal: grading keys don't reach the next card.
+        press(' ');
+        expect(revealed()).toBe(false);
+
+        press('s');
+        await waitFor(() => expect(triageMutate).toHaveBeenCalledWith({ cardIds: ['A'], patch: { suspended: 1 } }));
+        expect(screen.queryByTestId('leech-prompt')).toBeNull();
+        // A was already graded: B stays the current card.
+        expect(front()).toBe('B');
+    });
+
+    it('Edit from the prompt opens the drawer for the leech; Keep just closes it', async () => {
+        render(<StudyPlayer {...props({ cards: [lapsingCard('A', 5), lapsingCard('B', 5), card('C')] })} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        await rateCurrent('1');
+        await waitFor(() => expect(screen.getByTestId('leech-prompt')).toBeTruthy());
+        press('e');
+        expect(screen.getByTestId('note-editor').getAttribute('data-note')).toBe('n-A');
+        fireEvent.click(screen.getByText('cancel-edit'));
+
+        await rateCurrent('1');
+        await waitFor(() => expect(screen.getByTestId('leech-prompt')).toBeTruthy());
+        press('k');
+        expect(screen.queryByTestId('leech-prompt')).toBeNull();
+        expect(triageMutate).not.toHaveBeenCalled();
+    });
+
+    it('does not prompt for a card that is already a leech', async () => {
+        render(<StudyPlayer {...props({ cards: [{ ...lapsingCard('A', 7), is_leech: 1 } as CardWithNote, card('B')] })} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        expect(screen.getByTestId('leech-chip')).toBeTruthy();
+        await rateCurrent('1');
+        await waitFor(() => expect(front()).toBe('B'));
+        expect(screen.queryByTestId('leech-prompt')).toBeNull();
     });
 });

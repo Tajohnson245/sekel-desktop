@@ -284,7 +284,9 @@
             "new": "New",
             "learning": "Learning",
             "review": "Review",
-            "total": "Total"
+            "total": "Total",
+            "suspended": "Suspended",
+            "leeches": "Leeches"
         },
         "delete_confirm_title": "Delete Deck",
         "delete_confirm_message": "Are you sure you want to delete this deck? This action cannot be undone.",
@@ -418,7 +420,6 @@
         "sc_exit": "exit",
         "undo_unavailable": "Can't undo — the list changed",
         "undo_done": "Undid last rating",
-        "edit_soon": "In-session card editing is coming soon",
         "exit_title": "Exit session?",
         "exit_body": "Your progress is kept.",
         "keep_studying": "Keep studying",
@@ -432,7 +433,39 @@
             "body": "Your decks now use 4-button FSRS grading — Again/Hard/Good/Easy tell the scheduler what you actually remembered.",
             "dismiss": "Got it"
         },
-        "desirable_difficulty": "Mixed sessions feel harder — that's why they work."
+        "desirable_difficulty": "Mixed sessions feel harder — that's why they work.",
+        "sc_edit": "edit",
+        "sc_triage": "suspend · bury · flag",
+        "triage": {
+            "menu_label": "Card actions",
+            "edit": "Edit card",
+            "suspend": "Suspend",
+            "bury": "Bury until tomorrow",
+            "flag_as": "Flag {{color}}",
+            "flag_clear": "Clear flag",
+            "flags": {
+                "red": "Red",
+                "orange": "Orange",
+                "green": "Green",
+                "blue": "Blue",
+                "pink": "Pink",
+                "turquoise": "Turquoise",
+                "purple": "Purple"
+            },
+            "restored": "Card restored",
+            "suspended_toast": "Suspended — it won't come back until you unsuspend it",
+            "buried_toast": "Buried until tomorrow",
+            "flagged_toast": "Flagged {{color}}",
+            "flag_cleared_toast": "Flag cleared",
+            "undo": "Undo",
+            "edit_saved": "Card updated",
+            "leech_chip": "Leech",
+            "leech_tooltip": "You have forgotten this card many times. Consider rewriting or suspending it.",
+            "leech_title": "This card keeps slipping",
+            "leech_body": "You've forgotten it {{count}} times. Rewrite it, split it into smaller cards, or suspend it for now?",
+            "leech_keep": "Keep",
+            "leech_edit": "Edit"
+        }
     },
     "auth": {
         "login": "Login",
@@ -721,7 +754,30 @@
         "delete_card": "Delete card",
         "image_badge": "Image",
         "search_placeholder": "Search cards in this deck",
-        "no_matches": "No cards match your search"
+        "no_matches": "No cards match your search",
+        "triage": {
+            "filter_label": "Filter cards",
+            "filter_all": "All",
+            "filter_suspended": "Suspended",
+            "filter_buried": "Buried",
+            "filter_leech": "Leeches",
+            "filter_flagged": "Flagged",
+            "unsuspend_all": "Unsuspend all ({{count}})",
+            "select": "Select",
+            "select_all": "Select all",
+            "selected_count": "{{count}} selected",
+            "bulk_suspend": "Suspend",
+            "bulk_unsuspend": "Unsuspend",
+            "bulk_unbury": "Unbury",
+            "bulk_clear_flag": "Clear flag",
+            "clear_selection": "Clear selection",
+            "bulk_done_one": "{{count}} card updated",
+            "bulk_done_other": "{{count}} cards updated",
+            "no_filtered": "No cards here",
+            "badge_suspended": "Suspended",
+            "badge_buried": "Buried",
+            "badge_leech": "Leech"
+        }
     },
     "drafts": {
         "title": "Drafts",

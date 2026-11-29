@@ -1,14 +1,18 @@
-import { useState } from 'react';
-import { Plus, Trash2, Sparkles, AlertTriangle, Pencil, FileText } from 'lucide-react';
+import { useState, useMemo } from 'react';
+import { Plus, Trash2, Sparkles, AlertTriangle, Pencil, FileText, Flag } from 'lucide-react';
 import { sanitize } from '../../lib/sanitize';
 import { useTranslation } from 'react-i18next';
-import { useCardsByDeck } from '../../hooks/useDecks';
+import { useCardsByDeck, useCardTriage, useUnsuspendDeck } from '../../hooks/useDecks';
 import { useDeleteNote } from '../../hooks/useNotes';
 import { useAuthStore } from '../../stores/authStore';
 import { renderAnkiTemplate } from '../../lib/mediaResolver';
 import type { CardWithNote } from '../../lib/queries';
 import type { JoinedNote } from '@sekel/db';
-import { Button, Modal } from '../UI';
+import { Button, Modal, useToast } from '../UI';
+import {
+    FLAG_COLORS, TRIAGE_FILTERS, flagKey, isBuried, matchesTriageFilter,
+    type CardTriagePatch, type TriageFilter,
+} from '../../lib/cardTriage';
 import './CardList.css';
 
 interface CardListProps {
@@ -25,14 +29,66 @@ export default function CardList({ deckId, onAddCard, onGenerateAI, onEdit }: Ca
     const deleteNote = useDeleteNote();
     const [pendingDeleteNoteId, setPendingDeleteNoteId] = useState<string | null>(null);
     const [query, setQuery] = useState('');
+    // Triage (SEKEL-162): filter by suspended / buried / leech / flagged, select, bulk-act.
+    const [filter, setFilter] = useState<TriageFilter>('all');
+    const [selected, setSelected] = useState<Set<string>>(new Set());
+    const cardTriage = useCardTriage();
+    const unsuspendDeck = useUnsuspendDeck();
+    const { showToast } = useToast();
 
     // Search across the note's field values (question, answer, extras).
     const stripHtml = (s: string) => s.replace(/<[^>]*>/g, ' ');
-    const visible: CardWithNote[] = query.trim()
-        ? cards.filter((c) =>
-              stripHtml(Object.values(c.note.fields).join(' ')).toLowerCase().includes(query.trim().toLowerCase()),
-          )
-        : cards;
+    const now = new Date();
+    const visible: CardWithNote[] = cards.filter((c) =>
+        matchesTriageFilter(c, filter, now)
+        && (!query.trim()
+            || stripHtml(Object.values(c.note.fields).join(' ')).toLowerCase().includes(query.trim().toLowerCase())),
+    );
+    const filterCounts = useMemo(() => {
+        const at = new Date();
+        const counts = {} as Record<TriageFilter, number>;
+        for (const f of TRIAGE_FILTERS) counts[f] = cards.filter((c) => matchesTriageFilter(c, f, at)).length;
+        return counts;
+    }, [cards]);
+    // Selection only ever covers cards still in the list.
+    const selectedIds = cards.filter((c) => selected.has(c.id)).map((c) => c.id);
+    const allVisibleSelected = visible.length > 0 && visible.every((c) => selected.has(c.id));
+
+    const toggleSelected = (id: string) => {
+        setSelected((prev) => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id); else next.add(id);
+            return next;
+        });
+    };
+    const toggleSelectAllVisible = () => {
+        setSelected((prev) => {
+            const next = new Set(prev);
+            if (allVisibleSelected) visible.forEach((c) => next.delete(c.id));
+            else visible.forEach((c) => next.add(c.id));
+            return next;
+        });
+    };
+
+    const runBulk = async (patch: CardTriagePatch) => {
+        if (selectedIds.length === 0) return;
+        try {
+            const changed = await cardTriage.mutateAsync({ cardIds: selectedIds, patch });
+            showToast(t('card.triage.bulk_done', { defaultValue: '{{count}} cards updated', count: changed }), 'success');
+            setSelected(new Set());
+        } catch {
+            showToast(t('errors.generic', { defaultValue: 'Something went wrong — please try again' }), 'error');
+        }
+    };
+
+    const handleUnsuspendAll = async () => {
+        try {
+            const changed = await unsuspendDeck.mutateAsync(deckId);
+            showToast(t('card.triage.bulk_done', { defaultValue: '{{count}} cards updated', count: changed }), 'success');
+        } catch {
+            showToast(t('errors.generic', { defaultValue: 'Something went wrong — please try again' }), 'error');
+        }
+    };
 
     const handleDeleteConfirm = async () => {
         if (!pendingDeleteNoteId) return;
@@ -133,9 +189,76 @@ export default function CardList({ deckId, onAddCard, onGenerateAI, onEdit }: Ca
                         </div>
                         <span className="card-search-count">{visible.length} / {cards.length}</span>
                     </div>
+                    <div className="card-triage-bar" data-testid="card-triage-bar">
+                        <div className="card-triage-filters" role="tablist" aria-label={t('card.triage.filter_label', { defaultValue: 'Filter cards' })}>
+                            {TRIAGE_FILTERS.map((f) => (
+                                <button
+                                    key={f}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={filter === f}
+                                    className={`card-triage-filter${filter === f ? ' is-active' : ''}`}
+                                    onClick={() => setFilter(f)}
+                                    data-testid={`triage-filter-${f}`}
+                                >
+                                    {t(`card.triage.filter_${f}`)}
+                                    {f !== 'all' && <span className="card-triage-filter__count">{filterCounts[f]}</span>}
+                                </button>
+                            ))}
+                        </div>
+                        {filterCounts.suspended > 0 && (
+                            <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={handleUnsuspendAll}
+                                isLoading={unsuspendDeck.isPending}
+                                data-testid="unsuspend-all-btn"
+                            >
+                                {t('card.triage.unsuspend_all', { defaultValue: 'Unsuspend all ({{count}})', count: filterCounts.suspended })}
+                            </Button>
+                        )}
+                    </div>
+                    {visible.length > 0 && (
+                        <div className={`card-bulk-bar${selectedIds.length > 0 ? ' is-active' : ''}`} data-testid="card-bulk-bar">
+                            <label className="card-bulk-bar__select">
+                                <input
+                                    type="checkbox"
+                                    checked={allVisibleSelected}
+                                    onChange={toggleSelectAllVisible}
+                                    data-testid="select-all-visible"
+                                />
+                                {selectedIds.length > 0
+                                    ? t('card.triage.selected_count', { defaultValue: '{{count}} selected', count: selectedIds.length })
+                                    : t('card.triage.select_all', { defaultValue: 'Select all' })}
+                            </label>
+                            {selectedIds.length > 0 && (
+                                <div className="card-bulk-bar__actions">
+                                    <Button variant="secondary" size="sm" onClick={() => runBulk({ suspended: 1 })} disabled={cardTriage.isPending} data-testid="bulk-suspend">
+                                        {t('card.triage.bulk_suspend', { defaultValue: 'Suspend' })}
+                                    </Button>
+                                    <Button variant="secondary" size="sm" onClick={() => runBulk({ suspended: 0 })} disabled={cardTriage.isPending} data-testid="bulk-unsuspend">
+                                        {t('card.triage.bulk_unsuspend', { defaultValue: 'Unsuspend' })}
+                                    </Button>
+                                    <Button variant="secondary" size="sm" onClick={() => runBulk({ buried_until: null })} disabled={cardTriage.isPending} data-testid="bulk-unbury">
+                                        {t('card.triage.bulk_unbury', { defaultValue: 'Unbury' })}
+                                    </Button>
+                                    <Button variant="secondary" size="sm" onClick={() => runBulk({ flag: 0 })} disabled={cardTriage.isPending} data-testid="bulk-clear-flag">
+                                        {t('card.triage.bulk_clear_flag', { defaultValue: 'Clear flag' })}
+                                    </Button>
+                                    <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())} data-testid="bulk-clear-selection">
+                                        {t('card.triage.clear_selection', { defaultValue: 'Clear selection' })}
+                                    </Button>
+                                </div>
+                            )}
+                        </div>
+                    )}
                     {visible.length === 0 ? (
                         <div className="empty-v2">
-                            <p className="empty-v2__line">{t('card.no_matches', { defaultValue: 'No cards match your search' })}</p>
+                            <p className="empty-v2__line">
+                                {filter !== 'all' && !query.trim()
+                                    ? t('card.triage.no_filtered', { defaultValue: 'No cards here' })
+                                    : t('card.no_matches', { defaultValue: 'No cards match your search' })}
+                            </p>
                         </div>
                     ) : (
                 <div className="cards-grid" data-testid="cards-grid">
@@ -143,9 +266,38 @@ export default function CardList({ deckId, onAddCard, onGenerateAI, onEdit }: Ca
                         const isOcclusion = !!card.note.fields.Image && !!(card.note.fields.Rectangles || card.note.fields.Shapes);
                         const isAnki = card.note.note_type.anki_id !== null;
                         const template = card.note.note_type.card_templates[card.template_index];
+                        const flag = flagKey(card.flag);
+                        const buried = !card.suspended && isBuried(card, now);
+                        const isSelected = selected.has(card.id);
 
                         return (
-                            <div key={card.id} className="card-item" data-testid={`card-${card.id}`}>
+                            <div
+                                key={card.id}
+                                className={`card-item${card.suspended ? ' is-suspended' : ''}${isSelected ? ' is-selected' : ''}`}
+                                data-testid={`card-${card.id}`}
+                            >
+                                <label className="card-item-select" title={t('card.triage.select', { defaultValue: 'Select' })}>
+                                    <input
+                                        type="checkbox"
+                                        checked={isSelected}
+                                        onChange={() => toggleSelected(card.id)}
+                                        aria-label={t('card.triage.select', { defaultValue: 'Select' })}
+                                        data-testid={`select-card-${card.id}`}
+                                    />
+                                </label>
+                                <div className="card-item-main">
+                                {(!!card.suspended || buried || !!card.is_leech || flag) && (
+                                    <div className="card-item-badges">
+                                        {!!card.suspended && <span className="chip chip-neutral" data-testid={`badge-suspended-${card.id}`}>{t('card.triage.badge_suspended', { defaultValue: 'Suspended' })}</span>}
+                                        {buried && <span className="chip chip-neutral">{t('card.triage.badge_buried', { defaultValue: 'Buried' })}</span>}
+                                        {!!card.is_leech && <span className="chip chip-rose" data-testid={`badge-leech-${card.id}`}>{t('card.triage.badge_leech', { defaultValue: 'Leech' })}</span>}
+                                        {flag && (
+                                            <span className="chip chip-neutral" title={t(`study.triage.flags.${flag}`)}>
+                                                <Flag size={11} style={{ color: FLAG_COLORS[flag] }} />
+                                            </span>
+                                        )}
+                                    </div>
+                                )}
                                 <div className="card-item-content">
                                     {isOcclusion ? (
                                         <>
@@ -185,6 +337,7 @@ export default function CardList({ deckId, onAddCard, onGenerateAI, onEdit }: Ca
                                             </div>
                                         </>
                                     )}
+                                </div>
                                 </div>
                                 <div className="card-item-actions">
                                     {onEdit && (

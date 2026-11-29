@@ -182,7 +182,9 @@
             "new": "Nuevas",
             "learning": "Aprendiendo",
             "review": "A Repaso",
-            "total": "Total Tarjetas"
+            "total": "Total Tarjetas",
+            "suspended": "Suspendidas",
+            "leeches": "Sanguijuelas"
         },
         "delete_confirm_title": "Eliminar Mazo",
         "delete_confirm_message": "¿Estás seguro de que quieres eliminar este mazo? Esta acción no se puede deshacer.",
@@ -235,7 +237,30 @@
         "delete_card": "Eliminar tarjeta",
         "image_badge": "Imagen",
         "search_placeholder": "Buscar tarjetas en este mazo",
-        "no_matches": "Ninguna tarjeta coincide con tu búsqueda"
+        "no_matches": "Ninguna tarjeta coincide con tu búsqueda",
+        "triage": {
+            "filter_label": "Filtrar tarjetas",
+            "filter_all": "Todas",
+            "filter_suspended": "Suspendidas",
+            "filter_buried": "Pospuestas",
+            "filter_leech": "Sanguijuelas",
+            "filter_flagged": "Marcadas",
+            "unsuspend_all": "Reactivar todas ({{count}})",
+            "select": "Seleccionar",
+            "select_all": "Seleccionar todas",
+            "selected_count": "{{count}} seleccionadas",
+            "bulk_suspend": "Suspender",
+            "bulk_unsuspend": "Reactivar",
+            "bulk_unbury": "Recuperar",
+            "bulk_clear_flag": "Quitar marca",
+            "clear_selection": "Borrar selección",
+            "bulk_done_one": "{{count}} tarjeta actualizada",
+            "bulk_done_other": "{{count}} tarjetas actualizadas",
+            "no_filtered": "No hay tarjetas aquí",
+            "badge_suspended": "Suspendida",
+            "badge_buried": "Pospuesta",
+            "badge_leech": "Sanguijuela"
+        }
     },
     "drafts": {
         "title": "Borradores",
@@ -347,7 +372,6 @@
         "sc_exit": "salir",
         "undo_unavailable": "No se puede deshacer — la lista cambió",
         "undo_done": "Última calificación deshecha",
-        "edit_soon": "Pronto podrás editar tarjetas durante la sesión",
         "exit_title": "¿Salir de la sesión?",
         "exit_body": "Tu progreso se conserva.",
         "keep_studying": "Seguir estudiando",
@@ -361,7 +385,39 @@
             "body": "Tus mazos ahora usan la calificación FSRS de 4 botones — Otra vez/Difícil/Bien/Fácil le dicen al planificador lo que realmente recordaste.",
             "dismiss": "Entendido"
         },
-        "desirable_difficulty": "Las sesiones mixtas se sienten más difíciles — por eso funcionan."
+        "desirable_difficulty": "Las sesiones mixtas se sienten más difíciles — por eso funcionan.",
+        "sc_edit": "editar",
+        "sc_triage": "suspender · posponer · marcar",
+        "triage": {
+            "menu_label": "Acciones de la tarjeta",
+            "edit": "Editar tarjeta",
+            "suspend": "Suspender",
+            "bury": "Posponer hasta mañana",
+            "flag_as": "Marcar en {{color}}",
+            "flag_clear": "Quitar marca",
+            "flags": {
+                "red": "Rojo",
+                "orange": "Naranja",
+                "green": "Verde",
+                "blue": "Azul",
+                "pink": "Rosa",
+                "turquoise": "Turquesa",
+                "purple": "Morado"
+            },
+            "restored": "Tarjeta restaurada",
+            "suspended_toast": "Suspendida: no volverá hasta que la reactives",
+            "buried_toast": "Pospuesta hasta mañana",
+            "flagged_toast": "Marcada en {{color}}",
+            "flag_cleared_toast": "Marca quitada",
+            "undo": "Deshacer",
+            "edit_saved": "Tarjeta actualizada",
+            "leech_chip": "Sanguijuela",
+            "leech_tooltip": "Has olvidado esta tarjeta muchas veces. Considera reescribirla o suspenderla.",
+            "leech_title": "Esta tarjeta se te sigue escapando",
+            "leech_body": "La has olvidado {{count}} veces. ¿La reescribes, la divides en tarjetas más pequeñas o la suspendes por ahora?",
+            "leech_keep": "Mantener",
+            "leech_edit": "Editar"
+        }
     },
     "auth": {
         "login": "Iniciar Sesión",
