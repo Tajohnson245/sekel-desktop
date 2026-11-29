@@ -18,6 +18,7 @@ import type { Card, SessionAnalytics, StudySessionKind } from '../lib/types';
 import { intelligenceKeys } from './useSekelIntelligence';
 import { invalidateAfterCardUpdate } from './useDecks';
 import { useAuthStore } from '../stores/authStore';
+import { recordReviewForActivation } from '../lib/activation';
 
 // ─────────────────────────────────────────────────────────────────
 // Query Keys
@@ -116,9 +117,11 @@ export function useRecordReview() {
     return useMutation({
         mutationFn: ({ cardId, updates, review }: { cardId: string; updates: Partial<Card>; review: InsertReviewParams }) =>
             recordReview(cardId, updates, review),
-        onSuccess: () => {
+        onSuccess: (_data, { review }) => {
             invalidateAfterCardUpdate(queryClient);
             markReviewDerivedDataStale(queryClient);
+            // Time to first review (SEKEL-166): no-op after the first.
+            recordReviewForActivation(review.user_id);
         },
     });
 }
