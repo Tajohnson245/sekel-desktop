@@ -264,10 +264,9 @@
     },
     "drafts": {
         "title": "Borradores",
-        "page_description": "Tarjetas generadas por IA guardadas esperando ser añadidas a un mazo. Se permiten hasta {{limit}} borradores.",
-        "capacity": "{{count}} / {{limit}}",
+        "page_description": "Las tarjetas generadas por IA esperan aquí hasta que las aceptes en un mazo. Los borradores marcados aparecen primero: compruébalos con su fuente, edítalos o divídelos, y rechaza el resto.",
         "empty": "No hay borradores guardados.",
-        "empty_hint": "Genera tarjetas y haz clic en \"Guardar en Borrador\" para almacenarlas aquí.",
+        "empty_hint": "Las tarjetas que generas a partir de un documento llegan aquí para revisarlas antes de entrar en un mazo.",
         "front": "Anverso",
         "back": "Reverso",
         "select_deck": "Seleccionar mazo...",
@@ -275,8 +274,60 @@
         "clear_all": "Borrar Todo",
         "delete": "Eliminar borrador",
         "source": "Fuente",
-        "panel_label": "Panel de Borradores",
-        "close": "Cerrar borradores"
+        "new_deck": "+ Nuevo mazo…",
+        "target_deck": "Mazo para las tarjetas aceptadas",
+        "select_all": "Seleccionar todos los borradores mostrados",
+        "select_one": "Seleccionar borrador",
+        "selected_count": "{{count}} seleccionados",
+        "review_count": "{{count}} por revisar",
+        "flagged_only": "Solo marcados ({{count}})",
+        "reject_selected": "Rechazar selección ({{count}})",
+        "accept_selected": "Aceptar selección ({{count}})",
+        "accept_all": "Aceptar todos los mostrados ({{count}})",
+        "no_flagged": "No hay borradores marcados. Quita el filtro para ver el resto.",
+        "edit_hint": "Ctrl+Enter para guardar · Esc para cancelar",
+        "edit": "Editar",
+        "reject": "Rechazar",
+        "accept": "Aceptar",
+        "undo": "Deshacer",
+        "accepted_toast": "Se añadieron {{count}} tarjetas a {{deck}}",
+        "rejected_toast": "Se rechazaron {{count}} borradores",
+        "split_toast": "Dividido en {{count}} tarjetas de huecos",
+        "action_failed": "Algo salió mal. Inténtalo de nuevo.",
+        "choose_deck_first": "Primero elige un mazo para las tarjetas aceptadas.",
+        "clear_all_confirm": "Haz clic de nuevo para borrar todo",
+        "split_cloze": "Dividir en huecos",
+        "split_cloze_tip": "Una tarjeta de huecos por elemento de la lista, cada una en el contexto de la lista completa",
+        "keys": {
+            "move": "mover",
+            "accept": "aceptar",
+            "reject": "rechazar",
+            "edit": "editar",
+            "select": "seleccionar",
+            "source": "fuente",
+            "accept_all": "aceptar todos los mostrados"
+        },
+        "formats": {
+            "basic": "Básica",
+            "cloze": "Huecos",
+            "reversed": "Inversa",
+            "true-false": "Verdadero / Falso",
+            "compare-contrast": "Comparar",
+            "multiple-choice": "Opción múltiple"
+        },
+        "flags": {
+            "long_answer": "Respuesta larga: ¿dividir en huecos?",
+            "long_answer_tip": "Las respuestas de más de ~20 palabras cuestan recordarlas de una vez. Un dato por tarjeta.",
+            "list": "Lista: mejor una tarjeta por elemento",
+            "list_tip": "Las listas de 3 o más elementos se recuerdan a medias. Divídelas para que cada elemento tenga su tarjeta.",
+            "duplicate_deck": "Posible duplicado (en el mazo)",
+            "duplicate_draft": "Posible duplicado (otro borrador)",
+            "duplicate_tip": "Casi la misma pregunta que otra tarjeta. Quédate con la mejor.",
+            "answer_leak": "La pregunta revela la respuesta",
+            "answer_leak_tip": "La pregunta ya contiene su respuesta, así que evalúa reconocimiento, no recuerdo.",
+            "not_in_source": "No encontrada en la fuente",
+            "not_in_source_tip": "Los términos clave de la respuesta no aparecen en el pasaje de origen. Compruébala antes de fiarte."
+        }
     },
     "study": {
         "session_complete": "¡Sesión Completada!",
@@ -418,7 +469,8 @@
             "leech_keep": "Mantener",
             "leech_edit": "Editar"
         },
-        "sc_all": "todos los atajos"
+        "sc_all": "todos los atajos",
+        "sc_source": "fuente"
     },
     "auth": {
         "login": "Iniciar Sesión",
@@ -573,10 +625,10 @@
         "regenerate_with_ai": "Regenerar con IA",
         "regenerate_success": "Tarjeta regenerada: revísala y guárdala",
         "title": "Asistente de Estudio IA",
-        "subtitle": "Sube documentos (PDF, DOCX, PPTX, Imágenes) o videos de YouTube para generar un plan de estudio y tarjetas.",
+        "subtitle": "Sube documentos (PDF, DOCX, PPTX, XLSX, CSV, TXT, MD) o vídeos de YouTube para generar un plan de estudio y tarjetas.",
         "upload_header": "Subir Documentos",
         "drag_drop": "Arrastra y suelta o <0>Elige un archivo</0> para subir",
-        "formats": "PDF, DOCX, PPTX, TXT, Imágenes",
+        "formats": "PDF, DOCX, PPTX, XLSX, CSV, TXT, MD",
         "or": "O",
         "import_youtube": "Importar de YouTube",
         "paste_link": "Pegar enlace de YouTube",
@@ -662,10 +714,17 @@
         "progress_generating": "Generando tarjetas…",
         "progress_refining": "Refinando tarjetas…",
         "progress_done": "Finalizando…",
-        "preflight_count_hint": "Hasta 500. Las tarjetas se reparten entre los formatos que elijas abajo.",
+        "preflight_count_hint": "Por defecto {{count}}: un conjunto pequeño y de alto rendimiento que puedes revisar bien. Genera más del mismo material cuando quieras.",
         "preflight_formats_hint": "Elige uno o más. Mezclar formatos enriquece el estudio.",
         "preflight_need_files": "Sube al menos un documento antes de generar.",
-        "preflight_need_formats": "Elige al menos un formato de tarjeta."
+        "preflight_need_formats": "Elige al menos un formato de tarjeta.",
+        "cards_per_batch": "Tarjetas por lote",
+        "count_default_hint": "Por defecto {{count}}. Cada lote se revisa antes de llegar a un mazo.",
+        "generate_more": "Generar {{count}} más",
+        "generate_more_tip": "Generar {{count}} tarjetas más del mismo material, sin repetir las preguntas que ya tienes",
+        "review_drafts_title": "Revisar borradores ({{count}})",
+        "review_drafts_hint": "Guardadas como borradores. Acepta las que valgan la pena; las marcadas aparecen primero.",
+        "images_skipped": "Se omitieron {{count}} archivo(s) de imagen. Aquí solo documentos: usa Tarjetas visuales para crear tarjetas a partir de una imagen."
     },
     "modals": {
         "create": "Crear",
@@ -1611,6 +1670,19 @@
         "bury": "Posponer hasta mañana",
         "flag": "Marcar la tarjeta",
         "exit": "Terminar la sesión",
-        "footer": "Pulsa {{keys}} en cualquier lugar para buscar todos los comandos."
+        "footer": "Pulsa {{keys}} en cualquier lugar para buscar todos los comandos.",
+        "source": "Mostrar la fuente de una tarjeta de IA"
+    },
+    "source": {
+        "title": "Fuente",
+        "button": "Fuente",
+        "open_tip": "Mostrar el pasaje del que se generó esta tarjeta",
+        "show": "Ver fuente",
+        "hide": "Ocultar fuente",
+        "close": "Cerrar fuente",
+        "page": "página {{page}}",
+        "slide": "diapositiva {{slide}}",
+        "unknown_doc": "Documento subido",
+        "not_found": "No se encontró un pasaje coincidente en la fuente para esta tarjeta. Trátala con cuidado."
     }
 }

@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Loader, FileText, CheckCircle, AlertCircle, Trash2, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import DocumentUpload from './DocumentUpload';
-import AICardGenerator, { ALL_CARD_FORMATS } from './AICardGenerator';
+import AICardGenerator, { ALL_CARD_FORMATS, DEFAULT_GENERATION_COUNT, MAX_GENERATION_COUNT } from './AICardGenerator';
 import { GenerationScreen } from './GenerationProgress';
 import { Button, Input, YouTubeIcon, useToast, ErrorBoundary } from '../UI';
 import { useDocsWorkStore } from '../../stores/docsWorkStore';
@@ -14,7 +14,8 @@ import './DocumentsPage.css';
 
 type CardFormat = AIGenerationOptions['cardFormats'][number];
 
-const DEFAULT_CARD_COUNT = 100;
+// A small high-yield first batch (SEKEL-165); "Generate more" adds the rest.
+const DEFAULT_CARD_COUNT = DEFAULT_GENERATION_COUNT;
 
 interface DocumentsPageProps {
     userId: string;
@@ -49,13 +50,11 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
     const [contextChunks, setContextChunks] = useState<DocumentChunk[]>([]);
     const [sections, setSections] = useState<DocumentSection[]>([]);
     const [estimatedCardCount, setEstimatedCardCount] = useState<number>(20);
-    const [generatedCardCount, setGeneratedCardCount] = useState(0);
 
     // Pre-flight settings: chosen on the upload page before the user clicks
-    // Generate. Default to all six formats + 100 cards (the cap-aware
-    // first-run default). These flow into AICardGenerator as initial state;
-    // the user can still tweak them post-generation via the collapsed
-    // settings panel and regenerate.
+    // Generate. Default to all six formats + a small high-yield batch. These
+    // flow into AICardGenerator as initial state; the user can still tweak
+    // them post-generation via the collapsed settings panel and generate more.
     const [selectedFormats, setSelectedFormats] = useState<Set<CardFormat>>(new Set(ALL_CARD_FORMATS));
     const [cardCount, setCardCount] = useState<number>(DEFAULT_CARD_COUNT);
 
@@ -72,9 +71,10 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
         let hasUnfinished = false;
         if (phase === 'upload' && files.length > 0) hasUnfinished = true;
         if (phase === 'analyzing') hasUnfinished = true;
-        if (phase === 'ready' && generatedCardCount > 0) hasUnfinished = true;
+        // Generated cards are saved as drafts immediately (SEKEL-165), so
+        // leaving the review screen loses nothing.
         setHasUnfinishedWork(hasUnfinished);
-    }, [files.length, phase, generatedCardCount, setHasUnfinishedWork]);
+    }, [files.length, phase, setHasUnfinishedWork]);
 
     const isProcessing = files.some(f => f.status === 'parsing');
 
@@ -242,7 +242,6 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
         setContextChunks([]);
         setSections([]);
         setEstimatedCardCount(20);
-        setGeneratedCardCount(0);
         setPhase('upload');
         setSelectedFormats(new Set(ALL_CARD_FORMATS));
         setCardCount(DEFAULT_CARD_COUNT);
@@ -289,7 +288,8 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
                     userId={userId}
                     onComplete={handleRestart}
                     initialDeckId={initialDeckId}
-                    onCardCountChange={setGeneratedCardCount}
+                    sourceChunks={contextChunks}
+                    sourceDocNames={files.filter(f => f.status === 'success').map(f => f.name)}
                     autoStart
                     defaultFormats={Array.from(selectedFormats) as AIGenerationOptions['cardFormats']}
                     initialCardCount={cardCount}
@@ -328,11 +328,13 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
                                 type="number"
                                 label={t('ai.cards_to_generate')}
                                 min={1}
-                                max={500}
+                                max={MAX_GENERATION_COUNT}
                                 value={cardCount}
-                                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCardCount(Number(e.target.value))}
+                                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                                    setCardCount(Math.max(1, Math.min(MAX_GENERATION_COUNT, Number(e.target.value) || 1)))}
+                                data-testid="preflight-card-count"
                             />
-                            <p className="preflight-settings__hint">{t('ai.preflight_count_hint')}</p>
+                            <p className="preflight-settings__hint">{t('ai.preflight_count_hint', { count: DEFAULT_GENERATION_COUNT })}</p>
                         </div>
 
                         <div className="preflight-settings__section">

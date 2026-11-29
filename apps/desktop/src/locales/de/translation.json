@@ -364,7 +364,8 @@
             "leech_keep": "Behalten",
             "leech_edit": "Bearbeiten"
         },
-        "sc_all": "alle Tastenkürzel"
+        "sc_all": "alle Tastenkürzel",
+        "sc_source": "Quelle"
     },
     "auth": {
         "login": "Anmelden",
@@ -519,10 +520,10 @@
         "regenerate_with_ai": "Mit KI neu generieren",
         "regenerate_success": "Karte neu generiert – prüfen und speichern",
         "title": "KI-Lernassistent",
-        "subtitle": "Laden Sie Dokumente (PDF, DOCX, PPTX, Bilder) oder YouTube-Videos hoch, um einen Lernplan und Karteikarten zu erstellen.",
+        "subtitle": "Lade Dokumente (PDF, DOCX, PPTX, XLSX, CSV, TXT, MD) oder YouTube-Videos hoch, um einen Lernplan und Karteikarten zu erstellen.",
         "upload_header": "Dokumente Hochladen",
         "drag_drop": "Drag & Drop oder <0>Datei auswählen</0> zum Hochladen",
-        "formats": "PDF, DOCX, PPTX, TXT, Bilder",
+        "formats": "PDF, DOCX, PPTX, XLSX, CSV, TXT, MD",
         "or": "ODER",
         "import_youtube": "Von YouTube importieren",
         "paste_link": "YouTube-Link einfügen",
@@ -608,10 +609,17 @@
         "progress_generating": "Karten werden generiert…",
         "progress_refining": "Karten werden verfeinert…",
         "progress_done": "Wird abgeschlossen…",
-        "preflight_count_hint": "Bis zu 500. Die Karten werden auf die unten gewählten Formate aufgeteilt.",
+        "preflight_count_hint": "Standard {{count}}: ein kleines, ertragreiches Set, das du gründlich prüfen kannst. Du kannst jederzeit mehr aus demselben Material generieren.",
         "preflight_formats_hint": "Wähle mindestens eines. Eine Mischung von Formaten sorgt für abwechslungsreicheres Lernen.",
         "preflight_need_files": "Lade mindestens ein Dokument hoch, bevor du generierst.",
-        "preflight_need_formats": "Wähle mindestens ein Kartenformat."
+        "preflight_need_formats": "Wähle mindestens ein Kartenformat.",
+        "cards_per_batch": "Karten pro Durchgang",
+        "count_default_hint": "Standard {{count}}. Jeder Durchgang wird geprüft, bevor er in einen Stapel kommt.",
+        "generate_more": "{{count}} weitere generieren",
+        "generate_more_tip": "{{count}} weitere Karten aus demselben Material generieren, ohne vorhandene Fragen zu wiederholen",
+        "review_drafts_title": "Entwürfe prüfen ({{count}})",
+        "review_drafts_hint": "Als Entwürfe gespeichert. Übernimm die lohnenden — markierte Karten stehen oben.",
+        "images_skipped": "{{count}} Bilddatei(en) übersprungen. Hier nur Dokumente — für Karten aus einem Bild nutze Visuelle Karten."
     },
     "card": {
         "front": "Vorderseite",
@@ -653,10 +661,9 @@
     },
     "drafts": {
         "title": "Entwürfe",
-        "page_description": "Gespeicherte KI-generierte Karten, die darauf warten, einem Stapel hinzugefügt zu werden. Bis zu {{limit}} Entwürfe erlaubt.",
-        "capacity": "{{count}} / {{limit}}",
+        "page_description": "KI-generierte Karten warten hier, bis du sie in einen Stapel übernimmst. Markierte Entwürfe stehen oben — prüfe sie an der Quelle, bearbeite oder teile sie und verwirf den Rest.",
         "empty": "Noch keine Entwürfe gespeichert.",
-        "empty_hint": "Generiere Karten und klicke auf \"In Entwürfe speichern\", um sie hier zu speichern.",
+        "empty_hint": "Karten, die du aus einem Dokument generierst, landen hier zur Prüfung, bevor sie in einen Stapel kommen.",
         "front": "Vorderseite",
         "back": "Rückseite",
         "select_deck": "Stapel auswählen...",
@@ -664,8 +671,60 @@
         "clear_all": "Alle löschen",
         "delete": "Entwurf löschen",
         "source": "Quelle",
-        "panel_label": "Entwurfsbereich",
-        "close": "Entwürfe schließen"
+        "new_deck": "+ Neuer Stapel…",
+        "target_deck": "Stapel für übernommene Karten",
+        "select_all": "Alle angezeigten Entwürfe auswählen",
+        "select_one": "Entwurf auswählen",
+        "selected_count": "{{count}} ausgewählt",
+        "review_count": "{{count}} zu prüfen",
+        "flagged_only": "Nur markierte ({{count}})",
+        "reject_selected": "Auswahl verwerfen ({{count}})",
+        "accept_selected": "Auswahl übernehmen ({{count}})",
+        "accept_all": "Alle angezeigten übernehmen ({{count}})",
+        "no_flagged": "Keine markierten Entwürfe. Schalte den Filter aus, um den Rest zu sehen.",
+        "edit_hint": "Strg+Enter speichert · Esc bricht ab",
+        "edit": "Bearbeiten",
+        "reject": "Verwerfen",
+        "accept": "Übernehmen",
+        "undo": "Rückgängig",
+        "accepted_toast": "{{count}} Karten zu {{deck}} hinzugefügt",
+        "rejected_toast": "{{count}} Entwürfe verworfen",
+        "split_toast": "In {{count}} Lückentext-Karten aufgeteilt",
+        "action_failed": "Etwas ist schiefgelaufen. Bitte versuche es erneut.",
+        "choose_deck_first": "Wähle zuerst einen Stapel für die übernommenen Karten.",
+        "clear_all_confirm": "Zum Löschen aller erneut klicken",
+        "split_cloze": "In Lückentexte teilen",
+        "split_cloze_tip": "Eine Lückentext-Karte pro Listeneintrag, jeweils im Kontext der ganzen Liste",
+        "keys": {
+            "move": "bewegen",
+            "accept": "übernehmen",
+            "reject": "verwerfen",
+            "edit": "bearbeiten",
+            "select": "auswählen",
+            "source": "Quelle",
+            "accept_all": "alle angezeigten übernehmen"
+        },
+        "formats": {
+            "basic": "Einfach",
+            "cloze": "Lückentext",
+            "reversed": "Umgekehrt",
+            "true-false": "Wahr / Falsch",
+            "compare-contrast": "Vergleich",
+            "multiple-choice": "Multiple Choice"
+        },
+        "flags": {
+            "long_answer": "Lange Antwort — in Lückentexte teilen?",
+            "long_answer_tip": "Antworten mit mehr als ~20 Wörtern lassen sich schwer am Stück abrufen. Ein Fakt pro Karte.",
+            "list": "Liste — besser eine Karte pro Eintrag",
+            "list_tip": "Listen mit 3+ Einträgen merkt man sich leicht nur halb. Teile sie auf, damit jeder Eintrag eine eigene Karte bekommt.",
+            "duplicate_deck": "Mögliches Duplikat (im Stapel)",
+            "duplicate_draft": "Mögliches Duplikat (anderer Entwurf)",
+            "duplicate_tip": "Fast dieselbe Frage wie eine andere Karte. Behalte die bessere.",
+            "answer_leak": "Antwort steckt in der Frage",
+            "answer_leak_tip": "Die Frage enthält schon ihre Antwort und prüft damit Wiedererkennen statt Abrufen.",
+            "not_in_source": "Nicht in der Quelle gefunden",
+            "not_in_source_tip": "Die Schlüsselbegriffe der Antwort kommen in der Quellpassage nicht vor. Prüfe sie, bevor du ihr vertraust."
+        }
     },
     "modals": {
         "create": "Erstellen",
@@ -1611,6 +1670,19 @@
         "bury": "Bis morgen zurückstellen",
         "flag": "Karte markieren",
         "exit": "Sitzung beenden",
-        "footer": "Drücke überall {{keys}}, um alle Befehle zu durchsuchen."
+        "footer": "Drücke überall {{keys}}, um alle Befehle zu durchsuchen.",
+        "source": "Quelle einer KI-Karte anzeigen"
+    },
+    "source": {
+        "title": "Quelle",
+        "button": "Quelle",
+        "open_tip": "Die Passage zeigen, aus der diese Karte erstellt wurde",
+        "show": "Quelle zeigen",
+        "hide": "Quelle ausblenden",
+        "close": "Quelle schließen",
+        "page": "Seite {{page}}",
+        "slide": "Folie {{slide}}",
+        "unknown_doc": "Hochgeladenes Dokument",
+        "not_found": "Für diese Karte wurde keine passende Stelle in der Quelle gefunden. Mit Vorsicht behandeln."
     }
 }

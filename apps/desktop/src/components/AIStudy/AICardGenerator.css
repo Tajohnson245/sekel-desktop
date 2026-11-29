@@ -443,3 +443,26 @@
     flex-direction: column;
     gap: 1rem;
 }
+
+/* SEKEL-165: the run's drafts are reviewed in place. */
+.ai-cards-preview:has(.draft-review) {
+    overflow: visible;
+}
+
+.ai-cards-preview > .draft-review {
+    padding: 12px 16px 16px;
+}
+
+.ai-empty-state__actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.ai-count-hint,
+.preflight-settings__default {
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: var(--mist);
+}

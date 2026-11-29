@@ -364,7 +364,8 @@
             "leech_keep": "Garder",
             "leech_edit": "Modifier"
         },
-        "sc_all": "tous les raccourcis"
+        "sc_all": "tous les raccourcis",
+        "sc_source": "source"
     },
     "auth": {
         "login": "Connexion",
@@ -519,10 +520,10 @@
         "regenerate_with_ai": "Régénérer avec l'IA",
         "regenerate_success": "Carte régénérée — vérifiez et enregistrez",
         "title": "Assistant d'Étude IA",
-        "subtitle": "Téléchargez des documents (PDF, DOCX, PPTX, Images) ou des vidéos YouTube pour générer un plan d'étude et des cartes mémoire.",
+        "subtitle": "Importez des documents (PDF, DOCX, PPTX, XLSX, CSV, TXT, MD) ou des vidéos YouTube pour générer un plan d’étude et des cartes.",
         "upload_header": "Télécharger des Documents",
         "drag_drop": "Glisser-déposer ou <0>Choisir un fichier</0> à télécharger",
-        "formats": "PDF, DOCX, PPTX, TXT, Images",
+        "formats": "PDF, DOCX, PPTX, XLSX, CSV, TXT, MD",
         "or": "OU",
         "import_youtube": "Importer depuis YouTube",
         "paste_link": "Coller le lien YouTube",
@@ -608,10 +609,17 @@
         "progress_generating": "Génération des cartes…",
         "progress_refining": "Affinement des cartes…",
         "progress_done": "Finalisation…",
-        "preflight_count_hint": "Jusqu'à 500. Les cartes sont réparties entre les formats sélectionnés ci-dessous.",
+        "preflight_count_hint": "Par défaut {{count}} : un petit ensemble à haut rendement que vous pouvez vraiment revoir. Générez-en davantage à partir du même contenu quand vous voulez.",
         "preflight_formats_hint": "Sélectionnez-en un ou plusieurs. Mélanger les formats enrichit l'étude.",
         "preflight_need_files": "Téléversez au moins un document avant de générer.",
-        "preflight_need_formats": "Sélectionnez au moins un format de carte."
+        "preflight_need_formats": "Sélectionnez au moins un format de carte.",
+        "cards_per_batch": "Cartes par lot",
+        "count_default_hint": "Par défaut {{count}}. Chaque lot est revu avant d’entrer dans un paquet.",
+        "generate_more": "Générer {{count}} de plus",
+        "generate_more_tip": "Générer {{count}} cartes de plus à partir du même contenu, sans répéter les questions existantes",
+        "review_drafts_title": "Revoir les brouillons ({{count}})",
+        "review_drafts_hint": "Enregistrées comme brouillons. Acceptez celles qui en valent la peine : les cartes signalées sont en tête.",
+        "images_skipped": "{{count}} fichier(s) image ignoré(s). Documents uniquement ici : utilisez les Cartes visuelles pour créer des cartes à partir d’une image."
     },
     "card": {
         "front": "Recto",
@@ -653,10 +661,9 @@
     },
     "drafts": {
         "title": "Brouillons",
-        "page_description": "Cartes générées par IA enregistrées en attente d'ajout à un paquet. Jusqu'à {{limit}} brouillons autorisés.",
-        "capacity": "{{count}} / {{limit}}",
+        "page_description": "Les cartes générées par l'IA attendent ici que vous les acceptiez dans un paquet. Les brouillons signalés passent en premier : vérifiez-les avec leur source, modifiez-les ou divisez-les, et rejetez le reste.",
         "empty": "Aucun brouillon enregistré pour le moment.",
-        "empty_hint": "Générez des cartes et cliquez sur \"Enregistrer dans les brouillons\" pour les stocker ici.",
+        "empty_hint": "Les cartes générées à partir d'un document arrivent ici pour être revues avant d'entrer dans un paquet.",
         "front": "Recto",
         "back": "Verso",
         "select_deck": "Sélectionner un paquet...",
@@ -664,8 +671,60 @@
         "clear_all": "Tout effacer",
         "delete": "Supprimer le brouillon",
         "source": "Source",
-        "panel_label": "Panneau des brouillons",
-        "close": "Fermer les brouillons"
+        "new_deck": "+ Nouveau paquet…",
+        "target_deck": "Paquet pour les cartes acceptées",
+        "select_all": "Sélectionner tous les brouillons affichés",
+        "select_one": "Sélectionner le brouillon",
+        "selected_count": "{{count}} sélectionné(s)",
+        "review_count": "{{count}} à revoir",
+        "flagged_only": "Signalés uniquement ({{count}})",
+        "reject_selected": "Rejeter la sélection ({{count}})",
+        "accept_selected": "Accepter la sélection ({{count}})",
+        "accept_all": "Accepter tous les affichés ({{count}})",
+        "no_flagged": "Aucun brouillon signalé. Désactivez le filtre pour voir le reste.",
+        "edit_hint": "Ctrl+Entrée pour enregistrer · Échap pour annuler",
+        "edit": "Modifier",
+        "reject": "Rejeter",
+        "accept": "Accepter",
+        "undo": "Annuler",
+        "accepted_toast": "{{count}} cartes ajoutées à {{deck}}",
+        "rejected_toast": "{{count}} brouillons rejetés",
+        "split_toast": "Divisé en {{count}} cartes à trous",
+        "action_failed": "Une erreur s'est produite. Veuillez réessayer.",
+        "choose_deck_first": "Choisissez d'abord un paquet pour les cartes acceptées.",
+        "clear_all_confirm": "Cliquez à nouveau pour tout supprimer",
+        "split_cloze": "Diviser en trous",
+        "split_cloze_tip": "Une carte à trous par élément de la liste, chacune dans le contexte de la liste entière",
+        "keys": {
+            "move": "déplacer",
+            "accept": "accepter",
+            "reject": "rejeter",
+            "edit": "modifier",
+            "select": "sélectionner",
+            "source": "source",
+            "accept_all": "accepter tous les affichés"
+        },
+        "formats": {
+            "basic": "Basique",
+            "cloze": "Texte à trous",
+            "reversed": "Inversée",
+            "true-false": "Vrai / Faux",
+            "compare-contrast": "Comparer",
+            "multiple-choice": "QCM"
+        },
+        "flags": {
+            "long_answer": "Réponse longue : diviser en trous ?",
+            "long_answer_tip": "Une réponse de plus de ~20 mots est difficile à rappeler d'un coup. Un fait par carte.",
+            "list": "Liste : plutôt une carte par élément",
+            "list_tip": "Les listes de 3 éléments ou plus se retiennent à moitié. Divisez-les pour que chaque élément ait sa carte.",
+            "duplicate_deck": "Doublon possible (dans le paquet)",
+            "duplicate_draft": "Doublon possible (autre brouillon)",
+            "duplicate_tip": "Presque la même question qu'une autre carte. Gardez la meilleure.",
+            "answer_leak": "La question contient la réponse",
+            "answer_leak_tip": "La question donne déjà sa réponse : elle teste la reconnaissance, pas le rappel.",
+            "not_in_source": "Introuvable dans la source",
+            "not_in_source_tip": "Les termes clés de la réponse n'apparaissent pas dans le passage source. Vérifiez avant de vous y fier."
+        }
     },
     "modals": {
         "create": "Créer",
@@ -1611,6 +1670,19 @@
         "bury": "Reporter à demain",
         "flag": "Signaler la carte",
         "exit": "Terminer la session",
-        "footer": "Appuyez sur {{keys}} n’importe où pour rechercher toutes les commandes."
+        "footer": "Appuyez sur {{keys}} n’importe où pour rechercher toutes les commandes.",
+        "source": "Afficher la source d'une carte IA"
+    },
+    "source": {
+        "title": "Source",
+        "button": "Source",
+        "open_tip": "Afficher le passage à partir duquel cette carte a été générée",
+        "show": "Voir la source",
+        "hide": "Masquer la source",
+        "close": "Fermer la source",
+        "page": "page {{page}}",
+        "slide": "diapositive {{slide}}",
+        "unknown_doc": "Document importé",
+        "not_found": "Aucun passage correspondant n'a été trouvé dans la source pour cette carte. À prendre avec prudence."
     }
 }

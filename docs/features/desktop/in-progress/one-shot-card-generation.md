@@ -55,6 +55,8 @@ Inside generateCardsFromContext:
 
 2. **Auto-run, not auto-prompt.** Settings (formats, difficulty, count, custom instructions) get sensible defaults (all 6 formats checked, `detailed` difficulty, count = `min(estimatedCardCount, 100)`) and the pipeline launches without a confirmation click. A collapsed settings panel above the cards lets users tweak + regenerate after the fact. Trading "tweak-before" for "tweak-after" — first-run friction beats first-run flexibility for this audience.
 
+> **SEKEL-165 update:** the count default is now a small high-yield batch of 20 (max 100 per batch) with "Generate N more", and every run is saved as drafts and reviewed in place. See `curated-drafts.md`.
+
 3. **Estimate multiplier ×2 → ×4.** Each chunk genuinely supports more than 2 cards (definition + mechanism + application + contrast). The new estimate is `min(content_chunks × 4, 500)` and the slider default clamps to `min(estimate, 100)`. Slider max becomes a flat `500`.
 
 4. **Basic prompt: depth over atomicity.** The current basic format prompt enforces "1-10 word answers" and "never start with What is", which biases output toward shallow recall. Rewritten to allow 1-3 sentence answers when warranted, integration of conceptually inseparable facts on one card, and case-based / mechanism / "why" framings. Evaluator's `Atomicity` criterion (non-MC only) is renamed `Focus` and softened so integration cards aren't penalized. MC criteria stay strict (distractors need atomic stems to work).
