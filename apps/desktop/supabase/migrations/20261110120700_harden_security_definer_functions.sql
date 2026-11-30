@@ -14,8 +14,17 @@
 -- there's no reason to expose it. authenticated keeps its explicit grant:
 -- shipped clients call this RPC, and the new client falls back to it.
 
-alter function public.delete_own_account() set search_path = '';
-alter function public.check_draft_limit() set search_path = '';
+-- Prod drifted: its history records 20260212040000 but delete_own_account()
+-- was dropped by hand (the delete-account edge function replaced it). Only
+-- harden it where it still exists so the release doesn't fail on prod.
+do $$
+begin
+    if to_regprocedure('public.delete_own_account()') is not null then
+        alter function public.delete_own_account() set search_path = '';
+        revoke execute on function public.delete_own_account() from public, anon;
+        grant execute on function public.delete_own_account() to authenticated;
+    end if;
+end
+$$;
 
-revoke execute on function public.delete_own_account() from public, anon;
-grant execute on function public.delete_own_account() to authenticated;
+alter function public.check_draft_limit() set search_path = '';
