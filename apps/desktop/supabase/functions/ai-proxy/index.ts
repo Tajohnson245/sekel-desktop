@@ -13,6 +13,14 @@
 // model and output cap are fixed here (_shared/explainCard.ts); the client
 // cannot send a system prompt for it. Same auth and daily allowance as above.
 //
+// A third (SEKEL-172):
+//   POST {SUPABASE_URL}/functions/v1/ai-proxy/generate-mcq
+// takes { chunks: [{ id, text }], count (1–10), locale, depth?, systems?,
+// avoid? } and returns { questions: [...], dropped } — multiple-choice
+// questions with an explanation and a rationale per option. Prompt, model and
+// output cap are fixed here (_shared/generateMcq.ts); every question is
+// validated before it is returned. Same auth and daily allowance as above.
+//
 // Auth: deployed WITH JWT verification (no --no-verify-jwt), so the platform
 // rejects unsigned or expired tokens before this code runs. The caller is
 // then identified from the token via auth.getUser(), never from the body.
@@ -50,10 +58,18 @@ import {
     pickExplainModel,
     validateExplainRequest,
 } from '../_shared/explainCard.ts';
+import {
+    MCQ_MAX_BODY_BYTES,
+    buildMcqChatBody,
+    parseMcqOutput,
+    pickMcqModel,
+    validateMcqRequest,
+} from '../_shared/generateMcq.ts';
 
 const OPENAI_CHAT_URL = 'https://api.openai.com/v1/chat/completions';
 const UPSTREAM_TIMEOUT_MS = 120_000;
 const EXPLAIN_TIMEOUT_MS = 30_000;
+const MCQ_TIMEOUT_MS = 100_000;
 
 // Response headers from OpenAI worth passing back: the SDK uses the retry and
 // rate-limit headers to back off correctly on 429s.
@@ -218,14 +234,92 @@ async function handleExplainCard(req: Request, openaiKey: string): Promise<Respo
     });
 }
 
+/**
+ * POST /generate-mcq (SEKEL-172): multiple-choice questions from passages of
+ * the learner's material. The server builds the prompt; the reply is
+ * validated JSON, never raw model text.
+ */
+async function handleGenerateMcq(req: Request, openaiKey: string): Promise<Response> {
+    const authed = await authenticate(req);
+    if (authed instanceof Response) return authed;
+    const user = authed;
+
+    const raw = await readBody(req, MCQ_MAX_BODY_BYTES);
+    if (raw === null) return errorResponse(413, 'too_large', 'Request is too large.');
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(raw);
+    } catch {
+        return errorResponse(400, 'invalid_json', 'Request body is not valid JSON.');
+    }
+    const check = validateMcqRequest(parsed);
+    if (!check.ok) return errorResponse(check.status, 'invalid_request', check.message);
+    const model = pickMcqModel(policy.allowedModels);
+    if (!model) return errorResponse(503, 'not_configured', 'AI features are not configured on the server.');
+
+    const denied = await consumeQuota(user.id);
+    if (denied) return denied;
+
+    let upstream: Response;
+    try {
+        upstream = await fetch(OPENAI_CHAT_URL, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${openaiKey}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify(buildMcqChatBody(check.request, model)),
+            signal: AbortSignal.timeout(MCQ_TIMEOUT_MS),
+        });
+    } catch (err) {
+        const timedOut = err instanceof DOMException && err.name === 'TimeoutError';
+        console.error('OpenAI request failed (generate-mcq)', { userId: user.id, timedOut, error: String(err) });
+        return timedOut
+            ? errorResponse(504, 'upstream_timeout', 'The AI service took too long to respond.', true)
+            : errorResponse(502, 'upstream_unreachable', 'Could not reach the AI service.', true);
+    }
+    const text = await upstream.text();
+    if (upstream.status === 401 || upstream.status === 403) {
+        console.error('OpenAI rejected the server key', { status: upstream.status, body: text.slice(0, 500) });
+        return errorResponse(502, 'upstream_auth', 'The AI service is unavailable right now.');
+    }
+    let body: unknown = null;
+    try { body = JSON.parse(text); } catch { /* handled below */ }
+    if (!upstream.ok) {
+        console.warn('OpenAI error (generate-mcq)', { userId: user.id, status: upstream.status, body: text.slice(0, 500) });
+        const code = (body as { error?: { code?: string } } | null)?.error?.code;
+        if (upstream.status === 429 && code === 'insufficient_quota') {
+            return errorResponse(502, 'insufficient_quota', 'The AI service is unavailable right now.');
+        }
+        return errorResponse(502, 'upstream_error', 'The AI service could not write questions. Try again.', true);
+    }
+    const usage = await recordUsage(user.id, body);
+    const result = parseMcqOutput(completionContent(body), check.request);
+    if (!result.ok) {
+        console.warn('generate-mcq: invalid model output', { userId: user.id, reason: result.message });
+        return errorResponse(502, 'bad_model_output', 'The AI service returned unusable questions. Try again.', true);
+    }
+    console.log('ai-proxy generate-mcq ok', {
+        userId: user.id,
+        model,
+        requested: check.request.count,
+        returned: result.result.questions.length,
+        dropped: result.result.dropped,
+        promptTokens: usage?.prompt,
+        completionTokens: usage?.completion,
+    });
+    return new Response(JSON.stringify(result.result), {
+        status: 200,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+}
+
 Deno.serve(async (req) => {
     if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
     if (req.method !== 'POST') return errorResponse(405, 'method_not_allowed', 'Use POST.');
 
     const path = new URL(req.url).pathname;
     const isExplain = path.endsWith('/explain-card');
-    if (!isExplain && !path.endsWith('/chat/completions')) {
-        return errorResponse(404, 'not_found', 'Only /chat/completions and /explain-card are available.');
+    const isMcq = path.endsWith('/generate-mcq');
+    if (!isExplain && !isMcq && !path.endsWith('/chat/completions')) {
+        return errorResponse(404, 'not_found', 'Only /chat/completions, /explain-card and /generate-mcq are available.');
     }
 
     const openaiKey = Deno.env.get('OPENAI_API_KEY');
@@ -235,6 +329,7 @@ Deno.serve(async (req) => {
     }
 
     if (isExplain) return handleExplainCard(req, openaiKey);
+    if (isMcq) return handleGenerateMcq(req, openaiKey);
 
     // 1. Who is calling.
     const authed = await authenticate(req);
