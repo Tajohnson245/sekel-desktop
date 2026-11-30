@@ -41,7 +41,7 @@ vi.mock('../stores/authStore', () => ({
 }));
 // Mutable per test: profile timer settings and the study UI prefs.
 const profile = { show_timer: false, auto_advance_on_timeout: false, max_answer_seconds: 60 };
-const uiPrefs = { minimalStudyView: true, spaceGradesGood: true, desiredRetention: 0.9, breakIntervalMinutes: 0 };
+const uiPrefs = { minimalStudyView: true, spaceGradesGood: true, desiredRetention: 0.9, breakIntervalMinutes: 0, askConfidence: false };
 vi.mock('../stores/profileStore', () => ({
     useProfileStore: () => ({ profile }),
 }));
@@ -122,7 +122,7 @@ async function rateCurrent(key = '3') {
 beforeEach(() => {
     vi.clearAllMocks();
     Object.assign(profile, { show_timer: false, auto_advance_on_timeout: false, max_answer_seconds: 60 });
-    Object.assign(uiPrefs, { minimalStudyView: true, spaceGradesGood: true, desiredRetention: 0.9, breakIntervalMinutes: 0 });
+    Object.assign(uiPrefs, { minimalStudyView: true, spaceGradesGood: true, desiredRetention: 0.9, breakIntervalMinutes: 0, askConfidence: false });
 });
 const revealed = () => screen.getByTestId('card-front').getAttribute('data-revealed') === 'true';
 afterEach(() => cleanup());
@@ -829,5 +829,138 @@ describe('StudyPlayer focus mode (SEKEL-167)', () => {
         press('z');
         unmount();
         expect(setFocusMode).toHaveBeenLastCalledWith(false);
+    });
+});
+
+describe('StudyPlayer confidence + hypercorrection (SEKEL-168)', () => {
+    const six = () => ['A', 'B', 'C', 'D', 'E', 'F'].map(card);
+    const lastReview = () => (recordReviewMutate.mock.calls.at(-1) as unknown as [{ cardId: string; review: Record<string, unknown> }])[0];
+
+    it('setting off: no prompt, Q / W do nothing and the review carries no confidence', async () => {
+        uiPrefs.minimalStudyView = false;
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        expect(screen.queryByTestId('confidence-prompt')).toBeNull();
+        expect(screen.queryByTestId('confidence-hint')).toBeNull();
+        press('w');
+        press('q');
+        expect(revealed()).toBe(false);
+        await rateCurrent('3');
+        expect(lastReview().review).not.toHaveProperty('confidence');
+    });
+
+    it('setting on: W = Sure and Q = Unsure each reveal in one keystroke and land on the review', async () => {
+        uiPrefs.askConfidence = true;
+        uiPrefs.minimalStudyView = false;
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        expect(screen.getByTestId('confidence-prompt')).toBeTruthy();
+        expect(screen.getByTestId('confidence-hint').textContent).toContain('Q');
+
+        press('w');
+        expect(revealed()).toBe(true);
+        expect(screen.queryByTestId('confidence-prompt')).toBeNull();
+        expect(screen.getByTestId('confidence-chip').textContent).toBe('confidence.you_said_sure');
+        press('3');
+        await waitFor(() => expect(front()).toBe('B'));
+        expect(lastReview().review).toMatchObject({ card_id: 'A', confidence: 1, rating: 'good' });
+
+        press('q');
+        expect(revealed()).toBe(true);
+        press('4');
+        await waitFor(() => expect(front()).toBe('C'));
+        expect(lastReview().review).toMatchObject({ card_id: 'B', confidence: 0 });
+    });
+
+    it('setting on: Space still reveals with no confidence recorded; the buttons work too', async () => {
+        uiPrefs.askConfidence = true;
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        press(' ');
+        expect(revealed()).toBe(true);
+        expect(screen.queryByTestId('confidence-chip')).toBeNull();
+        press('3');
+        await waitFor(() => expect(front()).toBe('B'));
+        expect(lastReview().review).not.toHaveProperty('confidence');
+
+        fireEvent.click(screen.getByTestId('confidence-unsure'));
+        expect(revealed()).toBe(true);
+        press('3');
+        await waitFor(() => expect(front()).toBe('C'));
+        expect(lastReview().review).toMatchObject({ card_id: 'B', confidence: 0 });
+    });
+
+    it('Sure then Again: holds the answer with the "you were sure" note, then re-checks it 3 cards later without a review', async () => {
+        uiPrefs.askConfidence = true;
+        render(<StudyPlayer {...props({ cards: six() })} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        press('w');
+        press('1');
+        await waitFor(() => expect(screen.getByTestId('hypercorrection-note')).toBeTruthy());
+        expect(lastReview().review).toMatchObject({ card_id: 'A', rating: 'again', confidence: 1 });
+        // Held: the answer stays up, grades are ignored until Continue.
+        expect(front()).toBe('A');
+        expect(revealed()).toBe(true);
+        expect(screen.getByTestId('card-surface').className).toContain('study-card-surface--hypercorrect');
+        press('3');
+        expect(recordReviewMutate).toHaveBeenCalledTimes(1);
+
+        press(' ');
+        await waitFor(() => expect(front()).toBe('B'));
+        expect(screen.queryByTestId('hypercorrection-note')).toBeNull();
+
+        for (const id of ['B', 'C', 'D']) {
+            await waitFor(() => expect(front()).toBe(id));
+            await rateCurrent('3');
+        }
+        // The re-check: same card, labelled, no confidence prompt, and grading it writes nothing.
+        await waitFor(() => expect(front()).toBe('A'));
+        expect(screen.getByTestId('recheck-chip')).toBeTruthy();
+        expect(screen.queryByTestId('confidence-prompt')).toBeNull();
+        const writes = recordReviewMutate.mock.calls.length;
+        press(' ');
+        press('3');
+        await waitFor(() => expect(front()).toBe('E'));
+        expect(recordReviewMutate).toHaveBeenCalledTimes(writes);
+    });
+
+    it('Undo during the hold reverts the review, drops the re-check and keeps the confidence for the re-grade', async () => {
+        uiPrefs.askConfidence = true;
+        render(<StudyPlayer {...props({ cards: ['A', 'B', 'C'].map(card) })} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        press('w');
+        press('1');
+        await waitFor(() => expect(screen.getByTestId('hypercorrection-note')).toBeTruthy());
+
+        press('u');
+        await waitFor(() => expect(undoReviewMutate).toHaveBeenCalledWith(expect.objectContaining({ cardId: 'A', reviewId: 'review-1' })));
+        await waitFor(() => expect(screen.queryByTestId('hypercorrection-note')).toBeNull());
+        expect(front()).toBe('A');
+        expect(revealed()).toBe(true);
+        expect(screen.getByTestId('confidence-chip').textContent).toBe('confidence.you_said_sure');
+
+        press('3');
+        await waitFor(() => expect(front()).toBe('B'));
+        expect(lastReview().review).toMatchObject({ card_id: 'A', rating: 'good', confidence: 1 });
+        await rateCurrent('3');
+        await rateCurrent('3');
+        // No re-check left behind: the recap follows C.
+        await waitFor(() => expect(screen.getByTestId('recap').textContent).toBe('A:good:r,B:good:r,C:good:r'));
+    });
+
+    it('a confident miss on the last card still gets its re-check before the recap', async () => {
+        uiPrefs.askConfidence = true;
+        render(<StudyPlayer {...props({ cards: [card('A')] })} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        press('w');
+        press('1');
+        await waitFor(() => expect(screen.getByTestId('hypercorrection-note')).toBeTruthy());
+        expect(completeSessionMutate).not.toHaveBeenCalled();
+        press('Enter');
+        await waitFor(() => expect(screen.getByTestId('recheck-chip')).toBeTruthy());
+        press(' ');
+        press('3');
+        await waitFor(() => expect(screen.getByTestId('recap').textContent).toBe('A:again:r,A:good:p'));
+        await waitFor(() => expect(completeSessionMutate).toHaveBeenCalledWith('session-1'));
     });
 });

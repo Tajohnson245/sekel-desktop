@@ -161,6 +161,8 @@ export const SYNC_TABLES: SyncTable[] = [
             { name: 'interval_before', type: 'int' },
             { name: 'ease_factor_after', type: 'real' },
             { name: 'review_type', type: 'int' },
+            // Pre-reveal confidence (SEKEL-168; supabase/migrations/*_review_confidence.sql).
+            { name: 'confidence', type: 'int' },
         ],
     },
     {

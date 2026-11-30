@@ -1641,7 +1641,9 @@
         "exit": "Terminer la session",
         "footer": "Appuyez sur {{keys}} n’importe où pour rechercher toutes les commandes.",
         "source": "Afficher la source d'une carte IA",
-        "focus_mode": "Mode concentration (plein écran, notifications coupées)"
+        "focus_mode": "Mode concentration (plein écran, notifications coupées)",
+        "confidence_unsure": "Pas sûr, puis afficher (si la confiance est activée)",
+        "confidence_sure": "Sûr, puis afficher (si la confiance est activée)"
     },
     "source": {
         "title": "Source",
@@ -1757,5 +1759,46 @@
         "mode": {
             "hint": "Mode concentration · {{key}} ou {{esc}} pour quitter"
         }
+    },
+    "confidence": {
+        "setting_label": "Me demander si je suis sûr avant d'afficher",
+        "setting_desc": "Avant que la réponse s'affiche, choisissez Sûr ou Pas sûr (Q / W). Cela ne change jamais la planification des cartes : c'est toujours votre note À revoir / Difficile / Bien / Facile qui s'en charge. Une erreur commise avec assurance mérite un regard plus attentif et une vérification rapide, et les Statistiques montrent si votre assurance correspond à votre mémoire.",
+        "prompt": "Êtes-vous sûr ?",
+        "sure": "Sûr",
+        "unsure": "Pas sûr",
+        "skip_hint": "ou {{key}} pour simplement afficher",
+        "sc_hint": "pas sûr / sûr",
+        "you_said_sure": "Vous avez dit : sûr",
+        "you_said_unsure": "Vous avez dit : pas sûr",
+        "hyper_title": "Vous étiez sûr : regardez bien.",
+        "hyper_body": "Les erreurs commises avec assurance sont les plus faciles à corriger maintenant. Cette carte revient dans quelques cartes pour une vérification rapide.",
+        "hyper_continue": "Continuer",
+        "recheck_chip": "Vérification",
+        "recheck_tooltip": "Un second coup d'œil rapide à une carte dont vous étiez sûr et que vous avez ratée. Entraînement seulement : la planification ne change pas.",
+        "recap_rechecked_one": "{{count}} erreur commise avec assurance — vérifiée.",
+        "recap_rechecked_other": "{{count}} erreurs commises avec assurance — vérifiées.",
+        "recap_partial_one": "{{count}} erreur commise avec assurance, {{done}} vérifiée(s).",
+        "recap_partial_other": "{{count}} erreurs commises avec assurance, {{done}} vérifiée(s).",
+        "recap_right_one": "Juste à la vérification : {{count}} sur {{total}}.",
+        "recap_right_other": "Justes à la vérification : {{count}} sur {{total}}.",
+        "stats_title": "Calibrage de la confiance",
+        "stats_desc": "À quelle fréquence vous aviez raison quand vous disiez Sûr ou Pas sûr avant d'afficher. Juste = pas noté À revoir.",
+        "stats_range": "Période",
+        "stats_days_one": "{{count}} jour",
+        "stats_days_other": "{{count}} jours",
+        "stats_when_sure": "Quand vous étiez sûr",
+        "stats_when_unsure": "Quand vous n'étiez pas sûr",
+        "stats_reviews_one": "{{count}} révision",
+        "stats_reviews_other": "{{count}} révisions",
+        "stats_bucket_tip": "{{correct}} sur {{total}} justes",
+        "stats_confident_misses_one": "erreur commise avec assurance (sûr, puis À revoir)",
+        "stats_confident_misses_other": "erreurs commises avec assurance (sûr, puis À revoir)",
+        "stats_not_enough": "Activez la question de confiance dans les Réglages pour voir le calibrage. Il apparaît à partir de {{min}} révisions marquées ({{count}} pour l'instant).",
+        "stats_open_settings": "Ouvrir les réglages d'étude",
+        "verdict_well_calibrated": "Quand vous êtes sûr, vous avez raison {{sure}} % du temps : bien calibré.",
+        "verdict_somewhat_overconfident": "Quand vous êtes sûr, vous avez raison {{sure}} % du temps : un peu plus sûr que votre mémoire. Prenez un instant sur les cartes « sûres ».",
+        "verdict_overconfident": "Quand vous êtes sûr, vous n'avez raison que {{sure}} % du temps. Vous êtes souvent plus sûr que votre mémoire : ralentissez sur les cartes « sûres ».",
+        "verdict_underconfident": "Vous avez raison {{unsure}} % du temps même quand vous n'êtes pas sûr : vos doutes sont souvent infondés. Faites un peu plus confiance à votre mémoire.",
+        "verdict_not_enough_data": "Marquez plus de cartes comme Sûr pour obtenir un verdict."
     }
 }

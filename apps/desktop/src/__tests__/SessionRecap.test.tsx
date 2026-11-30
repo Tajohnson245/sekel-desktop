@@ -202,3 +202,38 @@ describe('SessionRecap session goal (SEKEL-167)', () => {
         expect(screen.queryByTestId('recap-goal-partial')).toBeNull();
     });
 });
+
+describe('SessionRecap confident misses (SEKEL-168)', () => {
+    it('names the confident misses and how the re-checks went', () => {
+        const log: RatingLogEntry[] = [
+            { ...entry('a', 'd1', 'again'), confidence: 1 },
+            { ...entry('b', 'd1', 'again'), confidence: 1 },
+            entry('c', 'd1', 'good'),
+            { ...entry('a', 'd1', 'good', true), recheck: true },
+            { ...entry('b', 'd1', 'good', true), recheck: true },
+        ];
+        render(<SessionRecap {...props({ log })} />);
+        const line = screen.getByTestId('recap-confident-misses').textContent;
+        expect(line).toContain('confidence.recap_rechecked[count=2]');
+        expect(line).toContain('confidence.recap_right[count=2;total=2]');
+        // The re-checks are not extra reviews.
+        expect(screen.getByTestId('recap-reviewed').textContent).toBe('3');
+    });
+
+    it('says how many were re-checked when the session ended early', () => {
+        const log: RatingLogEntry[] = [
+            { ...entry('a', 'd1', 'again'), confidence: 1 },
+            { ...entry('b', 'd1', 'again'), confidence: 1 },
+            { ...entry('a', 'd1', 'again', true), recheck: true },
+        ];
+        render(<SessionRecap {...props({ log })} />);
+        const line = screen.getByTestId('recap-confident-misses').textContent;
+        expect(line).toContain('confidence.recap_partial[count=2;done=1]');
+        expect(line).toContain('confidence.recap_right[count=0;total=1]');
+    });
+
+    it('stays out of the way with no confident misses', () => {
+        render(<SessionRecap {...props()} />);
+        expect(screen.queryByTestId('recap-confident-misses')).toBeNull();
+    });
+});

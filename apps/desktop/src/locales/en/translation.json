@@ -1641,7 +1641,9 @@
         "exit": "End the session",
         "footer": "Press {{keys}} anywhere to search every command.",
         "source": "Show the source of an AI card",
-        "focus_mode": "Focus mode (full screen, notifications muted)"
+        "focus_mode": "Focus mode (full screen, notifications muted)",
+        "confidence_unsure": "Unsure, then reveal (when confidence is on)",
+        "confidence_sure": "Sure, then reveal (when confidence is on)"
     },
     "source": {
         "title": "Source",
@@ -1757,5 +1759,46 @@
         "mode": {
             "hint": "Focus mode · {{key}} or {{esc}} to exit"
         }
+    },
+    "confidence": {
+        "setting_label": "Ask how sure I am before revealing",
+        "setting_desc": "Before the answer shows, tap Sure or Unsure (Q / W). It never changes how cards are scheduled — your Again / Hard / Good / Easy grade still does that. A confident miss gets a closer look and a quick re-check, and Statistics shows how well your confidence matches your recall.",
+        "prompt": "How sure are you?",
+        "sure": "Sure",
+        "unsure": "Unsure",
+        "skip_hint": "or {{key}} to just reveal",
+        "sc_hint": "unsure / sure",
+        "you_said_sure": "You said: sure",
+        "you_said_unsure": "You said: unsure",
+        "hyper_title": "You were sure — look closely.",
+        "hyper_body": "Confident mistakes are the easiest to fix right now. This card comes back in a few cards for a quick re-check.",
+        "hyper_continue": "Continue",
+        "recheck_chip": "Re-check",
+        "recheck_tooltip": "A quick second look at a card you were sure about and missed. Practice only: it doesn't change the schedule.",
+        "recap_rechecked_one": "{{count}} confident miss — re-checked.",
+        "recap_rechecked_other": "{{count}} confident misses — re-checked.",
+        "recap_partial_one": "{{count}} confident miss, {{done}} re-checked.",
+        "recap_partial_other": "{{count}} confident misses, {{done}} re-checked.",
+        "recap_right_one": "Right on the re-check: {{count}} of {{total}}.",
+        "recap_right_other": "Right on the re-check: {{count}} of {{total}}.",
+        "stats_title": "Confidence calibration",
+        "stats_desc": "How often you were right when you said Sure versus Unsure before the reveal. Right = not graded Again.",
+        "stats_range": "Time range",
+        "stats_days_one": "{{count}} day",
+        "stats_days_other": "{{count}} days",
+        "stats_when_sure": "When you were sure",
+        "stats_when_unsure": "When you were unsure",
+        "stats_reviews_one": "{{count}} review",
+        "stats_reviews_other": "{{count}} reviews",
+        "stats_bucket_tip": "{{correct}} of {{total}} right",
+        "stats_confident_misses_one": "confident miss (sure, then Again)",
+        "stats_confident_misses_other": "confident misses (sure, then Again)",
+        "stats_not_enough": "Turn on confidence tagging in Settings to see calibration. It shows once you have {{min}} tagged reviews ({{count}} so far).",
+        "stats_open_settings": "Open study settings",
+        "verdict_well_calibrated": "When you're sure, you're right {{sure}}% of the time — well calibrated.",
+        "verdict_somewhat_overconfident": "When you're sure, you're right {{sure}}% of the time — a little surer than your recall. Take a beat on 'sure' cards.",
+        "verdict_overconfident": "When you're sure, you're right only {{sure}}% of the time. You're often surer than your recall — slow down on 'sure' cards.",
+        "verdict_underconfident": "You're right {{unsure}}% of the time even when unsure — your doubts are often unfounded. Trust your recall a bit more.",
+        "verdict_not_enough_data": "Mark more cards Sure to get a verdict."
     }
 }

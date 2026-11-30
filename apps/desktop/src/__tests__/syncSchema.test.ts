@@ -432,3 +432,33 @@ describe('source-linked cards (SEKEL-165)', () => {
         } })).rejects.toThrow(/notes_source_excerpt_len/);
     });
 });
+
+describe('review confidence (SEKEL-168)', () => {
+    function review(id: string, cardId: string, changedAt: string, extra: Record<string, unknown> = {}) {
+        return {
+            id, card_id: cardId, rating: 'again', review_time: T0, review_duration_ms: 4000,
+            state_before: 'review', stability_before: 10, difficulty_before: 5,
+            state_after: 'relearning', stability_after: 2, difficulty_after: 6, scheduled_days: 0,
+            session_id: null, deck_id: null, review_index: 1, created_at: T0,
+            interval_before: null, ease_factor_after: null, review_type: null, client_changed_at: changedAt, ...extra,
+        };
+    }
+
+    it('stores confidence and keeps it when an older client pushes the row without it', async () => {
+        const u = await newUser();
+        const ids = await seedLibrary(u);
+        const rid = randomUUID();
+        await push(u, { upserts: { reviews: [review(rid, ids.card, at(1), { confidence: 1 })] } });
+        await push(u, { upserts: { reviews: [review(rid, ids.card, at(2))] } }, DEVICE_B);
+        const { rows } = await asUser(pg, u, (tx) => tx.query<Record<string, unknown>>(
+            'select confidence, client_changed_at from public.reviews where id = $1', [rid]));
+        expect(rows[0].confidence).toBe(1);
+    });
+
+    it('rejects a confidence other than 0, 1 or null', async () => {
+        const u = await newUser();
+        const ids = await seedLibrary(u);
+        await expect(push(u, { upserts: { reviews: [review(randomUUID(), ids.card, at(1), { confidence: 2 })] } }))
+            .rejects.toThrow(/reviews_confidence_check/);
+    });
+});

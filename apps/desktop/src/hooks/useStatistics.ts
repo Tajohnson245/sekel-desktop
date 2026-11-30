@@ -8,6 +8,7 @@ import {
     fetchMissRateTrend,
     fetchTrueRetention,
     fetchDueForecast,
+    fetchConfidenceCalibration,
     simulateRetentionWorkload,
     type TodaySummary,
     type CardCountsByMaturity,
@@ -17,7 +18,7 @@ import {
     type MissRateTrendPoint,
     type DateRangeDays,
 } from '../lib/queries';
-import type { TrueRetentionSummary, DueForecast, WorkloadResult } from '../types/electron';
+import type { TrueRetentionSummary, DueForecast, WorkloadResult, CalibrationSummary } from '../types/electron';
 
 // ─────────────────────────────────────────────────────────────────
 // Query Keys
@@ -31,6 +32,7 @@ export const statisticsKeys = {
     missedCards: (userId: string, examKey: string, days: DateRangeDays) => ['statistics', 'missedCards', userId, examKey, days] as const,
     missRateTrend: (userId: string, days: DateRangeDays) => ['statistics', 'missRateTrend', userId, days] as const,
     trueRetention: (userId: string) => ['statistics', 'trueRetention', userId] as const,
+    calibration: (userId: string, days: number) => ['statistics', 'calibration', userId, days] as const,
     dueForecast: (userId: string, days: number) => ['statistics', 'dueForecast', userId, days] as const,
     workload: (userId: string, retentions: number[], newPerDay: number) => ['statistics', 'workload', userId, retentions.join(','), newPerDay] as const,
 };
@@ -104,6 +106,17 @@ export function useTrueRetention(userId: string | undefined) {
         queryFn: () => fetchTrueRetention(userId!, 6),
         enabled: !!userId,
         staleTime: 5 * 60 * 1000,
+    });
+}
+
+/** Confidence calibration (SEKEL-168) over the last `days` days. */
+export function useConfidenceCalibration(userId: string | undefined, days: number) {
+    return useQuery<CalibrationSummary>({
+        queryKey: statisticsKeys.calibration(userId ?? '', days),
+        queryFn: () => fetchConfidenceCalibration(userId!, days),
+        enabled: !!userId,
+        staleTime: 5 * 60 * 1000,
+        placeholderData: keepPreviousData,
     });
 }
 

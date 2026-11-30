@@ -83,6 +83,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
         fetchRetentionByMaturity:  (userId: string, days?: number) => ipcRenderer.invoke('db:fetchRetentionByMaturity', userId, days),
         fetchTrueRetention:        (userId: string, months?: number) => ipcRenderer.invoke('db:fetchTrueRetention', userId, months),
         fetchDueForecast:          (userId: string, days?: number) => ipcRenderer.invoke('db:fetchDueForecast', userId, days),
+        fetchConfidenceCalibration: (userId: string, days?: number) => ipcRenderer.invoke('db:fetchConfidenceCalibration', userId, days),
         simulateRetentionWorkload: (userId: string, retentions: number[], opts?: { newPerDay?: number; days?: number }) => ipcRenderer.invoke('db:simulateRetentionWorkload', userId, retentions, opts),
         fetchSessionClassificationBreakdown: (sessionId: string) => ipcRenderer.invoke('db:fetchSessionClassificationBreakdown', sessionId),
         fetchMissedCardStats:      (userId: string, examKey: string, days: number | null) => ipcRenderer.invoke('db:fetchMissedCardStats', userId, examKey, days),

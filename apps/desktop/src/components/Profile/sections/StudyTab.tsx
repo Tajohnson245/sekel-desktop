@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { BatchClassifyResult } from '../../../types/electron';
 import { useAuthStore } from '../../../stores/authStore';
 import { useProfileStore } from '../../../stores/profileStore';
-import { Bell, Brain, Clock, Coffee, GraduationCap, Keyboard, Plus, Sparkles, X } from 'lucide-react';
+import { Bell, Brain, Clock, Coffee, Gauge, GraduationCap, Keyboard, Plus, Sparkles, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, Modal, useToast, ToggleSwitch, Select } from '../../UI';
 import { useDecks } from '../../../hooks/useDecks';
@@ -56,6 +56,8 @@ export function StudyTab() {
     const setSpaceGradesGood = useUiPrefsStore((s) => s.setSpaceGradesGood);
     const breakIntervalMinutes = useUiPrefsStore((s) => s.breakIntervalMinutes);
     const setBreakIntervalMinutes = useUiPrefsStore((s) => s.setBreakIntervalMinutes);
+    const askConfidence = useUiPrefsStore((s) => s.askConfidence);
+    const setAskConfidence = useUiPrefsStore((s) => s.setAskConfidence);
 
     const { data: decks = [] } = useDecks();
 
@@ -720,6 +722,25 @@ export function StudyTab() {
                         <ToggleSwitch
                             checked={spaceGradesGood}
                             onChange={setSpaceGradesGood}
+                        />
+                    </div>
+                </div>
+
+                {/* Pre-reveal confidence (SEKEL-168) */}
+                <div className="profile-field profile-field--full" id="study-confidence">
+                    <div className="profile-field-row">
+                        <div>
+                            <label className="field-label">
+                                <Gauge size={14} className="field-icon" />
+                                {t('confidence.setting_label')}
+                            </label>
+                            <p className="text-muted field-helper">
+                                {t('confidence.setting_desc')}
+                            </p>
+                        </div>
+                        <ToggleSwitch
+                            checked={askConfidence}
+                            onChange={setAskConfidence}
                         />
                     </div>
                 </div>
