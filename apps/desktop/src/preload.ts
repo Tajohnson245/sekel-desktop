@@ -160,6 +160,21 @@ contextBridge.exposeInMainWorld('electronAPI', {
         checkIntegrity:        () => ipcRenderer.invoke('db:checkIntegrity'),
     },
 
+    // Question bank (SEKEL-172).
+    questions: {
+        generate:         (payload: unknown) => ipcRenderer.invoke('questions:generate', payload),
+        save:             (userId: string, questions: unknown) => ipcRenderer.invoke('questions:save', userId, questions),
+        list:             (userId: string, status: 'draft' | 'active') => ipcRenderer.invoke('questions:list', userId, status),
+        acceptDrafts:     (userId: string, ids: string[], deckId: string) => ipcRenderer.invoke('questions:acceptDrafts', userId, ids, deckId),
+        delete:           (userId: string, ids: string[]) => ipcRenderer.invoke('questions:delete', userId, ids),
+        setFlag:          (userId: string, id: string, flagged: boolean) => ipcRenderer.invoke('questions:setFlag', userId, id, flagged),
+        buildBlock:       (userId: string, opts: unknown) => ipcRenderer.invoke('questions:buildBlock', userId, opts),
+        recordAttempts:   (userId: string, attempts: unknown) => ipcRenderer.invoke('questions:recordAttempts', userId, attempts),
+        summary:          (userId: string) => ipcRenderer.invoke('questions:summary', userId),
+        history:          (userId: string, days: number | null) => ipcRenderer.invoke('questions:history', userId, days),
+        findRelatedCards: (userId: string, questionId: string) => ipcRenderer.invoke('questions:findRelatedCards', userId, questionId),
+    },
+
     yield: {
         classifyCard:  (cardId: string, examKey: string) =>
             ipcRenderer.invoke('yield:classify-card', cardId, examKey),

@@ -6,6 +6,7 @@ import type {
     Review,
     DeckSession, SessionAnalytics,
     DraftCard, DraftCardInsert, NoteSource,
+    Question, QuestionInsert, QuestionAttempt, QuestionAttemptInsert,
     InsertReviewParams, ReviewDayCount,
     TodaySummary, CardCountsByMaturity, RetentionByMaturity,
     MissedSystemBreakdown, MissedCardStats, MissRateTrendPoint, DateRangeDays,
@@ -220,6 +221,88 @@ export type ExplainErrorCode = 'offline' | 'sign_in' | 'daily_limit' | 'needs_up
 export type ExplainCardOutcome =
     | { ok: true; result: CardExplanation; cached: boolean }
     | { ok: false; code: ExplainErrorCode };
+
+/** Question bank (SEKEL-172). */
+export interface GeneratedQuestion {
+    stem: string;
+    choices: string[];
+    correct_index: number;
+    explanation: string;
+    rationales: string[];
+    difficulty: 'easy' | 'medium' | 'hard';
+    chunk_id: number | null;
+    system: string | null;
+    concept: string | null;
+}
+
+export interface GenerateQuestionsPayload {
+    chunks: Array<{ id: number; text: string }>;
+    count: number;
+    locale: string;
+    depth?: 'essential' | 'detailed';
+    /** The primary exam: generated questions may be tagged with one of its systems. */
+    examKey?: string | null;
+    /** Stems already generated for this material ("Generate more"). */
+    avoid?: string[];
+}
+
+export type GenerateQuestionsOutcome =
+    | { ok: true; questions: GeneratedQuestion[]; dropped: number }
+    | { ok: false; code: ExplainErrorCode };
+
+export type QuestionPool = 'all' | 'unseen' | 'incorrect' | 'flagged';
+
+export interface BuildBlockOptions {
+    deckIds?: string[] | null;
+    systemKeys?: string[] | null;
+    pool?: QuestionPool;
+    limit: number;
+}
+
+export interface QuestionBankSummary {
+    active: number;
+    drafts: number;
+    seen: number;
+    flagged: number;
+    byDeck: Array<{ deckId: string; deckName: string; total: number; unseen: number; incorrect: number }>;
+    bySystem: Array<{ systemKey: string; label: string; total: number; unseen: number }>;
+}
+
+export interface QuestionAttemptHistoryRow {
+    questionId: string;
+    correct: boolean;
+    mode: 'tutor' | 'exam' | 'pretest';
+    timeMs: number | null;
+    createdAt: string;
+    deckId: string | null;
+    deckName: string | null;
+    systemKey: string | null;
+    systemLabel: string | null;
+}
+
+export interface RelatedCardHit {
+    noteId: string;
+    deckId: string;
+    deckName: string;
+    snippet: string;
+    cardIds: string[];
+    suspendedCardIds: string[];
+    score: number;
+}
+
+interface ElectronQuestions {
+    generate: (payload: GenerateQuestionsPayload) => Promise<GenerateQuestionsOutcome>;
+    save: (userId: string, questions: QuestionInsert[]) => Promise<Question[]>;
+    list: (userId: string, status: 'draft' | 'active') => Promise<Question[]>;
+    acceptDrafts: (userId: string, ids: string[], deckId: string) => Promise<number>;
+    delete: (userId: string, ids: string[]) => Promise<number>;
+    setFlag: (userId: string, id: string, flagged: boolean) => Promise<boolean>;
+    buildBlock: (userId: string, opts: BuildBlockOptions) => Promise<Question[]>;
+    recordAttempts: (userId: string, attempts: QuestionAttemptInsert[]) => Promise<QuestionAttempt[]>;
+    summary: (userId: string) => Promise<QuestionBankSummary>;
+    history: (userId: string, days: number | null) => Promise<QuestionAttemptHistoryRow[]>;
+    findRelatedCards: (userId: string, questionId: string) => Promise<RelatedCardHit[]>;
+}
 
 export interface AIProgress {
     phase: 'chunking' | 'generating' | 'refining' | 'done';
@@ -812,6 +895,7 @@ interface ElectronAPI {
     db: ElectronDB;
     obs: ElectronObs;
     yield: ElectronYield;
+    questions: ElectronQuestions;
     backup: ElectronBackup;
     cloudBackup: ElectronCloudBackup;
     sync: ElectronSync;

@@ -7,7 +7,7 @@ import {
     FLAG_ORDER, answerHighlightTerms, assessDrafts, sortFlaggedFirst, splitListIntoCloze,
     type DraftFlag, type SplitDraft,
 } from '../../lib/draftQuality';
-import { isTypingTarget } from '../../lib/shortcuts';
+import { isHiddenSubtree, isTypingTarget } from '../../lib/shortcuts';
 import { sanitize } from '../../lib/sanitize';
 import { Button, Select } from '../UI';
 import SourcePanel from '../Source/SourcePanel';
@@ -60,6 +60,7 @@ export default function DraftReview({
     const [editing, setEditing] = useState<{ id: string; front: string; back: string } | null>(null);
     const [openSource, setOpenSource] = useState<string | null>(null);
     const rowRefs = useRef(new Map<string, HTMLLIElement>());
+    const rootRef = useRef<HTMLDivElement>(null);
 
     const ordered = useMemo(
         () => [...drafts].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)),
@@ -157,6 +158,8 @@ export default function DraftReview({
             if (e.ctrlKey || e.metaKey || e.altKey) return;
             if (editing || isTypingTarget(e.target) || isTypingTarget(document.activeElement)) return;
             if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+            // The Generate page stays mounted (hidden) on other pages: its review must not take their keys.
+            if (isHiddenSubtree(rootRef.current)) return;
             const move = (delta: number) => {
                 if (visible.length === 0) return;
                 const i = Math.min(Math.max(cursorIndex + delta, 0), visible.length - 1);
@@ -189,7 +192,7 @@ export default function DraftReview({
     ], [deckOptions, onCreateDeck, t]);
 
     return (
-        <div className="draft-review" data-testid="draft-review">
+        <div className="draft-review" data-testid="draft-review" ref={rootRef}>
             <div className="draft-review__toolbar">
                 <label className="draft-review__check-all">
                     <input

@@ -16,6 +16,11 @@ vi.mock('../hooks/useDrafts', () => ({
     useDrafts: () => ({ data: [], isFetching: false }),
 }));
 vi.mock('../components/Drafts/DraftReviewContainer', () => ({ default: () => null }));
+vi.mock('../components/Questions/QuestionDraftReviewContainer', () => ({ default: () => null }));
+vi.mock('../hooks/useQuestions', () => ({
+    useQuestionDrafts: () => ({ data: [] }),
+    useSaveQuestions: () => ({ mutateAsync: vi.fn(async () => []) }),
+}));
 vi.mock('../hooks/useDecks', () => ({ useDecks: () => ({ data: [] }) }));
 vi.mock('../hooks/useExamProfile', () => ({ useExamProfile: () => ({ data: null }) }));
 vi.mock('../components/Deck/DeckEditor', () => ({ default: () => null }));
@@ -140,10 +145,31 @@ describe('AICardGenerator saves the run as source-linked drafts (SEKEL-165)', ()
     });
 
     it('defaults to a small batch of 20 cards', () => {
-        render(<AICardGenerator {...baseProps} estimatedCardCount={300} />);
+        render(<AICardGenerator {...baseProps} estimatedCardCount={300} defaultFormats={['basic']} />);
         fireEvent.click(screen.getByText('ai.generate_button'));
         const call = (window as unknown as { electronAPI: { generateCardsFromContext: { mock: { calls: unknown[][] } } } })
             .electronAPI.generateCardsFromContext.mock.calls[0];
         expect(call[2]).toBe(20);
+    });
+});
+
+describe('AICardGenerator questions only (SEKEL-172)', () => {
+    it('writes questions and no cards when only "Questions (MCQ)" was picked', async () => {
+        const generate = vi.fn(async () => ({ ok: true, questions: [], dropped: 0 }));
+        (window as unknown as { electronAPI: Record<string, unknown> }).electronAPI.questions = { generate };
+        render(
+            <AICardGenerator
+                {...baseProps}
+                autoStart
+                defaultFormats={[]}
+                defaultIncludeQuestions
+                initialQuestionCount={5}
+                contextChunks={[{ id: 1, text: 'Insulin is secreted by beta cells.' }]}
+            />,
+        );
+        await act(async () => { await Promise.resolve(); });
+        expect(generate).toHaveBeenCalledWith(expect.objectContaining({ count: 5, chunks: [{ id: 1, text: 'Insulin is secreted by beta cells.' }] }));
+        const cards = (window as unknown as { electronAPI: { generateCardsFromContext: { mock: { calls: unknown[] } } } }).electronAPI.generateCardsFromContext;
+        expect(cards.mock.calls).toHaveLength(0);
     });
 });

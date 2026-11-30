@@ -94,3 +94,16 @@ export function isTypingTarget(target: EventTarget | null): boolean {
     const tag = el.tagName;
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || isRichTextTarget(el);
 }
+
+/**
+ * Whether `el` is inside a subtree hidden with an inline `display: none` —
+ * e.g. the always-mounted Generate page (AppLayout keeps it in the DOM so a
+ * run survives navigation). Screens with document-level key handlers use it
+ * so they don't act on keys while another page is showing (SEKEL-172).
+ */
+export function isHiddenSubtree(el: Element | null): boolean {
+    for (let n: Element | null = el; n; n = n.parentElement) {
+        if ((n as HTMLElement).style?.display === 'none') return true;
+    }
+    return false;
+}

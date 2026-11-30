@@ -3,7 +3,9 @@ import { useSearchParams } from 'react-router-dom';
 import { Loader, FileText, CheckCircle, AlertCircle, Trash2, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import DocumentUpload from './DocumentUpload';
-import AICardGenerator, { ALL_CARD_FORMATS, DEFAULT_GENERATION_COUNT, MAX_GENERATION_COUNT } from './AICardGenerator';
+import AICardGenerator, {
+    ALL_CARD_FORMATS, DEFAULT_GENERATION_COUNT, DEFAULT_QUESTION_COUNT, MAX_GENERATION_COUNT, MAX_QUESTION_COUNT,
+} from './AICardGenerator';
 import { GenerationScreen } from './GenerationProgress';
 import { Button, Input, YouTubeIcon, useToast, ErrorBoundary } from '../UI';
 import { useDocsWorkStore } from '../../stores/docsWorkStore';
@@ -57,6 +59,9 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
     // them post-generation via the collapsed settings panel and generate more.
     const [selectedFormats, setSelectedFormats] = useState<Set<CardFormat>>(new Set(ALL_CARD_FORMATS));
     const [cardCount, setCardCount] = useState<number>(DEFAULT_CARD_COUNT);
+    // Question-bank MCQs (SEKEL-172), alongside or instead of cards.
+    const [includeQuestions, setIncludeQuestions] = useState(false);
+    const [questionCount, setQuestionCount] = useState<number>(DEFAULT_QUESTION_COUNT);
 
     const toggleFormat = (fmt: CardFormat) => {
         setSelectedFormats(prev => {
@@ -231,7 +236,7 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
 
     const handleGenerateClick = async () => {
         const completed = files.filter(f => f.status === 'success');
-        if (completed.length === 0 || selectedFormats.size === 0 || cardCount <= 0) return;
+        if (completed.length === 0 || (selectedFormats.size === 0 && !includeQuestions) || cardCount <= 0) return;
         await runAnalyze(completed);
     };
 
@@ -245,6 +250,8 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
         setPhase('upload');
         setSelectedFormats(new Set(ALL_CARD_FORMATS));
         setCardCount(DEFAULT_CARD_COUNT);
+        setIncludeQuestions(false);
+        setQuestionCount(DEFAULT_QUESTION_COUNT);
     };
 
     // Restrict to content-classified chapter sections when the chunker
@@ -293,6 +300,8 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
                     autoStart
                     defaultFormats={Array.from(selectedFormats) as AIGenerationOptions['cardFormats']}
                     initialCardCount={cardCount}
+                    defaultIncludeQuestions={includeQuestions}
+                    initialQuestionCount={questionCount}
                     onCancel={handleRestart}
                     loadingNote={skippedNote}
                 />
@@ -361,9 +370,35 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
                                         </button>
                                     );
                                 })}
+                                <button
+                                    type="button"
+                                    className={`ai-format-pill ai-format-pill--questions${includeQuestions ? ' ai-format-pill--active' : ''}`}
+                                    onClick={() => setIncludeQuestions((v) => !v)}
+                                    aria-pressed={includeQuestions}
+                                    title={t('questions.format_tip')}
+                                    data-testid="preflight-format-questions"
+                                >
+                                    {t('questions.format_pill')}
+                                </button>
                             </div>
                             <p className="preflight-settings__hint">{t('ai.preflight_formats_hint')}</p>
                         </div>
+
+                        {includeQuestions && (
+                            <div className="preflight-settings__section">
+                                <Input
+                                    type="number"
+                                    label={t('questions.to_generate')}
+                                    min={1}
+                                    max={MAX_QUESTION_COUNT}
+                                    value={questionCount}
+                                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                                        setQuestionCount(Math.max(1, Math.min(MAX_QUESTION_COUNT, Number(e.target.value) || 1)))}
+                                    data-testid="preflight-question-count"
+                                />
+                                <p className="preflight-settings__hint">{t('questions.preflight_hint')}</p>
+                            </div>
+                        )}
                     </aside>
 
                     {/* Right column — upload zone + file list + Generate CTA */}
@@ -421,11 +456,11 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
                             <Button
                                 variant="primary"
                                 onClick={handleGenerateClick}
-                                disabled={isProcessing || completedCount === 0 || selectedFormats.size === 0 || cardCount <= 0}
+                                disabled={isProcessing || completedCount === 0 || (selectedFormats.size === 0 && !includeQuestions) || cardCount <= 0}
                                 icon={<Sparkles size={16} />}
                                 title={
                                     completedCount === 0 ? t('ai.preflight_need_files')
-                                    : selectedFormats.size === 0 ? t('ai.preflight_need_formats')
+                                    : selectedFormats.size === 0 && !includeQuestions ? t('ai.preflight_need_formats')
                                     : undefined
                                 }
                             >

@@ -462,3 +462,36 @@ describe('review confidence (SEKEL-168)', () => {
             .rejects.toThrow(/reviews_confidence_check/);
     });
 });
+
+describe('question bank (SEKEL-172)', () => {
+    it('hello lists every synced table, so clients know they can push the new ones', async () => {
+        const u = await newUser();
+        const hello = await rpc<{ tables: string[]; version: number }>(pg, u, 'sync_hello_v1', []);
+        expect(hello.version).toBe(1);
+        expect([...hello.tables].sort()).toEqual(SYNC_TABLES.map((t) => t.name).sort());
+    });
+
+    it('pushes, pulls and tombstones questions and attempts, owner-only', async () => {
+        const a = await newUser();
+        const b = await newUser();
+        const ids = await seedLibrary(a);
+        const qid = randomUUID();
+        const aid = randomUUID();
+        const question = {
+            id: qid, deck_id: ids.deck, status: 'active', stem: 'Q?', choices: ['a', 'b', 'c', 'd'], correct_index: 2,
+            explanation: 'because', rationales: ['1', '2', '3', '4'], difficulty: 'easy', concept: 'c', exam_key: null,
+            system_key: null, tags: [], flagged: false, source_doc_name: null, source_ref: null, source_excerpt: null,
+            created_at: T0, updated_at: T0, client_changed_at: T0,
+        };
+        const attempt = { id: aid, question_id: qid, chosen_index: 2, correct: true, time_ms: 1000, mode: 'exam', block_id: randomUUID(), created_at: T0, client_changed_at: T0 };
+        // Child before parent on purpose: FKs are deferred.
+        const res = await push(a, { upserts: { question_attempts: [attempt], questions: [question] } });
+        expect(res.upserted).toBe(2);
+        const pulled = await pull(a);
+        expect(pulled.changes.map((c) => c.t)).toEqual(expect.arrayContaining(['questions', 'question_attempts']));
+        expect((await pull(b)).changes).toEqual([]);
+        await push(a, { deletes: { questions: [{ id: qid, at: at(5) }] } });
+        const { rows } = await pg.query<{ deleted_at: string | null }>('select deleted_at from public.questions where id = $1', [qid]);
+        expect(rows[0].deleted_at).not.toBeNull();
+    });
+});

@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Inbox, Sparkles, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDrafts, draftKeys } from '../../hooks/useDrafts';
+import { useQuestionDrafts } from '../../hooks/useQuestions';
 import { useAuthStore } from '../../stores/authStore';
 import { useAppNavigation } from '../../hooks/useAppNavigation';
 import { clearDrafts } from '../../lib/draftQueries';
@@ -23,6 +24,8 @@ export default function DraftsPage() {
     const { data: drafts = [], isLoading } = useDrafts();
     const [confirmClear, setConfirmClear] = useState(false);
     const { goToDocuments } = useAppNavigation();
+    const navigate = useNavigate();
+    const { data: questionDrafts = [] } = useQuestionDrafts();
 
     const handleClear = async () => {
         if (!confirmClear) { setConfirmClear(true); return; }
@@ -55,6 +58,16 @@ export default function DraftsPage() {
             <p className="drafts-page-description text-muted">
                 {t('drafts.page_description')}
             </p>
+
+            {/* AI-written questions are reviewed in the question bank (SEKEL-172). */}
+            {questionDrafts.length > 0 && (
+                <div className="drafts-question-note" data-testid="drafts-question-note">
+                    <span>{t('questions.drafts_waiting', { count: questionDrafts.length })}</span>
+                    <Button variant="secondary" size="sm" onClick={() => navigate('/questions?tab=drafts')}>
+                        {t('questions.review_drafts_cta', { count: questionDrafts.length })}
+                    </Button>
+                </div>
+            )}
 
             {isLoading ? (
                 <div className="drafts-loading">{t('common.loading')}</div>

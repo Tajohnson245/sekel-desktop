@@ -19,14 +19,26 @@ export interface OutboxEntry {
     attempts: number;
 }
 
+/**
+ * SQL that leaves out entries of tables the server doesn't have yet (gated
+ * tables, see tables.ts). Names come from the static table list, never input.
+ */
+function skipSql(skip: readonly string[]): string {
+    const names = skip.filter((n) => (SYNC_TABLE_NAMES as readonly string[]).includes(n));
+    return names.length === 0 ? '' : ` AND table_name NOT IN (${names.map((n) => `'${n}'`).join(', ')})`;
+}
+
 const RANK_SQL = `CASE table_name ${SYNC_TABLE_NAMES.map((n, i) => `WHEN '${n}' THEN ${i}`).join(' ')} ELSE 99 END`;
 
-/** Next entries for a user: deletes first, then upserts parents-first. */
-export function readOutbox(db: Database.Database, userId: string, limit: number): OutboxEntry[] {
+/**
+ * Next entries for a user: deletes first, then upserts parents-first.
+ * `skip`: tables the server can't take yet; their entries stay queued.
+ */
+export function readOutbox(db: Database.Database, userId: string, limit: number, skip: readonly string[] = []): OutboxEntry[] {
     return db.prepare(`
         SELECT rowid, table_name, row_id, user_id, op, changed_at, attempts
           FROM sync_outbox
-         WHERE user_id = ? AND attempts < ${MAX_ATTEMPTS}
+         WHERE user_id = ? AND attempts < ${MAX_ATTEMPTS}${skipSql(skip)}
          ORDER BY CASE op WHEN 'delete' THEN 0 ELSE 1 END, ${RANK_SQL}, rowid
          LIMIT ?
     `).all(userId, limit) as OutboxEntry[];
@@ -57,11 +69,12 @@ export function retryParked(db: Database.Database, userId: string): number {
     return db.prepare(`UPDATE sync_outbox SET attempts = 0 WHERE user_id = ? AND attempts >= ${MAX_ATTEMPTS}`).run(userId).changes;
 }
 
-export function countOutbox(db: Database.Database, userId: string): { pending: number; failed: number; lastError: string | null } {
+/** Queue counts; entries of `skip` tables (waiting for the server) aren't counted. */
+export function countOutbox(db: Database.Database, userId: string, skip: readonly string[] = []): { pending: number; failed: number; lastError: string | null } {
     const r = db.prepare(`
         SELECT SUM(attempts < ${MAX_ATTEMPTS}) AS pending, SUM(attempts >= ${MAX_ATTEMPTS}) AS failed,
                (SELECT last_error FROM sync_outbox WHERE user_id = ? AND attempts >= ${MAX_ATTEMPTS} AND last_error IS NOT NULL LIMIT 1) AS last_error
-          FROM sync_outbox WHERE user_id = ?
+          FROM sync_outbox WHERE user_id = ?${skipSql(skip)}
     `).get(userId, userId) as { pending: number | null; failed: number | null; last_error: string | null };
     return { pending: r.pending ?? 0, failed: r.failed ?? 0, lastError: r.last_error };
 }
@@ -81,6 +94,8 @@ const ALL_ROWS: Record<SyncTableName, string> = {
     card_classifications: `SELECT 'card_classifications' AS t, card_id || ':' || exam_id AS k, user_id AS u, MAX(classified_at) AS c
                              FROM card_classifications WHERE user_id = ? GROUP BY card_id, exam_id`,
     time_travel_log: `SELECT 'time_travel_log' AS t, sync_id AS k, user_id AS u, triggered_at AS c FROM time_travel_log WHERE user_id = ? AND sync_id IS NOT NULL`,
+    questions: `SELECT 'questions' AS t, id AS k, user_id AS u, updated_at AS c FROM questions WHERE user_id = ?`,
+    question_attempts: `SELECT 'question_attempts' AS t, id AS k, user_id AS u, created_at AS c FROM question_attempts WHERE user_id = ?`,
 };
 
 const NOW_SQL = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`;

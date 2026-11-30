@@ -5,6 +5,11 @@ export interface HelloResult {
     server_time: string;
     max_seq: number;
     version: number;
+    /**
+     * The synced tables this server has (SEKEL-172). Absent on servers from
+     * before it: those have exactly the base tables (tables.ts).
+     */
+    tables?: string[];
 }
 
 export interface PushPayload {
