@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { getDb } from './index';
 import { logDeckDeletion, logNoteDeletion, logAllNotesInDeckDeletion, logAllDecksDeletion } from '../backup/deletionLog';
 import { getRetrievability } from '../../lib/fsrs';
+import { computeRetentionByMaturity, type RetentionReviewRow } from '../../lib/retentionStats';
 import { daysUntilExamLocal } from '../../lib/planMath';
 import { localDateKey, localWeekKey } from '../../lib/localDate';
 import { prunePlanDeckScopes } from './planDeckScope';
@@ -533,31 +534,37 @@ export function fetchCardCountsByMaturity(userId: string, deckId?: string): Card
     };
 }
 
+/**
+ * True retention by maturity (last `days` days), counted the Anki way through
+ * lib/retentionStats — the same implementation the true-retention-vs-target
+ * card uses (SEKEL-163): review-state cards only, first review per card per
+ * local day, pass = anything but Again.
+ */
 export function fetchRetentionByMaturity(userId: string, days = 30): RetentionByMaturity {
     const since = new Date();
     since.setDate(since.getDate() - days);
 
-    type Row = { rating: string; scheduled_days: number };
+    // Young / mature is the interval going INTO the review (the previous
+    // review's scheduled_days): a failed review sets scheduled_days to 0, and
+    // splitting on that moved every mature lapse into "young".
+    const sinceIso = since.toISOString();
     const rows = getDb().prepare(`
-        SELECT r.rating, r.scheduled_days
-        FROM reviews r
-        WHERE r.user_id = ? AND r.review_time >= ? AND r.state_before = 'review'
-    `).all(userId, since.toISOString()) as Row[];
+        WITH card_reviews AS (
+            SELECT r.card_id, r.review_time, r.rating, r.state_before, r.scheduled_days,
+                   LAG(r.scheduled_days) OVER (PARTITION BY r.card_id ORDER BY r.review_time) AS prev_ivl
+            FROM reviews r
+            WHERE r.user_id = ? AND r.card_id IN (
+                SELECT card_id FROM reviews
+                WHERE user_id = ? AND review_time >= ? AND state_before = 'review'
+            )
+        )
+        SELECT card_id, review_time, rating, state_before,
+               COALESCE(prev_ivl, scheduled_days) AS interval_days
+        FROM card_reviews
+        WHERE review_time >= ? AND state_before = 'review'
+    `).all(userId, userId, sinceIso, sinceIso) as RetentionReviewRow[];
 
-    const young = rows.filter(r => r.scheduled_days < 21);
-    const mature = rows.filter(r => r.scheduled_days >= 21);
-
-    const calcRetention = (list: Row[]): number | null => {
-        if (list.length === 0) return null;
-        const pass = list.filter(r => r.rating !== 'again').length;
-        return Math.round((pass / list.length) * 100);
-    };
-
-    return {
-        youngRetention: calcRetention(young),
-        matureRetention: calcRetention(mature),
-        overallRetention: calcRetention(rows),
-    };
+    return computeRetentionByMaturity(rows);
 }
 
 // ── Cards ─────────────────────────────────────────────────────────────────────

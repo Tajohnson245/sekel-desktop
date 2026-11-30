@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { useProfileStore } from './profileStore';
 import { getUiValue, readLocal, setUiValue, writeLocal } from '../lib/uiState';
+import { clampTargetRetention, DEFAULT_TARGET_RETENTION, setDesiredRetention } from '../lib/fsrs';
 
 /**
  * Display preferences. They follow the user between computers through
@@ -9,6 +10,18 @@ import { getUiValue, readLocal, setUiValue, writeLocal } from '../lib/uiState';
  */
 const MINIMAL_STUDY_VIEW_KEY = 'sekel-minimal-study-view';
 const SPACE_GRADES_GOOD_KEY = 'sekel-space-grades-good';
+const DESIRED_RETENTION_KEY = 'sekel-desired-retention';
+
+/**
+ * Desired retention lives in user_profiles.ui_state.desired_retention (no new
+ * column — SEKEL-163), mirrored in localStorage. Pushed into lib/fsrs so every
+ * scheduling call uses it.
+ */
+function initialRetention(): number {
+    const raw = readLocal(DESIRED_RETENTION_KEY);
+    const value = raw === null ? DEFAULT_TARGET_RETENTION : clampTargetRetention(Number(raw));
+    return setDesiredRetention(value);
+}
 
 interface UiPrefsState {
     /** Hide the study session chrome (footer stats + shortcut hints + the
@@ -19,6 +32,9 @@ interface UiPrefsState {
      *  (Anki parity). Off: Space toggles the answer. Default on. */
     spaceGradesGood: boolean;
     setSpaceGradesGood: (value: boolean) => void;
+    /** FSRS desired retention, 0.80–0.95 (default 0.90). Future intervals only. */
+    desiredRetention: number;
+    setDesiredRetention: (value: number) => void;
 }
 
 export const useUiPrefsStore = create<UiPrefsState>((set) => ({
@@ -33,6 +49,13 @@ export const useUiPrefsStore = create<UiPrefsState>((set) => ({
         writeLocal(SPACE_GRADES_GOOD_KEY, value ? '1' : '0');
         setUiValue('space_grades_good', undefined, value);
         set({ spaceGradesGood: value });
+    },
+    desiredRetention: initialRetention(),
+    setDesiredRetention: (value) => {
+        const next = setDesiredRetention(value);
+        writeLocal(DESIRED_RETENTION_KEY, String(next));
+        setUiValue('desired_retention', undefined, next);
+        set({ desiredRetention: next });
     },
 }));
 
@@ -49,5 +72,13 @@ useProfileStore.subscribe((state, prev) => {
     if (typeof spaceGood === 'boolean' && spaceGood !== current.spaceGradesGood) {
         writeLocal(SPACE_GRADES_GOOD_KEY, spaceGood ? '1' : '0');
         useUiPrefsStore.setState({ spaceGradesGood: spaceGood });
+    }
+    const retention = getUiValue('desired_retention');
+    if (typeof retention === 'number') {
+        const next = setDesiredRetention(retention);
+        if (next !== current.desiredRetention) {
+            writeLocal(DESIRED_RETENTION_KEY, String(next));
+            useUiPrefsStore.setState({ desiredRetention: next });
+        }
     }
 });

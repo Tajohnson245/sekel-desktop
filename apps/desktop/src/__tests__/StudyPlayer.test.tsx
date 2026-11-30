@@ -41,7 +41,7 @@ vi.mock('../stores/authStore', () => ({
 }));
 // Mutable per test: profile timer settings and the study UI prefs.
 const profile = { show_timer: false, auto_advance_on_timeout: false, max_answer_seconds: 60 };
-const uiPrefs = { minimalStudyView: true, spaceGradesGood: true };
+const uiPrefs = { minimalStudyView: true, spaceGradesGood: true, desiredRetention: 0.9 };
 vi.mock('../stores/profileStore', () => ({
     useProfileStore: () => ({ profile }),
 }));
@@ -118,7 +118,7 @@ async function rateCurrent(key = '3') {
 beforeEach(() => {
     vi.clearAllMocks();
     Object.assign(profile, { show_timer: false, auto_advance_on_timeout: false, max_answer_seconds: 60 });
-    Object.assign(uiPrefs, { minimalStudyView: true, spaceGradesGood: true });
+    Object.assign(uiPrefs, { minimalStudyView: true, spaceGradesGood: true, desiredRetention: 0.9 });
 });
 const revealed = () => screen.getByTestId('card-front').getAttribute('data-revealed') === 'true';
 afterEach(() => cleanup());
@@ -231,6 +231,14 @@ describe('StudyPlayer grading (SEKEL-159)', () => {
         expect(accuracy.textContent).toContain('session accuracy');
         expect(accuracy.getAttribute('title')).toMatch(/not long-term retention/);
         expect(screen.queryByText(/optimal/)).toBeNull();
+    });
+
+    it('shows the desired retention from settings on the scheduler chip', async () => {
+        uiPrefs.minimalStudyView = false;
+        uiPrefs.desiredRetention = 0.95;
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        expect(screen.getByTestId('fsrs-chip').textContent).toBe('FSRS · 95% target');
     });
 });
 
