@@ -10,6 +10,7 @@ import { useAppNavigation } from '../../hooks/useAppNavigation';
 import { useDeckEditor } from '../../contexts/DeckEditorContext';
 import { Button, Loader, Modal, useToast } from '../UI';
 import ImportAnkiButton from './ImportAnkiButton';
+import GetStartedEmptyState from '../Onboarding/GetStartedEmptyState';
 import { useAuthStore } from '../../stores/authStore';
 import type { Deck } from '../../lib/types';
 import type { DeckStats } from '../../lib/queries';
@@ -352,7 +353,7 @@ export default function DeckList() {
                         })}
                     </p>
                 </div>
-                <div className="header-actions">
+                <div className="header-actions" data-tour-id="decks-create-actions">
                     {!isDeleteMode ? (
                         <>
                             {decks.length > 0 && (
@@ -385,11 +386,15 @@ export default function DeckList() {
             </div>
 
             {decks.length === 0 ? (
-                <div className="empty-v2" data-testid="empty-decks">
-                    <p className="empty-v2__line">{t('decks.no_decks')}</p>
-                    <Button variant="primary" size="lg" onClick={openDeckEditor} icon={<Plus size={16} />}>
-                        {t('decks.create_deck')}
-                    </Button>
+                <div data-testid="empty-decks">
+                    {/* Three ways to a first review (SEKEL-166), plus the blank deck. */}
+                    <GetStartedEmptyState surface="decks" />
+                    <p className="deck-empty-blank">
+                        {t('getStarted.blank_deck_prefix')}{' '}
+                        <button type="button" className="deck-empty-blank__link" onClick={openDeckEditor}>
+                            {t('decks.create_deck')}
+                        </button>
+                    </p>
                 </div>
             ) : (
                 <>

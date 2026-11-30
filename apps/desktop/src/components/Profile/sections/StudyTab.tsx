@@ -13,6 +13,7 @@ import { isExamDateSet, EXAM_DATE_SENTINEL } from '../../../lib/queries';
 import { ExamOnboardingModal } from '../../ExamOnboarding/ExamOnboardingModal';
 import { useUiPrefsStore } from '../../../stores/uiPrefsStore';
 import { RetentionTargetSetting } from './RetentionTargetSetting';
+import { StudyPlanSetting } from './StudyPlanSetting';
 
 /** Bounds for the per-card time limit (seconds). */
 const MIN_ANSWER_SECONDS = 10;
@@ -491,6 +492,9 @@ export function StudyTab() {
                         </div>
                     ) : null}
                 </div>
+
+                {/* When and where you study — the if-then plan (SEKEL-166) */}
+                <StudyPlanSetting />
 
                 {/* Notification Reminders */}
                 <div className="profile-field profile-field--full">

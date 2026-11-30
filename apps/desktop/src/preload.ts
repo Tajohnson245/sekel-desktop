@@ -54,7 +54,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
 
     notify: {
-        configure: (config: { userId: string; enabled: boolean; reminderTimes: string[] }) =>
+        configure: (config: { userId: string; enabled: boolean; reminderTimes: string[]; planCue?: { cue: string | null; cueText: string | null } | null }) =>
             ipcRenderer.invoke('notify:configure', config),
         streak: (userId: string) => ipcRenderer.invoke('notify:streak', userId),
         thresholdShift: (userId: string) => ipcRenderer.invoke('notify:threshold-shift', userId),
@@ -137,6 +137,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
         saveDrafts:            (userId: string, drafts: unknown) => ipcRenderer.invoke('db:saveDrafts', userId, drafts),
         deleteDrafts:          (userId: string, ids: string[]) => ipcRenderer.invoke('db:deleteDrafts', userId, ids),
         acceptDrafts:          (userId: string, ids: string[], deckId: string) => ipcRenderer.invoke('db:acceptDrafts', userId, ids, deckId),
+        createSampleDeck:      (userId: string, sampleId: string, language: string) => ipcRenderer.invoke('db:createSampleDeck', userId, sampleId, language),
         fetchNoteSource:       (noteId: string) => ipcRenderer.invoke('db:fetchNoteSource', noteId),
         // Export
         exportDeck:            (deckId: string, userId: string) => ipcRenderer.invoke('db:exportDeck', deckId, userId),

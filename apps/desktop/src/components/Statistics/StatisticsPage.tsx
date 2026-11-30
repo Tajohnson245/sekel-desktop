@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { BarChart3 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { useReviewHistory } from '../../hooks/useSessions';
 import {
@@ -10,6 +11,8 @@ import {
     useMissRateTrend,
 } from '../../hooks/useStatistics';
 import { useExamProfile } from '../../hooks/useExamProfile';
+import { useDecks } from '../../hooks/useDecks';
+import { useAppNavigation } from '../../hooks/useAppNavigation';
 import {
     TodaySummaryCard,
     CardCountsPieChart,
@@ -17,7 +20,7 @@ import {
     ReviewHeatmap,
     MissRateTrendChart,
 } from '@sekel/components';
-import { Tabs, TabList, Tab, TabPanel, Select } from '../UI';
+import { Tabs, TabList, Tab, TabPanel, Select, Button } from '../UI';
 import { MissedTopicsBreakdown } from './MissedTopicsBreakdown';
 import { TrueRetentionCard } from './TrueRetentionCard';
 import { DueForecastPanel } from './DueForecastPanel';
@@ -45,13 +48,36 @@ export default function StatisticsPage() {
     const { data: todaySummary } = useTodaySummary(userId);
     const { data: cardCounts } = useCardCountsByMaturity(userId);
     const { data: retention } = useRetentionByMaturity(userId);
-    const { data: reviewHistory = [] } = useReviewHistory(userId);
+    const { data: reviewHistory = [], isSuccess: historyLoaded } = useReviewHistory(userId);
+    const { data: decks = [] } = useDecks();
+    const { goToStudyHub, goToDecks } = useAppNavigation();
     const { data: missedCardData, isLoading: isMissedLoading } = useMissedCardStats(userId, examKey, cardDateRange);
     const { data: missRateTrendData = [] } = useMissRateTrend(userId, reviewDateRange);
 
     function parseDateRange(value: string): DateRangeDays {
         if (value === 'all') return null;
         return Number(value) as DateRangeDays;
+    }
+
+    // Nothing reviewed yet (SEKEL-166): say when stats will appear and offer
+    // the way there, instead of a page of empty charts.
+    if (historyLoaded && reviewHistory.length === 0) {
+        const hasDecks = decks.length > 0;
+        return (
+            <div className="statistics-page" data-tour-id="statistics-page">
+                <div className="page-header">
+                    <h2>{t('stats.title')}</h2>
+                </div>
+                <div className="stats-empty-state" data-testid="stats-empty">
+                    <BarChart3 size={40} aria-hidden className="stats-empty-state__icon" />
+                    <h3>{t('stats.empty_title')}</h3>
+                    <p>{t('stats.empty_desc')}</p>
+                    <Button variant="primary" onClick={() => (hasDecks ? goToStudyHub() : goToDecks())} data-testid="stats-empty-cta">
+                        {hasDecks ? t('stats.empty_cta_study') : t('stats.empty_cta_decks')}
+                    </Button>
+                </div>
+            </div>
+        );
     }
 
     return (

@@ -39,44 +39,42 @@ export interface TourStep {
     precondition?: (ctx: TourContext) => boolean;
 }
 
+/**
+ * Every spotlight step. The first-run tour uses only FIRST_RUN_STEP_IDS; the
+ * rest belong to the per-feature unlock tours (FEATURE_TOUR_STEP_IDS).
+ */
 export const TOUR_STEPS: TourStep[] = [
+    // ── First run (SEKEL-166): three steps to a first review ────────────────
     {
-        id: 'dashboard-hero',
+        id: 'today-cta',
         route: { kind: 'dashboard' },
-        targetSelector: '[data-tour-id="dashboard-hero-row"]',
+        targetSelector: '[data-tour-id="today-cta"]',
+        precondition: (c) => c.hasDecks,
     },
+    {
+        // No decks yet: point at the empty state's import / generate / sample actions.
+        id: 'get-started',
+        route: { kind: 'dashboard' },
+        targetSelector: '[data-tour-id="get-started"]',
+        precondition: (c) => !c.hasDecks,
+    },
+    {
+        id: 'create-cards',
+        route: { kind: 'decks' },
+        targetSelector: '[data-tour-id="decks-create-actions"]',
+    },
+    {
+        id: 'command-palette',
+        route: { kind: 'dashboard' },
+        targetSelector: '[data-tour-id="sidebar-palette"]',
+    },
+
+    // ── Feature unlock tours ────────────────────────────────────────────────
     {
         id: 'dashboard-intelligence',
         route: { kind: 'dashboard' },
         targetSelector: '[data-tour-id="dashboard-intelligence"]',
         precondition: (c) => c.hasIntelligence,
-    },
-    {
-        id: 'dashboard-plan-overview',
-        route: { kind: 'dashboard' },
-        targetSelector: '[data-tour-id="dashboard-plan-overview"]',
-    },
-    {
-        id: 'dashboard-deck-health',
-        route: { kind: 'dashboard' },
-        targetSelector: '[data-tour-id="dashboard-deck-health"]',
-        precondition: (c) => c.hasDecks,
-    },
-    {
-        id: 'dashboard-exam-readiness',
-        route: { kind: 'dashboard' },
-        targetSelector: '[data-tour-id="dashboard-exam-readiness"]',
-        precondition: (c) => c.hasExamReadiness,
-    },
-    {
-        id: 'dashboard-quick-actions',
-        route: { kind: 'dashboard' },
-        targetSelector: '[data-tour-id="dashboard-quick-actions"]',
-    },
-    {
-        id: 'documents-upload',
-        route: { kind: 'documents' },
-        targetSelector: '[data-tour-id="documents-upload-zone"]',
     },
     {
         id: 'plan-targets',
@@ -102,49 +100,31 @@ export const TOUR_STEPS: TourStep[] = [
         targetSelector: '[data-tour-id="plan-system-coverage"]',
         precondition: (c) => c.hasSystemCoverage,
     },
-    {
-        id: 'decks',
-        route: { kind: 'decks' },
-        precondition: (c) => c.hasDecks,
-    },
-    {
-        id: 'image-occlusion',
-        route: { kind: 'imageOcclusion' },
-        targetSelector: '[data-tour-id="occlusion-canvas"]',
-    },
-    {
-        id: 'drafts',
-        route: { kind: 'drafts' },
-    },
-    {
-        id: 'statistics',
-        route: { kind: 'statistics' },
-        targetSelector: '[data-tour-id="statistics-page"]',
-    },
-    {
-        id: 'profile-info',
-        route: { kind: 'profile', tab: 'profile' },
-    },
-    {
-        id: 'profile-preferences',
-        route: { kind: 'profile', tab: 'preferences' },
-    },
-    {
-        id: 'profile-study',
-        route: { kind: 'profile', tab: 'study' },
-    },
-    {
-        id: 'profile-backup',
-        route: { kind: 'profile', tab: 'backup' },
-    },
-    {
-        id: 'profile-account',
-        route: { kind: 'profile', tab: 'account' },
-    },
 ];
 
+/**
+ * The first-run tour (SEKEL-166). NN/g found users who skipped tutorials did
+ * as well or better (94% vs 91% task success), so the tour is cut to the three
+ * things that get someone to a first review: start today's review (or, with
+ * no decks, the get-started actions), create / import cards, and Ctrl+K.
+ * Everything else is discovered in place or by its feature-unlock tour.
+ */
+export const FIRST_RUN_STEP_IDS = ['today-cta', 'get-started', 'create-cards', 'command-palette'] as const;
+export const MAX_FIRST_RUN_STEPS = 3;
+
+export function findStep(id: string): TourStep | undefined {
+    return TOUR_STEPS.find((s) => s.id === id);
+}
+
+/** Whether a step's precondition passes for this data. */
+export function isStepAvailable(id: string, ctx: TourContext): boolean {
+    const step = findStep(id);
+    return !!step && (!step.precondition || step.precondition(ctx));
+}
+
+/** The first-run tour's steps for this user's data (at most MAX_FIRST_RUN_STEPS). */
 export function visibleStepIdsFor(ctx: TourContext): string[] {
-    return TOUR_STEPS.filter((s) => !s.precondition || s.precondition(ctx)).map((s) => s.id);
+    return FIRST_RUN_STEP_IDS.filter((id) => isStepAvailable(id, ctx)).slice(0, MAX_FIRST_RUN_STEPS);
 }
 
 /**
@@ -156,7 +136,3 @@ export const FEATURE_TOUR_STEP_IDS: Record<'intelligence' | 'plan', string[]> = 
     intelligence: ['dashboard-intelligence'],
     plan: ['plan-targets', 'plan-activity', 'plan-weekly-workload', 'plan-system-coverage'],
 };
-
-export function findStep(id: string): TourStep | undefined {
-    return TOUR_STEPS.find((s) => s.id === id);
-}

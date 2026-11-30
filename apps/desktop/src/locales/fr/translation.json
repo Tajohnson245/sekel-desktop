@@ -724,7 +724,8 @@
             "answer_leak_tip": "La question donne déjà sa réponse : elle teste la reconnaissance, pas le rappel.",
             "not_in_source": "Introuvable dans la source",
             "not_in_source_tip": "Les termes clés de la réponse n'apparaissent pas dans le passage source. Vérifiez avant de vous y fier."
-        }
+        },
+        "empty_cta": "Générer des cartes"
     },
     "modals": {
         "create": "Créer",
@@ -917,7 +918,11 @@
         "status_not_enough": "Pas encore assez de révisions pour comparer : {{count}} comptées sur 30 jours, {{min}} nécessaires.",
         "month": "Mois",
         "reviews_counted": "Révisions comptées",
-        "change_target": "Modifier l’objectif de mémoire"
+        "change_target": "Modifier l’objectif de mémoire",
+        "empty_title": "Vos statistiques apparaissent après votre première session",
+        "empty_desc": "Révisez quelques cartes puis revenez : rétention, prévisions et carte de chaleur se rempliront à partir de là.",
+        "empty_cta_study": "Commencer à étudier",
+        "empty_cta_decks": "Ajouter vos premières cartes"
     },
     "exam": {
         "onboarding_step_exam": "Choisissez votre examen",
@@ -953,7 +958,8 @@
         "remove_error": "Impossible de supprimer la configuration de l'examen",
         "update_date_title": "Modifier la date de l'examen ?",
         "update_date_button": "Modifier la date",
-        "update_date_desc": "Votre plan d'étude sera rééquilibré en fonction de la nouvelle date d'examen. Vos objectifs quotidiens peuvent changer."
+        "update_date_desc": "Votre plan d'étude sera rééquilibré en fonction de la nouvelle date d'examen. Vos objectifs quotidiens peuvent changer.",
+        "onboarding_step_plan": "Quand et où allez-vous étudier ?"
     },
     "classify": {
         "section_title": "Classer les cartes",
@@ -1159,37 +1165,13 @@
             "3": {
                 "eyebrow": "Quand vous voulez",
                 "headline": "Faisons un tour.",
-                "body": "Visite rapide, environ 90 secondes. Vous pouvez la passer ou la rejouer à tout moment."
+                "body": "Trois conseils rapides, environ 20 secondes. Passez-les quand vous voulez — vous pourrez les revoir plus tard."
             }
         },
         "steps": {
-            "dashboard-hero": {
-                "title": "Votre journée en un coup d'œil",
-                "body": "Cartes à réviser, activité du jour, série en cours et compte à rebours de l'examen — tout sur une ligne."
-            },
             "dashboard-intelligence": {
                 "title": "SEKEL Intelligence",
                 "body": "Suit votre précision par système d'examen. Se débloque après 10 révisions par système, pour voir où vous êtes fort ou faible."
-            },
-            "dashboard-plan-overview": {
-                "title": "Votre plan",
-                "body": "Les objectifs quotidiens s'ajustent en temps réel. Une journée manquée ? SEKEL rééquilibre pour vous garder sur la bonne voie."
-            },
-            "dashboard-deck-health": {
-                "title": "État de vos paquets",
-                "body": "Aperçu par paquet — total de cartes, classées et à réviser — pour tout ce que vous étudiez."
-            },
-            "dashboard-exam-readiness": {
-                "title": "Préparation à l'examen",
-                "body": "Chaque système de votre programme d'examen, avec son poids, sa rétention et son statut actuel."
-            },
-            "dashboard-quick-actions": {
-                "title": "Actions rapides",
-                "body": "Allez directement à la session du jour, générez des cartes depuis un document ou ouvrez votre plan."
-            },
-            "documents-upload": {
-                "title": "Générer des cartes",
-                "body": "Déposez un PDF, une vidéo ou des notes. SEKEL les transforme en cartes intelligentes — le plus rentable d'abord."
             },
             "plan-targets": {
                 "title": "Plans",
@@ -1207,41 +1189,21 @@
                 "title": "Couverture par système",
                 "body": "Ce que votre plan couvre de chaque système d'examen — un aperçu rapide de vos forces et faiblesses."
             },
-            "decks": {
-                "title": "Vos paquets",
-                "body": "Tous vos paquets sont ici. Touchez-en un pour étudier ou parcourir les cartes."
+            "today-cta": {
+                "title": "Lancez ici la révision du jour",
+                "body": "Un seul bouton pour tout ce qui est dû aujourd'hui, avec une estimation du temps. Peu de temps ? « Quick 5 » prend les cartes les plus urgentes."
             },
-            "image-occlusion": {
-                "title": "Cartes visuelles",
-                "body": "Pour l'anatomie, les schémas et les voies. Couvrez ce qui compte, révélez en étudiant."
+            "get-started": {
+                "title": "Obtenez vos premières cartes",
+                "body": "Importez un paquet Anki, générez des cartes à partir d'un PDF ou de notes, ou commencez avec un paquet d'exemple et faites votre première révision en moins d'une minute."
             },
-            "drafts": {
-                "title": "Brouillons",
-                "body": "Les cartes commencées mais non finies attendent ici — reprenez-les quand vous voulez."
+            "create-cards": {
+                "title": "Ajoutez des cartes à tout moment",
+                "body": "Importez ici un paquet Anki ou créez un nouveau paquet. Pour transformer un PDF ou des notes en cartes, utilisez « Générer » dans la barre latérale."
             },
-            "statistics": {
-                "title": "Statistiques",
-                "body": "Maturité des cartes, rétention, sujets ratés et heatmaps de révision — votre progression en un coup d'œil."
-            },
-            "profile-info": {
-                "title": "Profil",
-                "body": "Nom, avatar, examen et date cible — les bases que SEKEL utilise pour ajuster votre plan."
-            },
-            "profile-preferences": {
-                "title": "Préférences",
-                "body": "Thème, notifications, intelligence activée ou non, et limites quotidiennes vivent ici."
-            },
-            "profile-study": {
-                "title": "Étude",
-                "body": "Votre examen, date cible et objectifs d'étude quotidiens — SEKEL les utilise pour ajuster votre plan."
-            },
-            "profile-backup": {
-                "title": "Sauvegarde",
-                "body": "Vos paquets se synchronisent, et vous pouvez exporter à tout moment pour la sauvegarde ou la migration."
-            },
-            "profile-account": {
-                "title": "Compte",
-                "body": "Mot de passe, import/export de données, retours et bouton Rejouer la visite vivent ici."
+            "command-palette": {
+                "title": "Tout trouver avec Ctrl+K",
+                "body": "Accédez à n'importe quel paquet, carte, réglage ou action : appuyez sur Ctrl+K (⌘K sur Mac) ou cliquez ici. Appuyez sur ? pour voir tous les raccourcis."
             }
         }
     },
@@ -1253,7 +1215,7 @@
     "plan": {
         "title": "Plans d'étude",
         "subtitle": "Vos plans personnalisés de préparation à l'examen",
-        "no_exam_title": "Aucun examen défini",
+        "no_exam_title": "Aucun plan pour le moment",
         "no_exam_profile": "Définissez la date de votre examen dans votre profil pour générer un plan d'étude.",
         "no_plans_title": "Prêt à créer votre plan d'étude ?",
         "no_plans_desc": "Le mode Plan calcule le nombre de nouvelles cartes à étudier chaque jour pour couvrir votre programme avant l'examen. Vous gardez le contrôle — ajustez la recommandation selon votre emploi du temps.",
@@ -1350,7 +1312,9 @@
         "scope_deleted_deck": "Paquet supprimé",
         "degraded_banner": "{{count}} paquet(s) inclus dans ce plan ont été supprimés. Le plan risque de proposer moins de cartes que prévu initialement.",
         "rebalance_accepted": "Plan mis à jour",
-        "timeline_extended": "Calendrier prolongé"
+        "timeline_extended": "Calendrier prolongé",
+        "no_exam_desc": "Configurez votre examen pour créer un plan d'étude.",
+        "setup_exam_cta": "Configurer l'examen"
     },
     "studyHub": {
         "subtitle": "Révisez tous vos paquets — tout ce qui est dû, ou seulement vos systèmes faibles.",
@@ -1510,7 +1474,9 @@
             "getting_closer_body": "Votre examen est dans moins de 90 jours. SEKEL va désormais prioriser les cartes à haut rendement dans vos séances — votre paquet complet reste toujours consultable.",
             "exam_awareness_title": "L’examen en ligne de mire",
             "exam_awareness_body": "Votre examen est dans moins de 6 mois. SEKEL va désormais prioriser les cartes à haut rendement dans vos séances — votre paquet complet reste toujours consultable."
-        }
+        },
+        "plan_due_body_one": "C'est l'heure de votre révision {{cue}} : {{count}} carte vous attend.",
+        "plan_due_body_other": "C'est l'heure de votre révision {{cue}} : {{count}} cartes vous attendent."
     },
     "todayCta": {
         "eyebrow": "Aujourd'hui",
@@ -1642,7 +1608,8 @@
             "shortcuts": "Raccourcis clavier",
             "feedback": "Envoyer un avis",
             "tour": "Revoir la visite de bienvenue",
-            "sync": "Synchroniser maintenant"
+            "sync": "Synchroniser maintenant",
+            "study_plan": "Modifier l'heure du plan d'étude"
         }
     },
     "shortcuts": {
@@ -1684,5 +1651,62 @@
         "slide": "diapositive {{slide}}",
         "unknown_doc": "Document importé",
         "not_found": "Aucun passage correspondant n'a été trouvé dans la source pour cette carte. À prendre avec prudence."
+    },
+    "studyPlan": {
+        "title": "Votre plan d'étude",
+        "intro": "Ceux qui décident précisément quand et où ils vont étudier s'y tiennent bien plus souvent. Choisissez une heure et un repère : SEKEL en fait un plan et vous le rappelle.",
+        "time_label": "À quelle heure ?",
+        "cue_label": "Où, ou juste après quoi ? (facultatif)",
+        "cue": {
+            "after_breakfast": "Après le petit-déjeuner",
+            "library": "À la bibliothèque",
+            "after_class": "Après les cours",
+            "before_bed": "Avant de dormir"
+        },
+        "cue_phrase": {
+            "after_breakfast": "après le petit-déjeuner",
+            "library": "à la bibliothèque",
+            "after_class": "après les cours",
+            "before_bed": "avant de dormir"
+        },
+        "cue_custom_placeholder": "Autre chose, p. ex. à mon bureau",
+        "minutes_label": "Combien de temps ?",
+        "minutes_option": "{{count}} min",
+        "minutes_long_option": "45+ min",
+        "duration": "~{{count}} min",
+        "duration_long": "45+ min",
+        "remind_label": "Me le rappeler à cette heure",
+        "sentence": "Quand il sera {{time}}, je ferai ma révision SEKEL ({{duration}}).",
+        "sentence_cue": "Quand il sera {{time}} {{cue}}, je ferai ma révision SEKEL ({{duration}}).",
+        "error_time": "Choisissez une heure de la journée.",
+        "error_cue_too_long": "Le repère doit faire moins de {{max}} caractères.",
+        "error_minutes": "Choisissez combien de temps vous étudierez.",
+        "skip": "Passer pour le moment",
+        "save": "Enregistrer le plan",
+        "saved": "Plan d'étude enregistré",
+        "save_error": "Impossible d'enregistrer votre plan d'étude. Vous pourrez le définir plus tard dans Paramètres → Étude.",
+        "your_plan": "Votre plan :",
+        "no_plan": "Décidez quand et où vous étudierez : avec un plan, on s'y tient plus souvent.",
+        "edit": "Modifier",
+        "edit_plan": "Modifier le plan",
+        "make_plan": "Créer un plan",
+        "settings_title": "Plan d'étude",
+        "settings_desc": "Choisissez une heure et un lieu quotidiens pour étudier. L'heure devient aussi un rappel."
+    },
+    "getStarted": {
+        "title": "Vers votre première révision",
+        "lead": "Apportez les cartes que vous avez déjà, créez-en à partir de vos supports ou commencez tout de suite avec un paquet d'exemple.",
+        "import_title": "Importer un paquet Anki (.apkg)",
+        "import_desc": "Conserve vos cartes, médias et historique de révision.",
+        "generate_title": "Générer des cartes à partir d'un PDF ou de notes",
+        "generate_desc": "Importez un document et l'IA rédige des cartes que vous vérifiez.",
+        "sample_exam_title": "Commencer avec un paquet d'exemple pour {{exam}}",
+        "sample_title": "Commencer avec un paquet d'exemple",
+        "sample_exam_desc": "12 cartes de départ à fort rendement : votre première révision en moins d'une minute.",
+        "sample_desc": "8 cartes qui vous apprennent SEKEL pendant que vous pratiquez : votre première révision en moins d'une minute.",
+        "sample_creating": "Ajout du paquet d'exemple…",
+        "sample_added": "« {{name}} » ajouté ({{count}} cartes)",
+        "sample_error": "Impossible d'ajouter le paquet d'exemple. Veuillez réessayer.",
+        "blank_deck_prefix": "Vous préférez partir de zéro ?"
     }
 }

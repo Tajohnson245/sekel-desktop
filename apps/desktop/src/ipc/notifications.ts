@@ -53,6 +53,33 @@ export function renderVariant(type: ReminderType, index: number, count: number):
     };
 }
 
+/** The study plan's cue (SEKEL-166): a preset key or the user's own words. */
+export interface PlanCue {
+    cue: string | null;
+    cueText: string | null;
+}
+
+/** Accepts only a well-formed cue from the renderer; anything else → null. */
+export function sanitizePlanCue(raw: unknown): PlanCue | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const r = raw as Record<string, unknown>;
+    const cue = typeof r.cue === 'string' && /^[a-z_]{1,32}$/.test(r.cue) ? r.cue : null;
+    const cueText = typeof r.cueText === 'string' && r.cueText.trim() ? r.cueText.trim().slice(0, 60) : null;
+    return cue || cueText ? { cue, cueText } : null;
+}
+
+/**
+ * A due reminder for someone with a study plan names their cue ("Time for
+ * your review at the library — 12 cards are waiting."): the reminder echoes
+ * the if-then plan instead of a generic nudge. Null = use the variant's body.
+ */
+export function planReminderBody(type: ReminderType, count: number, planCue: PlanCue | null): string | null {
+    if (type !== 'due' || !planCue) return null;
+    const cue = planCue.cueText ?? (planCue.cue ? tMain(`studyPlan.cue_phrase.${planCue.cue}`) : null);
+    if (!cue) return null;
+    return tMain('notifications.plan_due_body', { count, cue });
+}
+
 // ── State ────────────────────────────────────────────────────────────────────
 
 let schedulerInterval: ReturnType<typeof setInterval> | null = null;
@@ -60,6 +87,8 @@ let lastFiredMinute = ''; // prevents firing multiple times in the same minute
 let currentUserId: string | null = null;
 let currentReminderTimes: string[] = [];
 let notificationsEnabled = false;
+/** The signed-in user's study-plan cue for the reminder copy (SEKEL-166). */
+let currentPlanCue: PlanCue | null = null;
 /** ms timestamp a study session opened in the renderer, or null. */
 let sessionActiveSince: number | null = null;
 
@@ -120,7 +149,12 @@ function showNotification(title: string, body: string) {
  * Run one reminder slot for `userId` at `now`. Exported (with an optional
  * `show` sink) so it can be exercised without the wall-clock trigger.
  */
-export function runReminder(userId: string, now: Date, show: (title: string, body: string) => void = showNotification) {
+export function runReminder(
+    userId: string,
+    now: Date,
+    show: (title: string, body: string) => void = showNotification,
+    planCue: PlanCue | null = currentPlanCue,
+) {
     let state = evaluateEngagement(loadReminderState(userId), now, lastStudyAt(userId));
     const dueCount = fetchAllDueCardsCount(userId);
     const streak = streakFor(userId);
@@ -138,6 +172,7 @@ export function runReminder(userId: string, now: Date, show: (title: string, bod
         const variant = pickVariant(VARIANT_COUNTS[type], state.recentVariants[type] ?? []);
         const count = type === 'streak' ? streak.current : dueCount;
         const copy = renderVariant(type, variant, count);
+        copy.body = planReminderBody(type, count, planCue) ?? copy.body;
         show(copy.title, copy.body);
         state = recordSent(state, now, type, variant);
         log.info('reminder sent', { type, variant, tier: decision.tier, ignored: state.ignoredCount, title: copy.title, body: copy.body });
@@ -190,7 +225,11 @@ export function setupNotificationHandlers() {
         userId: string;
         enabled: boolean;
         reminderTimes: string[];
+        /** Omitted = keep the current cue; null = no cue. */
+        planCue?: PlanCue | null;
     }) => {
+        if (config.userId !== currentUserId) currentPlanCue = null;
+        if (config.planCue !== undefined) currentPlanCue = sanitizePlanCue(config.planCue);
         currentUserId = config.userId;
         notificationsEnabled = config.enabled;
         currentReminderTimes = config.reminderTimes;

@@ -6,7 +6,7 @@ import { useSekelIntelligence } from '../../hooks/useSekelIntelligence';
 import { useExamProfile } from '../../hooks/useExamProfile';
 import { useDecks } from '../../hooks/useDecks';
 import { useOnboardingStore, isOnboardingCompletedLocally } from '../../stores/onboardingStore';
-import { visibleStepIdsFor, FEATURE_TOUR_STEP_IDS } from './tourSteps';
+import { isStepAvailable, FEATURE_TOUR_STEP_IDS } from './tourSteps';
 import { getUiValue, readLocal, setUiValue, writeLocal } from '../../lib/uiState';
 
 const FLAGS = {
@@ -73,11 +73,11 @@ export function FeatureUnlockTours() {
 
     // Only keep the feature's steps whose preconditions currently pass.
     const planSteps = useMemo(
-        () => FEATURE_TOUR_STEP_IDS.plan.filter((id) => visibleStepIdsFor(ctx).includes(id)),
+        () => FEATURE_TOUR_STEP_IDS.plan.filter((id) => isStepAvailable(id, ctx)),
         [ctx],
     );
     const intelSteps = useMemo(
-        () => FEATURE_TOUR_STEP_IDS.intelligence.filter((id) => visibleStepIdsFor(ctx).includes(id)),
+        () => FEATURE_TOUR_STEP_IDS.intelligence.filter((id) => isStepAvailable(id, ctx)),
         [ctx],
     );
 

@@ -724,7 +724,8 @@
             "answer_leak_tip": "Die Frage enthält schon ihre Antwort und prüft damit Wiedererkennen statt Abrufen.",
             "not_in_source": "Nicht in der Quelle gefunden",
             "not_in_source_tip": "Die Schlüsselbegriffe der Antwort kommen in der Quellpassage nicht vor. Prüfe sie, bevor du ihr vertraust."
-        }
+        },
+        "empty_cta": "Karten erstellen"
     },
     "modals": {
         "create": "Erstellen",
@@ -917,7 +918,11 @@
         "status_not_enough": "Noch zu wenige Wiederholungen für einen Vergleich: {{count}} in den letzten 30 Tagen gezählt, {{min}} nötig.",
         "month": "Monat",
         "reviews_counted": "Gezählte Wiederholungen",
-        "change_target": "Merkziel ändern"
+        "change_target": "Merkziel ändern",
+        "empty_title": "Deine Statistiken erscheinen nach der ersten Sitzung",
+        "empty_desc": "Wiederhole ein paar Karten und komm zurück — Behaltensrate, Prognosen und Heatmap füllen sich dann.",
+        "empty_cta_study": "Jetzt lernen",
+        "empty_cta_decks": "Erste Karten hinzufügen"
     },
     "exam": {
         "onboarding_step_exam": "Prüfung auswählen",
@@ -953,7 +958,8 @@
         "remove_error": "Prüfungskonfiguration konnte nicht entfernt werden",
         "update_date_title": "Prüfungsdatum ändern?",
         "update_date_button": "Datum ändern",
-        "update_date_desc": "Dein Lernplan wird an das neue Prüfungsdatum angepasst. Die Tagesziele können sich ändern."
+        "update_date_desc": "Dein Lernplan wird an das neue Prüfungsdatum angepasst. Die Tagesziele können sich ändern.",
+        "onboarding_step_plan": "Wann und wo wirst du lernen?"
     },
     "classify": {
         "section_title": "Karten klassifizieren",
@@ -1159,37 +1165,13 @@
             "3": {
                 "eyebrow": "Bereit, wenn du es bist",
                 "headline": "Lass uns dich herumführen.",
-                "body": "Kurzer Rundgang, etwa 90 Sekunden. Du kannst ihn jederzeit überspringen oder wiederholen."
+                "body": "Drei kurze Tipps, etwa 20 Sekunden. Jederzeit überspringbar — du kannst sie später erneut ansehen."
             }
         },
         "steps": {
-            "dashboard-hero": {
-                "title": "Dein Tag auf einen Blick",
-                "body": "Fällige Karten, heutige Aktivität, Serie und Prüfungs-Countdown — alles in einer Reihe."
-            },
             "dashboard-intelligence": {
                 "title": "SEKEL Intelligence",
                 "body": "Verfolgt deine Genauigkeit pro Prüfungssystem. Schaltet sich nach 10 Wiederholungen pro System frei, damit du siehst, wo du stark oder schwach bist."
-            },
-            "dashboard-plan-overview": {
-                "title": "Dein Plan",
-                "body": "Tägliche Ziele passen sich laufend an. Tag verpasst? SEKEL rebalanciert, damit du auf Kurs bleibst."
-            },
-            "dashboard-deck-health": {
-                "title": "Status deiner Stapel",
-                "body": "Übersicht pro Stapel — Gesamtkarten, klassifiziert und fällig — für alles, was du gerade lernst."
-            },
-            "dashboard-exam-readiness": {
-                "title": "Prüfungsbereitschaft",
-                "body": "Jedes System aus deinem Prüfungsstoff mit Gewichtung, Retention und aktuellem Status."
-            },
-            "dashboard-quick-actions": {
-                "title": "Schnellaktionen",
-                "body": "Direkt zur heutigen Session, Karten aus einem Dokument generieren oder den Plan öffnen."
-            },
-            "documents-upload": {
-                "title": "Karten generieren",
-                "body": "Lege ein PDF, Video oder Notizen ab. SEKEL macht daraus smarte Karten — Wichtiges zuerst."
             },
             "plan-targets": {
                 "title": "Pläne",
@@ -1207,41 +1189,21 @@
                 "title": "Systemabdeckung",
                 "body": "Wie viel deines Prüfungsstoffs dein Plan pro System abdeckt — ein schneller Blick auf Stärken und Lücken."
             },
-            "decks": {
-                "title": "Deine Stapel",
-                "body": "Alle deine Stapel sind hier. Tippe auf einen, um zu lernen oder Karten anzusehen."
+            "today-cta": {
+                "title": "Hier startest du die heutige Wiederholung",
+                "body": "Ein Knopf für alles, was heute fällig ist, mit Zeitschätzung. Wenig Zeit? „Quick 5“ nimmt die dringendsten Karten."
             },
-            "image-occlusion": {
-                "title": "Visuelle Karten",
-                "body": "Für Anatomie, Diagramme und Wege. Verdecke, was wichtig ist, und decke beim Lernen auf."
+            "get-started": {
+                "title": "Hol dir deine ersten Karten",
+                "body": "Importiere ein Anki-Deck, erstelle Karten aus einer PDF oder Notizen oder starte mit einem Beispieldeck — deine erste Wiederholung in unter einer Minute."
             },
-            "drafts": {
-                "title": "Entwürfe",
-                "body": "Karten, die du angefangen, aber nicht beendet hast, warten hier — nimm sie jederzeit wieder auf."
+            "create-cards": {
+                "title": "Jederzeit Karten hinzufügen",
+                "body": "Importiere hier ein Anki-Deck oder erstelle ein neues Deck. Um aus einer PDF oder Notizen Karten zu machen, nutze „Erstellen“ in der Seitenleiste."
             },
-            "statistics": {
-                "title": "Statistiken",
-                "body": "Kartenreife, Retention, verpasste Themen und Wiederholungs-Heatmaps — dein Fortschritt auf einen Blick."
-            },
-            "profile-info": {
-                "title": "Profil",
-                "body": "Name, Avatar, Prüfung und Zieltermin — die Basis, mit der SEKEL deinen Plan abstimmt."
-            },
-            "profile-preferences": {
-                "title": "Einstellungen",
-                "body": "Theme, Benachrichtigungen, Intelligence ein/aus und tägliche Limits leben hier."
-            },
-            "profile-study": {
-                "title": "Lernen",
-                "body": "Deine Prüfung, dein Zieltermin und deine täglichen Lernziele — SEKEL nutzt diese, um deinen Plan zu formen."
-            },
-            "profile-backup": {
-                "title": "Sicherung",
-                "body": "Deine Stapel werden synchronisiert, und du kannst jederzeit zur Sicherung oder Migration exportieren."
-            },
-            "profile-account": {
-                "title": "Konto",
-                "body": "Passwort, Daten-Import/Export, Feedback und der Button zum Wiederholen des Rundgangs leben hier."
+            "command-palette": {
+                "title": "Alles finden mit Strg+K",
+                "body": "Spring zu jedem Deck, jeder Karte, Einstellung oder Aktion: Drücke Strg+K (⌘K auf dem Mac) oder klicke hier. Mit ? siehst du alle Tastenkürzel."
             }
         }
     },
@@ -1253,7 +1215,7 @@
     "plan": {
         "title": "Lernpläne",
         "subtitle": "Deine persönlichen Pläne zur Prüfungsvorbereitung",
-        "no_exam_title": "Keine Prüfung festgelegt",
+        "no_exam_title": "Noch keine Pläne",
         "no_exam_profile": "Lege in deinem Profil dein Prüfungsdatum fest, um einen Lernplan zu erstellen.",
         "no_plans_title": "Bereit für deinen Lernplan?",
         "no_plans_desc": "Der Planmodus berechnet, wie viele neue Karten du pro Tag lernen musst, um deinen Stoff bis zur Prüfung abzudecken. Du hast die Kontrolle — passe die Empfehlung an deinen Zeitplan an.",
@@ -1350,7 +1312,9 @@
         "scope_deleted_deck": "Gelöschter Stapel",
         "degraded_banner": "{{count}} Stapel aus dem Umfang dieses Plans wurde(n) gelöscht. Der Plan enthält möglicherweise weniger Karten als ursprünglich prognostiziert.",
         "rebalance_accepted": "Plan aktualisiert",
-        "timeline_extended": "Zeitraum verlängert"
+        "timeline_extended": "Zeitraum verlängert",
+        "no_exam_desc": "Richte deine Prüfung ein, um einen Lernplan zu erstellen.",
+        "setup_exam_cta": "Prüfung einrichten"
     },
     "studyHub": {
         "subtitle": "Lerne deckübergreifend – alles Fällige oder nur deine schwachen Systeme.",
@@ -1510,7 +1474,9 @@
             "getting_closer_body": "Deine Prüfung ist weniger als 90 Tage entfernt. SEKEL priorisiert jetzt besonders prüfungsrelevante Karten in deinen Sitzungen — dein komplettes Deck kannst du jederzeit durchsuchen.",
             "exam_awareness_title": "Prüfung im Blick",
             "exam_awareness_body": "Deine Prüfung ist weniger als 6 Monate entfernt. SEKEL priorisiert jetzt besonders prüfungsrelevante Karten in deinen Sitzungen — dein komplettes Deck kannst du jederzeit durchsuchen."
-        }
+        },
+        "plan_due_body_one": "Zeit für deine Wiederholung {{cue}} — {{count}} Karte wartet.",
+        "plan_due_body_other": "Zeit für deine Wiederholung {{cue}} — {{count}} Karten warten."
     },
     "todayCta": {
         "eyebrow": "Heute",
@@ -1642,7 +1608,8 @@
             "shortcuts": "Tastenkürzel",
             "feedback": "Feedback senden",
             "tour": "Willkommenstour erneut abspielen",
-            "sync": "Jetzt synchronisieren"
+            "sync": "Jetzt synchronisieren",
+            "study_plan": "Lernzeit im Lernplan ändern"
         }
     },
     "shortcuts": {
@@ -1684,5 +1651,62 @@
         "slide": "Folie {{slide}}",
         "unknown_doc": "Hochgeladenes Dokument",
         "not_found": "Für diese Karte wurde keine passende Stelle in der Quelle gefunden. Mit Vorsicht behandeln."
+    },
+    "studyPlan": {
+        "title": "Dein Lernplan",
+        "intro": "Wer genau festlegt, wann und wo gelernt wird, zieht es viel häufiger durch. Wähle eine Uhrzeit und einen Anlass — SEKEL macht daraus einen Plan und erinnert dich.",
+        "time_label": "Um wie viel Uhr?",
+        "cue_label": "Wo oder direkt wonach? (optional)",
+        "cue": {
+            "after_breakfast": "Nach dem Frühstück",
+            "library": "In der Bibliothek",
+            "after_class": "Nach der Vorlesung",
+            "before_bed": "Vor dem Schlafengehen"
+        },
+        "cue_phrase": {
+            "after_breakfast": "nach dem Frühstück",
+            "library": "in der Bibliothek",
+            "after_class": "nach der Vorlesung",
+            "before_bed": "vor dem Schlafengehen"
+        },
+        "cue_custom_placeholder": "Etwas anderes, z. B. am Schreibtisch",
+        "minutes_label": "Wie lange?",
+        "minutes_option": "{{count}} Min.",
+        "minutes_long_option": "45+ Min.",
+        "duration": "~{{count}} Min.",
+        "duration_long": "45+ Min.",
+        "remind_label": "Erinnere mich zu dieser Uhrzeit",
+        "sentence": "Um {{time}} mache ich meine SEKEL-Wiederholung ({{duration}}).",
+        "sentence_cue": "Um {{time}} {{cue}} mache ich meine SEKEL-Wiederholung ({{duration}}).",
+        "error_time": "Wähle eine Uhrzeit.",
+        "error_cue_too_long": "Der Anlass darf höchstens {{max}} Zeichen lang sein.",
+        "error_minutes": "Wähle, wie lange du lernen willst.",
+        "skip": "Vorerst überspringen",
+        "save": "Plan speichern",
+        "saved": "Lernplan gespeichert",
+        "save_error": "Dein Lernplan konnte nicht gespeichert werden. Du kannst ihn später unter Einstellungen → Lernen festlegen.",
+        "your_plan": "Dein Plan:",
+        "no_plan": "Leg fest, wann und wo du lernst — mit einem Plan bleibt man häufiger dran.",
+        "edit": "Bearbeiten",
+        "edit_plan": "Plan bearbeiten",
+        "make_plan": "Plan erstellen",
+        "settings_title": "Lernplan",
+        "settings_desc": "Wähle eine tägliche Uhrzeit und einen Ort zum Lernen. Die Uhrzeit wird auch zur Erinnerung."
+    },
+    "getStarted": {
+        "title": "Auf zur ersten Wiederholung",
+        "lead": "Bring deine vorhandenen Karten mit, erstelle neue aus deinem Material oder lerne sofort mit einem Beispieldeck.",
+        "import_title": "Anki-Deck importieren (.apkg)",
+        "import_desc": "Behält Karten, Medien und Lernverlauf.",
+        "generate_title": "Karten aus PDF oder Notizen erstellen",
+        "generate_desc": "Lade ein Dokument hoch, die KI entwirft Karten zum Prüfen.",
+        "sample_exam_title": "Mit einem Beispieldeck für {{exam}} starten",
+        "sample_title": "Mit einem Beispieldeck starten",
+        "sample_exam_desc": "12 prüfungsrelevante Startkarten — deine erste Wiederholung in unter einer Minute.",
+        "sample_desc": "8 Karten, die dir SEKEL beim Üben erklären — deine erste Wiederholung in unter einer Minute.",
+        "sample_creating": "Beispieldeck wird hinzugefügt …",
+        "sample_added": "„{{name}}“ hinzugefügt ({{count}} Karten)",
+        "sample_error": "Das Beispieldeck konnte nicht hinzugefügt werden. Bitte versuch es erneut.",
+        "blank_deck_prefix": "Lieber bei null anfangen?"
     }
 }

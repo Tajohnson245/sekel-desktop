@@ -19,6 +19,8 @@ import { useVisibleTourStepIds } from '../components/Onboarding/useVisibleTourSt
 import { useOnboardingStore, isOnboardingCompletedLocally, clearOnboardingCompletedLocally } from '../stores/onboardingStore';
 import { useGlobalKeyboard } from '../hooks/useGlobalKeyboard';
 import { getUiValue, readLocal, setUiValue, writeLocal } from '../lib/uiState';
+import { useReviewHistory } from '../hooks/useSessions';
+import { recordFirstSeen } from '../lib/activation';
 import Sidebar from './Sidebar';
 import CommandPaletteHost from '../components/CommandPalette/CommandPaletteHost';
 
@@ -157,6 +159,14 @@ export default function AppLayout() {
     const fetchProfile = useProfileStore((s) => s.fetchProfile);
 
     useGlobalKeyboard();
+
+    // Time to first review (SEKEL-166): start the clock on this account's
+    // first launch, once we know whether it has studied before.
+    const { data: reviewHistory, isSuccess: reviewHistoryLoaded } = useReviewHistory(user?.id);
+    useEffect(() => {
+        if (!user?.id || !reviewHistoryLoaded) return;
+        recordFirstSeen(user.id, { signupAt: user.created_at ?? null, hasReviews: (reviewHistory?.length ?? 0) > 0 });
+    }, [user?.id, user?.created_at, reviewHistoryLoaded, reviewHistory]);
 
     // Collapsible sidebar (persisted).
     const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {

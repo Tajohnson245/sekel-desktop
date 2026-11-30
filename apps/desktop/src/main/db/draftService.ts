@@ -45,7 +45,8 @@ export function deleteDrafts(userId: string, ids: string[]): number {
     return n;
 }
 
-function basicNoteTypeId(userId: string): string {
+/** The user's Basic note type id, created on first use. Also used by the sample decks. */
+export function basicNoteTypeId(userId: string): string {
     const db = getDb();
     const row = db.prepare("SELECT id FROM note_types WHERE user_id = ? AND name = 'Basic' ORDER BY created_at LIMIT 1")
         .get(userId) as { id: string } | undefined;

@@ -144,6 +144,10 @@ function PaletteContent({ mac, onFeedback }: { mac: boolean; onFeedback: () => v
             navigate('/profile#study');
             scrollToWhenReady('desired-retention');
         },
+        openStudyPlan: () => {
+            navigate('/profile#study');
+            requestIntent({ type: 'edit-study-plan' });
+        },
         openShortcuts: () => openSheet(),
         openFeedback: onFeedback,
         replayTour: () => {

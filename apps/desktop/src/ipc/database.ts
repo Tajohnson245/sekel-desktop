@@ -17,6 +17,7 @@ import { fetchTrueRetention, fetchDueForecast, simulateRetentionWorkload, clearW
 import { sanitizeTriagePatch } from '../lib/cardTriage';
 import { searchNotes } from '../main/db/noteSearch';
 import { saveDrafts, deleteDrafts, acceptDrafts, fetchNoteSource } from '../main/db/draftService';
+import { insertSampleDeck } from '../main/db/sampleDeckService';
 import {
     validate,
     createDeckRules,
@@ -302,6 +303,13 @@ export function setupDatabaseHandlers(): void {
         if (typeof userId !== 'string' || !userId) throw new Error('IPC validation failed (db:acceptDrafts): userId must be a non-empty string');
         if (typeof deckId !== 'string' || !deckId) throw new Error('IPC validation failed (db:acceptDrafts): deckId must be a non-empty string');
         return acceptDrafts(userId, assertIdList('db:acceptDrafts', ids), deckId);
+    });
+
+    // Bundled sample deck (SEKEL-166): the renderer names it, main owns the content.
+    instrumentedHandle('db:createSampleDeck', (_e, userId: unknown, sampleId: unknown, language: unknown) => {
+        if (typeof userId !== 'string' || !userId) throw new Error('IPC validation failed (db:createSampleDeck): userId must be a non-empty string');
+        if (typeof sampleId !== 'string' || !sampleId) throw new Error('IPC validation failed (db:createSampleDeck): sampleId must be a non-empty string');
+        return insertSampleDeck(userId, sampleId, typeof language === 'string' ? language : null);
     });
 
     instrumentedHandle('db:fetchNoteSource', (_e, noteId: unknown) => {

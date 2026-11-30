@@ -44,7 +44,7 @@
     "plan": {
         "title": "Study Plans",
         "subtitle": "Your personalised exam readiness plans",
-        "no_exam_title": "No Exam Set",
+        "no_exam_title": "No plans yet",
         "no_exam_profile": "Set your exam date in your profile to generate a study plan.",
         "no_plans_title": "Ready to Build Your Study Plan?",
         "no_plans_desc": "Plan Mode calculates how many new cards you need each day to cover your material before your exam. You're in control — adjust the recommendation to fit your schedule.",
@@ -141,7 +141,9 @@
         "scope_deleted_deck": "Deleted deck",
         "degraded_banner": "{{count}} deck(s) in this plan's scope have been deleted. The plan may serve fewer cards than originally projected.",
         "rebalance_accepted": "Plan updated",
-        "timeline_extended": "Timeline extended"
+        "timeline_extended": "Timeline extended",
+        "no_exam_desc": "Set up your exam to build a study plan.",
+        "setup_exam_cta": "Set up exam"
     },
     "dashboard": {
         "welcome": "Welcome back, {{name}}!",
@@ -853,7 +855,8 @@
             "answer_leak_tip": "The question already contains its answer, so it tests recognition, not recall.",
             "not_in_source": "Not found in source",
             "not_in_source_tip": "The answer's key terms don't appear in the source passage. Check it before you trust it."
-        }
+        },
+        "empty_cta": "Generate cards"
     },
     "occlusion": {
         "title": "Visual Cards",
@@ -1162,7 +1165,11 @@
         "status_not_enough": "Not enough reviews to compare yet: {{count}} counted in the last 30 days, {{min}} needed.",
         "month": "Month",
         "reviews_counted": "Reviews counted",
-        "change_target": "Change memory target"
+        "change_target": "Change memory target",
+        "empty_title": "Your stats appear after your first session",
+        "empty_desc": "Review a few cards and come back — retention, forecasts and your heatmap fill in from there.",
+        "empty_cta_study": "Start studying",
+        "empty_cta_decks": "Add your first cards"
     },
     "exam": {
         "onboarding_step_exam": "Choose Your Exam",
@@ -1198,7 +1205,8 @@
         "remove_error": "Failed to remove exam configuration",
         "update_date_title": "Update exam date?",
         "update_date_button": "Update date",
-        "update_date_desc": "Your study plan will rebalance to fit the new exam date. Daily targets may change."
+        "update_date_desc": "Your study plan will rebalance to fit the new exam date. Daily targets may change.",
+        "onboarding_step_plan": "When and where will you study?"
     },
     "classify": {
         "section_title": "Classify Cards",
@@ -1261,37 +1269,13 @@
             "3": {
                 "eyebrow": "Ready when you are",
                 "headline": "Let's show you around.",
-                "body": "Quick tour, about 90 seconds. You can skip or replay anytime."
+                "body": "Three quick tips, about 20 seconds. Skip anytime — you can replay them later."
             }
         },
         "steps": {
-            "dashboard-hero": {
-                "title": "Your day at a glance",
-                "body": "Cards due, today's activity, your streak, and exam countdown — all in one row."
-            },
             "dashboard-intelligence": {
                 "title": "SEKEL Intelligence",
                 "body": "Tracks your accuracy per exam system. Unlocks after 10 reviews per system so you can see where you're strong and where you're weak."
-            },
-            "dashboard-plan-overview": {
-                "title": "Your plan",
-                "body": "Daily targets adjust as you go. Miss a day? SEKEL rebalances so you stay on track."
-            },
-            "dashboard-deck-health": {
-                "title": "Your deck health",
-                "body": "A per-deck snapshot — total cards, classified, and due — for everything you're studying."
-            },
-            "dashboard-exam-readiness": {
-                "title": "Exam readiness",
-                "body": "Each system from your exam blueprint with its weight, retention, and current status."
-            },
-            "dashboard-quick-actions": {
-                "title": "Quick actions",
-                "body": "Jump straight to today's session, generate cards from a document, or open your plan."
-            },
-            "documents-upload": {
-                "title": "Generate flashcards",
-                "body": "Drop a PDF, video, or notes. SEKEL turns them into smart cards — high-yield first."
             },
             "plan-targets": {
                 "title": "Plans",
@@ -1309,41 +1293,21 @@
                 "title": "System coverage",
                 "body": "How much of each exam system your plan covers — quick read on where you're stronger or thinner."
             },
-            "decks": {
-                "title": "Your decks",
-                "body": "All your decks live here. Tap any deck to study or browse cards."
+            "today-cta": {
+                "title": "Start today's review here",
+                "body": "One button for everything due today, with a time estimate. Short on time? Quick 5 takes the most urgent cards."
             },
-            "image-occlusion": {
-                "title": "Visual cards",
-                "body": "For anatomy, diagrams, and pathways. Cover what matters, reveal as you study."
+            "get-started": {
+                "title": "Get your first cards",
+                "body": "Import an Anki deck, generate cards from a PDF or notes, or start with a sample deck and do your first review in under a minute."
             },
-            "drafts": {
-                "title": "Drafts",
-                "body": "Cards you start but don't finish wait here — pick them back up anytime."
+            "create-cards": {
+                "title": "Add cards anytime",
+                "body": "Import an Anki deck or create a new deck here. To turn a PDF or notes into cards, use Generate in the sidebar."
             },
-            "statistics": {
-                "title": "Statistics",
-                "body": "Card maturity, retention, missed topics, and review heatmaps — your progress at a glance."
-            },
-            "profile-info": {
-                "title": "Profile",
-                "body": "Name, avatar, exam, and target date — the basics SEKEL uses to tune your plan."
-            },
-            "profile-preferences": {
-                "title": "Preferences",
-                "body": "Theme, notifications, intelligence on/off, and daily limits live here."
-            },
-            "profile-study": {
-                "title": "Study",
-                "body": "Your exam, target date, and daily study targets — SEKEL uses these to shape your plan."
-            },
-            "profile-backup": {
-                "title": "Backup",
-                "body": "Your decks sync, and you can export anytime for safekeeping or migration."
-            },
-            "profile-account": {
-                "title": "Account",
-                "body": "Password, data import/export, feedback, and the Replay tour button live here."
+            "command-palette": {
+                "title": "Find anything with Ctrl+K",
+                "body": "Jump to any deck, card, setting or action: press Ctrl+K (⌘K on a Mac) or click here. Press ? to see every shortcut."
             }
         }
     },
@@ -1510,7 +1474,9 @@
             "getting_closer_body": "Your exam is less than 90 days away. SEKEL will now prioritize high-yield cards in your sessions — your full deck is always available to browse.",
             "exam_awareness_title": "Exam Awareness",
             "exam_awareness_body": "Your exam is less than 6 months away. SEKEL will now prioritize high-yield cards in your sessions — your full deck is always available to browse."
-        }
+        },
+        "plan_due_body_one": "Time for your review {{cue}} — {{count}} card is waiting.",
+        "plan_due_body_other": "Time for your review {{cue}} — {{count}} cards are waiting."
     },
     "todayCta": {
         "eyebrow": "Today",
@@ -1642,7 +1608,8 @@
             "shortcuts": "Keyboard shortcuts",
             "feedback": "Send feedback",
             "tour": "Replay the welcome tour",
-            "sync": "Sync now"
+            "sync": "Sync now",
+            "study_plan": "Edit study plan time"
         }
     },
     "shortcuts": {
@@ -1684,5 +1651,62 @@
         "slide": "slide {{slide}}",
         "unknown_doc": "Uploaded document",
         "not_found": "No matching passage was found in the source for this card. Treat it with care."
+    },
+    "studyPlan": {
+        "title": "Your study plan",
+        "intro": "People who decide exactly when and where they'll study follow through far more often. Pick a time and a cue — SEKEL turns it into a plan and reminds you.",
+        "time_label": "What time?",
+        "cue_label": "Where, or right after what? (optional)",
+        "cue": {
+            "after_breakfast": "After breakfast",
+            "library": "At the library",
+            "after_class": "After class",
+            "before_bed": "Before bed"
+        },
+        "cue_phrase": {
+            "after_breakfast": "after breakfast",
+            "library": "at the library",
+            "after_class": "after class",
+            "before_bed": "before bed"
+        },
+        "cue_custom_placeholder": "Something else, e.g. at my desk",
+        "minutes_label": "How long?",
+        "minutes_option": "{{count}} min",
+        "minutes_long_option": "45+ min",
+        "duration": "~{{count}} min",
+        "duration_long": "45+ min",
+        "remind_label": "Remind me at this time",
+        "sentence": "When it's {{time}}, I'll do my SEKEL review ({{duration}}).",
+        "sentence_cue": "When it's {{time}} {{cue}}, I'll do my SEKEL review ({{duration}}).",
+        "error_time": "Pick a time of day.",
+        "error_cue_too_long": "Keep the cue under {{max}} characters.",
+        "error_minutes": "Pick how long you'll study.",
+        "skip": "Skip for now",
+        "save": "Save plan",
+        "saved": "Study plan saved",
+        "save_error": "Couldn't save your study plan. You can set it later in Settings → Study.",
+        "your_plan": "Your plan:",
+        "no_plan": "Decide when and where you'll study — people with a plan follow through more often.",
+        "edit": "Edit",
+        "edit_plan": "Edit plan",
+        "make_plan": "Make a plan",
+        "settings_title": "Study plan",
+        "settings_desc": "Pick a daily time and place to study. The time also becomes a reminder."
+    },
+    "getStarted": {
+        "title": "Get to your first review",
+        "lead": "Bring the cards you already have, make new ones from your material, or start studying a sample deck right now.",
+        "import_title": "Import an Anki deck (.apkg)",
+        "import_desc": "Keeps your cards, media and review history.",
+        "generate_title": "Generate cards from a PDF or notes",
+        "generate_desc": "Upload a document and AI drafts cards for you to check.",
+        "sample_exam_title": "Start with a sample deck for {{exam}}",
+        "sample_title": "Start with a sample deck",
+        "sample_exam_desc": "12 high-yield starter cards — your first review in under a minute.",
+        "sample_desc": "8 cards that teach you SEKEL while you practise — your first review in under a minute.",
+        "sample_creating": "Adding the sample deck…",
+        "sample_added": "Added “{{name}}” ({{count}} cards)",
+        "sample_error": "Couldn't add the sample deck. Please try again.",
+        "blank_deck_prefix": "Prefer to start from scratch?"
     }
 }

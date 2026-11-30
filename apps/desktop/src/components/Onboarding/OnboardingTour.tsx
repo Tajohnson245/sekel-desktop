@@ -46,6 +46,7 @@ export function OnboardingTour() {
     const phase = useOnboardingStore((s) => s.phase);
     const skipConfirmOpen = useOnboardingStore((s) => s.skipConfirmOpen);
     const requestSkip = useOnboardingStore((s) => s.requestSkip);
+    const confirmSkip = useOnboardingStore((s) => s.confirmSkip);
     const reset = useOnboardingStore((s) => s.reset);
 
     const user = useAuthStore((s) => s.user);
@@ -59,12 +60,14 @@ export function OnboardingTour() {
         const onKey = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
                 e.preventDefault();
-                requestSkip();
+                // Welcome slides skip in one go; mid-tour asks first.
+                if (phase === 'slides') confirmSkip();
+                else requestSkip();
             }
         };
         document.addEventListener('keydown', onKey);
         return () => document.removeEventListener('keydown', onKey);
-    }, [phase, requestSkip]);
+    }, [phase, requestSkip, confirmSkip]);
 
     // Persistence on completion or skip.
     useEffect(() => {

@@ -14,13 +14,15 @@ import { visibleStepIdsFor } from './tourSteps';
  */
 export function useVisibleTourStepIds(): string[] {
     const userId = useAuthStore((s) => s.user?.id ?? '');
-    const { data: decks = [] } = useDecks();
+    const { data: decks = [], isSuccess: decksLoaded } = useDecks();
     const { data: activePlan } = useActivePlan();
     const { data: intelligence } = useSekelIntelligence(userId);
     const { data: examProfile } = useExamProfile();
 
     return useMemo(
         () => {
+            // Until decks load we can't tell "today's review" from "get started".
+            if (!decksLoaded) return [];
             const hasExamReadiness =
                 !!examProfile?.exam_date &&
                 !!intelligence?.hasClassifications &&
@@ -35,6 +37,6 @@ export function useVisibleTourStepIds(): string[] {
                 hasSystemCoverage,
             });
         },
-        [decks.length, activePlan, intelligence, examProfile?.exam_date],
+        [decksLoaded, decks.length, activePlan, intelligence, examProfile?.exam_date],
     );
 }

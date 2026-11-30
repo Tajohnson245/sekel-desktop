@@ -1314,11 +1314,11 @@ function NoPlansState({ onStart, hasExam }: { onStart: () => void; hasExam: bool
             </div>
             <div className="plan-empty-state plan-empty-no-plans">
                 <CalendarDays size={48} className="plan-empty-icon" />
-                <h3>{hasExam ? t('plan.no_plans_title') : 'No plans yet'}</h3>
-                <p>{hasExam ? t('plan.no_plans_desc') : 'Set your exam date in your profile to start a plan.'}</p>
+                <h3>{hasExam ? t('plan.no_plans_title') : t('plan.no_exam_title')}</h3>
+                <p>{hasExam ? t('plan.no_plans_desc') : t('plan.no_exam_desc')}</p>
                 <button className="btn btn-primary plan-empty-cta" onClick={onStart}>
                     {hasExam ? <Plus size={16} /> : <GraduationCap size={16} />}
-                    {hasExam ? t('plan.create_first_plan') : 'Set up exam'}
+                    {hasExam ? t('plan.create_first_plan') : t('plan.setup_exam_cta')}
                 </button>
             </div>
             <PlanForecastBlock />

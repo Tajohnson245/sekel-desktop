@@ -2,7 +2,7 @@ import {
     LayoutDashboard, GraduationCap, Layers, CalendarRange, BarChart3, Settings, FileStack,
     Sparkles, ImageIcon, Play, Zap, Repeat, BookOpen, FolderOpen, Plus, FilePlus2, Upload,
     FileText, EyeOff, Palette, Languages, Space, Target, Keyboard, MessageSquare, RotateCcw,
-    RefreshCw, User, SlidersHorizontal, HardDrive, ShieldCheck,
+    RefreshCw, User, SlidersHorizontal, HardDrive, ShieldCheck, CalendarClock,
 } from 'lucide-react';
 import type { PaletteCommand } from './types';
 import { shortcutKeys } from '../shortcuts';
@@ -53,6 +53,8 @@ export interface CommandActions {
     setTheme: (theme: ThemeName) => void;
     setLanguage: (code: string) => void;
     openMemoryTarget: () => void;
+    /** Settings → Study with the study plan editor open (SEKEL-166). */
+    openStudyPlan: () => void;
     openShortcuts: () => void;
     openFeedback: () => void;
     replayTour: () => void;
@@ -292,6 +294,14 @@ export function buildCommands(ctx: CommandContext): PaletteCommand[] {
         aliases: ['memory target', 'desired retention', 'retention target', 'fsrs', 'workload'],
         icon: Target,
         run: a.openMemoryTarget,
+    });
+    defs.push({
+        id: 'settings.study_plan',
+        group: 'toggles',
+        label: t('palette.cmd.study_plan'),
+        aliases: ['study plan', 'study time', 'edit study plan time', 'reminder time', 'when to study', 'habit', 'schedule'],
+        icon: CalendarClock,
+        run: a.openStudyPlan,
     });
 
     // ── Help ────────────────────────────────────────────────────────────────

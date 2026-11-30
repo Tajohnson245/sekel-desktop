@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { supabase } from '../lib/supabase';
 import { fetchUserProfile, upsertUserProfile } from '@sekel/db';
 import type { UserProfile } from '@sekel/db';
+import { planCueFor, readStudyPlan } from '../lib/studyPlan';
 
 export type { UserProfile };
 
@@ -50,6 +51,8 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
                     userId,
                     enabled: data.notifications_enabled ?? false,
                     reminderTimes: data.reminder_times ?? [],
+                    // The study plan's cue for the reminder copy (SEKEL-166).
+                    planCue: planCueFor(readStudyPlan(data.ui_state)),
                 });
             }
         } catch (err: unknown) {

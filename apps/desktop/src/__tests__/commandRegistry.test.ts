@@ -12,7 +12,7 @@ function actions(): CommandActions {
         navigate: vi.fn(), startToday: vi.fn(), startQuick: vi.fn(), reviewAll: vi.fn(), studyDeck: vi.fn(),
         openDeck: vi.fn(), newDeck: vi.fn(), newCard: vi.fn(), importDeck: vi.fn(), generate: vi.fn(),
         setMinimalStudyView: vi.fn(), setSpaceGradesGood: vi.fn(), setTheme: vi.fn(), setLanguage: vi.fn(),
-        openMemoryTarget: vi.fn(), openShortcuts: vi.fn(), openFeedback: vi.fn(), replayTour: vi.fn(), syncNow: vi.fn(),
+        openMemoryTarget: vi.fn(), openStudyPlan: vi.fn(), openShortcuts: vi.fn(), openFeedback: vi.fn(), replayTour: vi.fn(), syncNow: vi.fn(),
     };
 }
 
@@ -155,5 +155,19 @@ describe('buildCommands', () => {
         expect(rankCommands(cmds, 'stat')[0].command.id).toBe('nav.statistics');
         expect(rankCommands(cmds, 'keyboard')[0].command.id).toBe('help.shortcuts');
         expect(rankCommands(cmds, 'import')[0].command.id).toBe('create.import');
+    });
+});
+
+describe('study plan command (SEKEL-166)', () => {
+    it('"Edit study plan time" opens the study plan editor and is found by its words', () => {
+        const c = ctx();
+        const cmds = buildCommands(c);
+        const cmd = cmds.find((x) => x.id === 'settings.study_plan');
+        expect(cmd?.label).toBe('palette.cmd.study_plan');
+        cmd!.run();
+        expect(c.actions.openStudyPlan).toHaveBeenCalled();
+        expect(rankCommands(cmds, 'study plan time')[0].command.id).toBe('settings.study_plan');
+        // Not offered mid-session (it leaves the study screen).
+        expect(ids(ctx({ pathname: '/study/session' }))).not.toContain('settings.study_plan');
     });
 });
