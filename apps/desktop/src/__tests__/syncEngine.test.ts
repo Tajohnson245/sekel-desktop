@@ -527,3 +527,65 @@ describe('restoring a backup', () => {
         expect(rows(a, `SELECT COUNT(*) AS n FROM sync_outbox`)).toEqual([{ n: 0 }]);
     });
 });
+
+describe('question bank tables (SEKEL-172)', () => {
+    async function seedQuestion(d: Device) {
+        const { saveQuestions, acceptQuestionDrafts, recordAttempts } = await import('../main/db/questionService');
+        return on(d, () => {
+            const deck = createDeck({ user_id: USER, name: 'QBank', description: null, algorithm: 'fsrs', parent_id: null, anki_id: null });
+            const [q] = saveQuestions(USER, [{
+                stem: 'Which cells secrete insulin?', choices: ['Alpha', 'Beta', 'Delta', 'PP'], correct_index: 1,
+                explanation: 'Beta cells.', rationales: ['a', 'b', 'c', 'd'], system_key: 'cardio', exam_key: 'usmle-step1',
+            }]);
+            acceptQuestionDrafts(USER, [q.id], deck.id);
+            const [attempt] = recordAttempts(USER, [{ question_id: q.id, chosen_index: 0, mode: 'tutor', time_ms: 4200 }]);
+            return { deck, q, attempt };
+        });
+    }
+
+    it('syncs questions and their attempts to another device', async () => {
+        const a = newDevice('a');
+        const b = newDevice('b');
+        const { q, attempt } = await seedQuestion(a);
+        await sync(a);
+        await sync(b);
+        const got = rows(b, 'SELECT status, choices, correct_index, rationales, flagged, deck_id IS NOT NULL AS has_deck FROM questions WHERE id = ?', q.id);
+        expect(got).toEqual([{ status: 'active', choices: '["Alpha","Beta","Delta","PP"]', correct_index: 1, rationales: '["a","b","c","d"]', flagged: 0, has_deck: 1 }]);
+        expect(rows(b, 'SELECT chosen_index, correct, time_ms, mode FROM question_attempts WHERE id = ?', attempt.id))
+            .toEqual([{ chosen_index: 0, correct: 0, time_ms: 4200, mode: 'tutor' }]);
+    });
+
+    it('holds question rows back from a server without the tables, and sends them once it has them', async () => {
+        const a = newDevice('a');
+        const realHello = a.transport.hello;
+        const realPush = a.transport.push;
+        let legacy = true;
+        const pushedTables = new Set<string>();
+        a.transport.hello = async () => {
+            const h = await realHello();
+            if (legacy) delete h.tables; // a server from before the question-bank migration
+            return h;
+        };
+        a.transport.push = (device, payload, force) => {
+            for (const k of [...Object.keys(payload.upserts), ...Object.keys(payload.deletes)]) pushedTables.add(k);
+            return realPush(device, payload, force);
+        };
+        const { q } = await seedQuestion(a);
+        const first = await sync(a);
+        expect(pushedTables.has('decks')).toBe(true);
+        expect(pushedTables.has('questions')).toBe(false);
+        expect(pushedTables.has('question_attempts')).toBe(false);
+        // Waiting, not failed and not counted as pending.
+        expect(first.pending).toBe(0);
+        expect(first.failed).toBe(0);
+        expect(rows(a, `SELECT table_name, attempts FROM sync_outbox ORDER BY table_name`))
+            .toEqual([{ table_name: 'question_attempts', attempts: 0 }, { table_name: 'questions', attempts: 0 }]);
+
+        legacy = false;
+        await sync(a);
+        expect(pushedTables.has('questions')).toBe(true);
+        expect(rows(a, `SELECT COUNT(*) AS n FROM sync_outbox`)).toEqual([{ n: 0 }]);
+        const server = await pg.query<{ stem: string }>('select stem from public.questions where id = $1', [q.id]);
+        expect(server.rows).toEqual([{ stem: 'Which cells secrete insulin?' }]);
+    });
+});

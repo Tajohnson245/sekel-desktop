@@ -3,6 +3,24 @@
  * Each entry is applied once, tracked by index in the schema_version table.
  * To add a new migration, append a new string to this array — never edit existing entries.
  */
+/**
+ * Sync capture triggers (the SEKEL-167 UPSERT form) for a table keyed by a
+ * UUID `id` and owned via `user_id`. Used by tables added after SEKEL-167.
+ */
+function captureTriggers(table: string): string {
+    const one = (suffix: 'ai' | 'au' | 'ad', event: string, ref: 'NEW' | 'OLD', op: 'upsert' | 'delete') => `
+    DROP TRIGGER IF EXISTS sync_${table}_${suffix};
+    CREATE TRIGGER sync_${table}_${suffix} AFTER ${event} ON ${table}
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND ${ref}.id IS NOT NULL AND ${ref}.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('${table}', ${ref}.id, ${ref}.user_id, '${op}', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;`;
+    return one('ai', 'INSERT', 'NEW', 'upsert') + one('au', 'UPDATE', 'NEW', 'upsert') + one('ad', 'DELETE', 'OLD', 'delete');
+}
+
 export const MIGRATIONS: string[] = [
     // Migration 001 — initial schema
     `
@@ -1422,4 +1440,60 @@ export const MIGRATIONS: string[] = [
         PRIMARY KEY (note_id, locale, content_hash)
     );
     `,
+    // Migration — question bank (SEKEL-172). Multiple-choice questions are
+    // their own table, not a note type: a question has a stem, 4–5 choices,
+    // one correct index, an explanation and a rationale per choice, and it is
+    // answered (attempts), not scheduled (no FSRS state).
+    //   • questions.status — 'draft' (AI output awaiting curated review; no
+    //     deck yet) or 'active' (in the bank, deck_id set).
+    //   • choices / rationales — JSON arrays of the same length.
+    //   • concept — the tested idea in a few words; "Make this a card" uses
+    //     it as the card's question.
+    //   • exam_key / system_key — optional blueprint system for breakdowns.
+    //   • flagged — "flag for review" from a question block.
+    //   • source_* — the same source link cards carry (SEKEL-165).
+    // question_attempts records each answer: chosen_index NULL = unanswered
+    // when a timed block ran out; mode 'pretest' | 'tutor' | 'exam'; block_id
+    // groups one block. Both sync like notes (capture triggers below); pushes
+    // wait until the server reports the tables (sync hello `tables`).
+    `
+    CREATE TABLE IF NOT EXISTS questions (
+        id              TEXT PRIMARY KEY,
+        user_id         TEXT NOT NULL,
+        deck_id         TEXT REFERENCES decks(id) ON DELETE CASCADE,
+        status          TEXT NOT NULL DEFAULT 'active',
+        stem            TEXT NOT NULL,
+        choices         TEXT NOT NULL DEFAULT '[]',
+        correct_index   INTEGER NOT NULL,
+        explanation     TEXT,
+        rationales      TEXT,
+        difficulty      TEXT,
+        concept         TEXT,
+        exam_key        TEXT,
+        system_key      TEXT,
+        tags            TEXT NOT NULL DEFAULT '[]',
+        flagged         INTEGER NOT NULL DEFAULT 0,
+        source_doc_name TEXT,
+        source_ref      TEXT,
+        source_excerpt  TEXT,
+        created_at      TEXT NOT NULL,
+        updated_at      TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_questions_user_status ON questions(user_id, status);
+    CREATE INDEX IF NOT EXISTS idx_questions_deck ON questions(deck_id);
+
+    CREATE TABLE IF NOT EXISTS question_attempts (
+        id            TEXT PRIMARY KEY,
+        user_id       TEXT NOT NULL,
+        question_id   TEXT NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+        chosen_index  INTEGER,
+        correct       INTEGER NOT NULL DEFAULT 0,
+        time_ms       INTEGER,
+        mode          TEXT NOT NULL,
+        block_id      TEXT,
+        created_at    TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_question_attempts_user_time ON question_attempts(user_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_question_attempts_question ON question_attempts(question_id);
+    ` + captureTriggers('questions') + captureTriggers('question_attempts'),
 ];

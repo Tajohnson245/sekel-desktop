@@ -29,7 +29,7 @@ export interface SyncColumn {
 export type SyncTableName =
     | 'note_types' | 'decks' | 'notes' | 'cards' | 'deck_sessions' | 'reviews'
     | 'card_drafts' | 'media' | 'plans' | 'user_exam_profiles' | 'card_classifications'
-    | 'time_travel_log';
+    | 'time_travel_log' | 'questions' | 'question_attempts';
 
 export interface SyncTable {
     name: SyncTableName;
@@ -41,6 +41,13 @@ export interface SyncTable {
      */
     key: 'id' | 'natural';
     columns: SyncColumn[];
+    /**
+     * The table was added after sync shipped: an older server has no such
+     * table and silently ignores its rows in a push. Its changes are only
+     * pushed once the server lists the table in sync_hello_v1's `tables`
+     * (until then they wait in the outbox, uncounted).
+     */
+    gated?: boolean;
 }
 
 /** Server-managed columns present on every synced table. */
@@ -245,9 +252,59 @@ export const SYNC_TABLES: SyncTable[] = [
             { name: 'daily_target', type: 'int', required: true },
         ],
     },
+    {
+        // Question bank (SEKEL-172; supabase/migrations/*_question_bank.sql).
+        name: 'questions', key: 'id', gated: true, columns: [
+            { name: 'id', type: 'uuid', required: true },
+            { name: 'deck_id', type: 'uuid' },
+            { name: 'status', type: 'text', required: true },
+            { name: 'stem', type: 'text', required: true },
+            { name: 'choices', type: 'json', required: true },
+            { name: 'correct_index', type: 'int', required: true },
+            { name: 'explanation', type: 'text' },
+            { name: 'rationales', type: 'json' },
+            { name: 'difficulty', type: 'text' },
+            { name: 'concept', type: 'text' },
+            { name: 'exam_key', type: 'text' },
+            { name: 'system_key', type: 'text' },
+            { name: 'tags', type: 'json', required: true },
+            { name: 'flagged', type: 'bool', required: true },
+            { name: 'source_doc_name', type: 'text' },
+            { name: 'source_ref', type: 'text' },
+            { name: 'source_excerpt', type: 'text' },
+            ts('created_at'), ts('updated_at'),
+        ],
+    },
+    {
+        name: 'question_attempts', key: 'id', gated: true, columns: [
+            { name: 'id', type: 'uuid', required: true },
+            { name: 'question_id', type: 'uuid', required: true },
+            { name: 'chosen_index', type: 'int' },
+            { name: 'correct', type: 'bool', required: true },
+            { name: 'time_ms', type: 'int' },
+            { name: 'mode', type: 'text', required: true },
+            { name: 'block_id', type: 'uuid' },
+            ts('created_at'),
+        ],
+    },
 ];
 
 export const SYNC_TABLE_NAMES = SYNC_TABLES.map((t) => t.name);
+
+/**
+ * Tables every server with the sync API has (sync_hello_v1 before it listed
+ * its tables). A hello without `tables` means exactly these.
+ */
+export const BASE_SYNC_TABLE_NAMES: SyncTableName[] = SYNC_TABLES.filter((t) => !t.gated).map((t) => t.name);
+
+/**
+ * The synced tables this device must not push to a server, given the tables
+ * the server reported (null / undefined: an older server, so the base set).
+ */
+export function unsupportedTables(serverTables: readonly string[] | null | undefined): SyncTableName[] {
+    const known = new Set<string>(serverTables ?? BASE_SYNC_TABLE_NAMES);
+    return SYNC_TABLE_NAMES.filter((n) => !known.has(n));
+}
 
 /** Position in dependency order (parents first). */
 export function tableRank(name: string): number {

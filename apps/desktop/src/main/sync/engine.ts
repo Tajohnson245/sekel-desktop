@@ -11,6 +11,9 @@
  *      bad row, which is parked; parked rows are retried on start, on
  *      "Sync now" / "Retry", and on an exponential backoff capped at 6 h)
  *   5. pull changes after the cursor into the inbox and apply them
+ * Tables added after sync shipped (gated, tables.ts) are pushed only once
+ * hello lists them; until then their changes wait in the outbox, uncounted,
+ * so an older server never silently drops them (SEKEL-172).
  * Push runs before pull, so a pulled row rarely meets a pending local edit.
  *
  * Every dependency is injected, so tests run two engines (two SQLite
@@ -24,6 +27,7 @@ import {
     enableCapture, getMeta, getPullCursor, needsRestoreReconcile, setMeta, setPullCursor,
 } from './meta';
 import { countOutbox, enqueueAll, markFailed, readOutbox, removeEntries, retryParked, type OutboxEntry } from './outbox';
+import { unsupportedTables, type SyncTableName } from './tables';
 import { SyncError, type PushPayload, type SyncStatus, type SyncTransport } from './types';
 
 export const MEDIA_MAX_BYTES = 50 * 1024 * 1024;
@@ -84,6 +88,8 @@ export class SyncEngine {
     /** 0 = retry parked rows on the next cycle (so: on app start). */
     private parkedRetryAt = 0;
     private parkedDelayMs: number | null = null;
+    /** Tables the server can't take yet (from hello); their outbox entries wait. */
+    private skipTables: SyncTableName[] = unsupportedTables(null);
 
     constructor(private readonly deps: SyncEngineDeps) {}
 
@@ -156,7 +162,7 @@ export class SyncEngine {
         if (this.running) await this.running.catch(() => undefined);
         const session = this.deps.getSession();
         if (!session || !this.enabled) return;
-        if (countOutbox(this.deps.db(), session.userId).pending === 0) return;
+        if (countOutbox(this.deps.db(), session.userId, this.skipTables).pending === 0) return;
         await this.run(false, { pushOnly: true }).catch(() => undefined);
     }
 
@@ -191,6 +197,7 @@ export class SyncEngine {
                 const offset = Date.parse(hello.server_time) - (sentAt + rtt / 2);
                 this.clockOffsetMs = Math.abs(offset) > CLOCK_SKEW_MS ? offset : 0;
                 this.enabled = hello.enabled;
+                this.skipTables = unsupportedTables(hello.tables);
                 this.helloAt = this.now();
                 if (this.helloUser !== userId) this.pullRequested = true;
                 this.helloUser = userId;
@@ -210,7 +217,7 @@ export class SyncEngine {
             }
 
             const retriedParked = this.retryParkedIfDue(db, userId, opts.pushOnly === true);
-            const { pending } = countOutbox(db, userId);
+            const { pending } = countOutbox(db, userId, this.skipTables);
             if (pending > 0) {
                 await this.pushAll(db, userId, transport, false);
                 contacted = true;
@@ -250,7 +257,7 @@ export class SyncEngine {
 
     /** After a retry: rows parked again wait longer; none left resets the backoff. */
     private scheduleParkedRetry(db: Database.Database, userId: string): void {
-        if (countOutbox(db, userId).failed === 0) {
+        if (countOutbox(db, userId, this.skipTables).failed === 0) {
             this.parkedDelayMs = null;
             this.parkedRetryAt = 0;
             return;
@@ -283,7 +290,7 @@ export class SyncEngine {
 
     /** Queue counts plus the parked-row and failure details the status carries. */
     private counts(db: Database.Database, userId: string): Pick<SyncStatus, 'pending' | 'failed' | 'failedError' | 'retryParkedAt' | 'failureStreak'> {
-        const { pending, failed, lastError } = countOutbox(db, userId);
+        const { pending, failed, lastError } = countOutbox(db, userId, this.skipTables);
         return {
             pending,
             failed,
@@ -299,7 +306,7 @@ export class SyncEngine {
         let done = 0;
         this.setStatus({ state: 'syncing', phase: 'uploading', progress: 0 });
         for (;;) {
-            const entries = readOutbox(db, userId, PUSH_BATCH);
+            const entries = readOutbox(db, userId, PUSH_BATCH, this.skipTables);
             if (entries.length === 0) return;
             const batch = await this.prepareBatch(db, userId, transport, entries);
             if (batch.length > 0) await this.sendWithBisect(db, transport, batch, force);
@@ -419,7 +426,7 @@ export class SyncEngine {
         db.prepare('DELETE FROM sync_inbox WHERE user_id = ?').run(userId);
         enqueueAll(db, userId, 'now');
         await this.pushAll(db, userId, transport, true);
-        if (countOutbox(db, userId).pending > 0) {
+        if (countOutbox(db, userId, this.skipTables).pending > 0) {
             throw new SyncError('transient', 'restore upload incomplete');
         }
         const pruned = await transport.prune(before);

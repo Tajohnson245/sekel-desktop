@@ -403,6 +403,68 @@ export type DraftCardInsert = Pick<DraftCard, 'front' | 'back'> & {
 };
 
 // ─────────────────────────────────────────────────────────────────
+// Question bank (SEKEL-172): multiple-choice questions + attempts
+// ─────────────────────────────────────────────────────────────────
+export type QuestionStatus = 'draft' | 'active';
+export type QuestionDifficulty = 'easy' | 'medium' | 'hard';
+/** tutor: feedback after each answer; exam: timed, feedback at the end; pretest: guess first, then feedback. */
+export type QuestionMode = 'tutor' | 'exam' | 'pretest';
+
+export interface Question {
+    id: string;
+    user_id: string;
+    /** Null while the question is a draft awaiting review. */
+    deck_id: string | null;
+    status: QuestionStatus;
+    stem: string;
+    /** 4–5 options, plain text. */
+    choices: string[];
+    correct_index: number;
+    explanation: string | null;
+    /** One line per choice: why it is right / wrong (same length as choices). */
+    rationales: string[] | null;
+    difficulty: QuestionDifficulty | null;
+    /** The tested idea in a few words; "Make this a card" uses it. */
+    concept: string | null;
+    exam_key: string | null;
+    system_key: string | null;
+    tags: string[];
+    flagged: boolean;
+    source_doc_name: string | null;
+    source_ref: string | null;
+    source_excerpt: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
+export type QuestionInsert = Pick<Question, 'stem' | 'choices' | 'correct_index'> & Partial<Pick<Question,
+    'deck_id' | 'status' | 'explanation' | 'rationales' | 'difficulty' | 'concept' | 'exam_key' | 'system_key'
+    | 'tags' | 'source_doc_name' | 'source_ref' | 'source_excerpt'>> & {
+    /** Restoring a rejected draft (undo) keeps its id and creation time. */
+    id?: string;
+    created_at?: string;
+};
+
+export interface QuestionAttempt {
+    id: string;
+    user_id: string;
+    question_id: string;
+    /** Null: left unanswered when a timed block ran out. */
+    chosen_index: number | null;
+    correct: boolean;
+    time_ms: number | null;
+    mode: QuestionMode;
+    block_id: string | null;
+    created_at: string;
+}
+
+export type QuestionAttemptInsert = Pick<QuestionAttempt, 'question_id' | 'chosen_index' | 'mode'> & {
+    time_ms?: number | null;
+    block_id?: string | null;
+    created_at?: string;
+};
+
+// ─────────────────────────────────────────────────────────────────
 // User Profile
 // ─────────────────────────────────────────────────────────────────
 export interface UserProfile {
