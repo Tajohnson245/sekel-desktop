@@ -466,7 +466,8 @@
             "leech_keep": "Keep",
             "leech_edit": "Edit"
         },
-        "sc_all": "all shortcuts"
+        "sc_all": "all shortcuts",
+        "sc_source": "source"
     },
     "auth": {
         "login": "Login",
@@ -710,10 +711,17 @@
         "progress_generating": "Generating cards…",
         "progress_refining": "Refining cards…",
         "progress_done": "Finishing up…",
-        "preflight_count_hint": "Up to 500. Cards are split across the formats you pick below.",
+        "preflight_count_hint": "Default {{count}}: a small, high-yield set you can review properly. Generate more from the same material any time.",
         "preflight_formats_hint": "Pick one or more. Mixing formats gives a richer study experience.",
         "preflight_need_files": "Upload at least one document before generating.",
-        "preflight_need_formats": "Pick at least one card format."
+        "preflight_need_formats": "Pick at least one card format.",
+        "cards_per_batch": "Cards per batch",
+        "count_default_hint": "Default {{count}}. Each batch is reviewed before it reaches a deck.",
+        "generate_more": "Generate {{count}} more",
+        "generate_more_tip": "Generate {{count}} more cards from the same material, skipping questions you already have",
+        "review_drafts_title": "Review drafts ({{count}})",
+        "review_drafts_hint": "Saved as drafts. Accept the ones worth keeping — flagged cards are listed first.",
+        "images_skipped": "Skipped {{count}} image file(s). Documents only here — use Visual Cards to make cards from an image."
     },
     "modals": {
         "create": "Create",
@@ -782,10 +790,9 @@
     },
     "drafts": {
         "title": "Drafts",
-        "page_description": "Saved AI-generated cards waiting to be added to a deck. Up to {{limit}} drafts allowed.",
-        "capacity": "{{count}} / {{limit}}",
+        "page_description": "AI-generated cards wait here until you accept them into a deck. Flagged drafts come first — check them against their source, edit or split them, and reject the rest.",
         "empty": "No drafts saved yet.",
-        "empty_hint": "Generate cards and click \"Save to Draft\" to store them here.",
+        "empty_hint": "Cards you generate from a document land here for review before they reach a deck.",
         "front": "Front",
         "back": "Back",
         "select_deck": "Select deck...",
@@ -793,8 +800,60 @@
         "clear_all": "Clear All",
         "delete": "Delete draft",
         "source": "Source",
-        "panel_label": "Drafts Panel",
-        "close": "Close drafts"
+        "new_deck": "+ New deck…",
+        "target_deck": "Deck for accepted cards",
+        "select_all": "Select all shown drafts",
+        "select_one": "Select draft",
+        "selected_count": "{{count}} selected",
+        "review_count": "{{count}} to review",
+        "flagged_only": "Flagged only ({{count}})",
+        "reject_selected": "Reject selected ({{count}})",
+        "accept_selected": "Accept selected ({{count}})",
+        "accept_all": "Accept all shown ({{count}})",
+        "no_flagged": "No flagged drafts. Turn off the filter to see the rest.",
+        "edit_hint": "Ctrl+Enter to save · Esc to cancel",
+        "edit": "Edit",
+        "reject": "Reject",
+        "accept": "Accept",
+        "undo": "Undo",
+        "accepted_toast": "Added {{count}} cards to {{deck}}",
+        "rejected_toast": "Rejected {{count}} drafts",
+        "split_toast": "Split into {{count}} cloze cards",
+        "action_failed": "Something went wrong. Please try again.",
+        "choose_deck_first": "Choose a deck for the accepted cards first.",
+        "clear_all_confirm": "Click again to delete all",
+        "split_cloze": "Split into cloze",
+        "split_cloze_tip": "One cloze card per list item, each shown in the context of the whole list",
+        "keys": {
+            "move": "move",
+            "accept": "accept",
+            "reject": "reject",
+            "edit": "edit",
+            "select": "select",
+            "source": "source",
+            "accept_all": "accept all shown"
+        },
+        "formats": {
+            "basic": "Basic",
+            "cloze": "Cloze",
+            "reversed": "Reversed",
+            "true-false": "True / False",
+            "compare-contrast": "Compare",
+            "multiple-choice": "Multiple choice"
+        },
+        "flags": {
+            "long_answer": "Long answer — split into cloze?",
+            "long_answer_tip": "Answers over ~20 words are hard to recall in one go. Keep one fact per card.",
+            "list": "List — consider one card per item",
+            "list_tip": "Lists of 3+ items are easy to half-remember. Split them so each item gets its own card.",
+            "duplicate_deck": "Possible duplicate (in deck)",
+            "duplicate_draft": "Possible duplicate (another draft)",
+            "duplicate_tip": "Nearly the same question as another card. Keep the better one.",
+            "answer_leak": "Answer leaked in question",
+            "answer_leak_tip": "The question already contains its answer, so it tests recognition, not recall.",
+            "not_in_source": "Not found in source",
+            "not_in_source_tip": "The answer's key terms don't appear in the source passage. Check it before you trust it."
+        }
     },
     "occlusion": {
         "title": "Visual Cards",
@@ -1611,6 +1670,19 @@
         "bury": "Bury until tomorrow",
         "flag": "Flag the card",
         "exit": "End the session",
-        "footer": "Press {{keys}} anywhere to search every command."
+        "footer": "Press {{keys}} anywhere to search every command.",
+        "source": "Show the source of an AI card"
+    },
+    "source": {
+        "title": "Source",
+        "button": "Source",
+        "open_tip": "Show the passage this card was generated from",
+        "show": "Show source",
+        "hide": "Hide source",
+        "close": "Close source",
+        "page": "page {{page}}",
+        "slide": "slide {{slide}}",
+        "unknown_doc": "Uploaded document",
+        "not_found": "No matching passage was found in the source for this card. Treat it with care."
     }
 }

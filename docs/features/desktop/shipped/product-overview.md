@@ -42,12 +42,13 @@ packages/components/ — Shared UI kit
 - Post-session analytics: cards reviewed, ratings distribution, session accuracy (share not rated Again; not long-term retention), time spent
 
 ### AI Card Generation
-- Upload **PDF, DOCX, PPTX, XLSX/CSV, TXT, Markdown, images**, or paste a **YouTube URL**
+- Upload **PDF, DOCX, PPTX, XLSX/CSV, TXT, Markdown**, or paste a **YouTube URL** (images are not a document source here; make cards from an image with **Visual Cards** / image occlusion)
 - 4-stage pipeline: chunk text → generate cards → evaluate quality → backfill if below target count
 - Card types: **Basic** (Q&A), **Cloze** (fill-in-the-blank), **Reversed**
-- Customizable card count, difficulty (essential / detailed), output language, free-text instructions
+- Customizable card count (default **20 per batch**, max 100, with **Generate more**), difficulty (essential / detailed), output language, free-text instructions
 - YouTube guardrails: 2-hour max duration, 50K character transcript cap
-- Generated cards go to the **Drafts** tray for review before being added to a deck
+- Generated cards are saved as **Drafts** and reviewed before being added to a deck: batch accept / reject, keyboard flow, quality flags (long answer, list, duplicate, answer leak, not found in source), split-into-cloze
+- **Source-linked cards**: each AI card keeps its document name and the source excerpt it came from; the study session shows it after reveal (**O**)
 
 ### Image Occlusion
 - Upload any image and draw **rectangles, ellipses, or polygons** over areas to memorize

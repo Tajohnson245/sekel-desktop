@@ -21,7 +21,6 @@ import {
     createDeck,
     createDeckSession,
     completeDeckSession,
-    createNote,
     createNoteType,
     recordReview,
     undoReview,
@@ -48,13 +47,18 @@ function freshDb(upTo?: number): Database.Database {
     return db;
 }
 
+let noteSeq = 0;
 function seedCard(userId = USER) {
     const nt = createNoteType({
         user_id: userId, name: 'Basic', fields: [{ name: 'Front' }, { name: 'Back' }],
         card_templates: [{ name: 'Card 1', front_template: '{{Front}}', back_template: '{{Back}}' }],
     });
     const deck = createDeck({ user_id: userId, name: 'Deck', description: null, algorithm: 'fsrs', parent_id: null, anki_id: null });
-    const note = createNote({ user_id: userId, deck_id: deck.id, note_type_id: nt.id, fields: { Front: 'Q', Back: 'A' }, tags: [] });
+    // Raw insert: also used to seed pre-migration schemas (notes gained columns later).
+    const note = { id: `note-${userId}-${++noteSeq}` };
+    testDb.prepare(`INSERT INTO notes (id, user_id, deck_id, note_type_id, fields, tags, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, '{"Front":"Q","Back":"A"}', '[]', ?, ?)`)
+        .run(note.id, userId, deck.id, nt.id, new Date().toISOString(), new Date().toISOString());
     const card = createCard({
         user_id: userId, note_id: note.id, template_index: 0, state: 'new', due: new Date().toISOString(),
         stability: 0, difficulty: 0, elapsed_days: 0, scheduled_days: 0, reps: 0, lapses: 0, last_review: null,

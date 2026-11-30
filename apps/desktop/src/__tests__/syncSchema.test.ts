@@ -398,3 +398,37 @@ describe('media bucket', () => {
         await expect(push(u, media(`${u}/../x.png`))).rejects.toThrow(/storage_path_owner_check/);
     });
 });
+
+describe('source-linked cards (SEKEL-165)', () => {
+    const SRC = { source_doc_name: 'endo.pdf', source_ref: '{"chunk":2,"page":14}', source_excerpt: 'Insulin is secreted by beta cells.' };
+
+    it('stores note and draft source columns and keeps them when an older client omits them', async () => {
+        const u = await newUser();
+        const ids = await seedLibrary(u);
+        const draftId = randomUUID();
+        await push(u, { upserts: {
+            notes: [{ ...note(ids.note, ids.deck, ids.noteType), ...SRC, updated_at: at(1), client_changed_at: at(1) }],
+            card_drafts: [{ id: draftId, front: 'Q', back: 'A', source: null, created_at: T0, updated_at: T0, format: 'cloze', ...SRC, client_changed_at: T0 }],
+        } });
+        // An app version without source links pushes a newer edit (no source keys).
+        await push(u, { upserts: {
+            notes: [{ ...note(ids.note, ids.deck, ids.noteType), fields: { Front: 'Q2' }, updated_at: at(2), client_changed_at: at(2) }],
+            card_drafts: [{ id: draftId, front: 'Q2', back: 'A', source: null, created_at: T0, updated_at: at(2), client_changed_at: at(2) }],
+        } }, DEVICE_B);
+
+        const notes = await asUser(pg, u, (tx) => tx.query<Record<string, unknown>>(
+            'select fields, source_doc_name, source_ref, source_excerpt from public.notes where id = $1', [ids.note]));
+        expect(notes.rows[0]).toMatchObject({ fields: { Front: 'Q2' }, ...SRC });
+        const drafts = await asUser(pg, u, (tx) => tx.query<Record<string, unknown>>(
+            'select front, format, source_doc_name, source_excerpt from public.card_drafts where id = $1', [draftId]));
+        expect(drafts.rows[0]).toMatchObject({ front: 'Q2', format: 'cloze', source_doc_name: SRC.source_doc_name, source_excerpt: SRC.source_excerpt });
+    });
+
+    it('rejects an excerpt over 600 characters', async () => {
+        const u = await newUser();
+        const ids = await seedLibrary(u);
+        await expect(push(u, { upserts: {
+            notes: [{ ...note(ids.note, ids.deck, ids.noteType), source_excerpt: 'x'.repeat(601), updated_at: at(1), client_changed_at: at(1) }],
+        } })).rejects.toThrow(/notes_source_excerpt_len/);
+    });
+});

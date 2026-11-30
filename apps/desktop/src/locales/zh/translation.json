@@ -364,7 +364,8 @@
             "leech_keep": "保留",
             "leech_edit": "编辑"
         },
-        "sc_all": "全部快捷键"
+        "sc_all": "全部快捷键",
+        "sc_source": "来源"
     },
     "auth": {
         "login": "登录",
@@ -519,10 +520,10 @@
         "regenerate_with_ai": "用 AI 重新生成",
         "regenerate_success": "卡片已重新生成 — 请检查并保存",
         "title": "AI 学习助手",
-        "subtitle": "上传文档（PDF、DOCX、PPTX、图片）或 YouTube 视频以生成学习计划和抽认卡。",
+        "subtitle": "上传文档（PDF、DOCX、PPTX、XLSX、CSV、TXT、MD）或 YouTube 视频，生成学习计划和卡片。",
         "upload_header": "上传文档",
         "drag_drop": "拖放或<0>选择文件</0>上传",
-        "formats": "PDF, DOCX, PPTX, TXT, 图片",
+        "formats": "PDF、DOCX、PPTX、XLSX、CSV、TXT、MD",
         "or": "或",
         "import_youtube": "从 YouTube 导入",
         "paste_link": "粘贴 YouTube 链接",
@@ -608,10 +609,17 @@
         "progress_generating": "正在生成卡片…",
         "progress_refining": "正在优化卡片…",
         "progress_done": "即将完成…",
-        "preflight_count_hint": "最多 500 张。卡片将按你下面所选的格式进行分配。",
+        "preflight_count_hint": "默认 {{count}} 张：一组少而精、能认真审阅的卡片。随时可以从同一材料继续生成。",
         "preflight_formats_hint": "至少选择一种。混合格式有助于更丰富的学习体验。",
         "preflight_need_files": "请先至少上传一个文档再生成卡片。",
-        "preflight_need_formats": "请至少选择一种卡片格式。"
+        "preflight_need_formats": "请至少选择一种卡片格式。",
+        "cards_per_batch": "每批卡片数",
+        "count_default_hint": "默认 {{count}} 张。每一批都会先审阅再进入牌组。",
+        "generate_more": "再生成 {{count}} 张",
+        "generate_more_tip": "从同一材料再生成 {{count}} 张卡片，跳过已有的问题",
+        "review_drafts_title": "审阅草稿（{{count}}）",
+        "review_drafts_hint": "已保存为草稿。接受值得保留的卡片——被标记的排在最前。",
+        "images_skipped": "已跳过 {{count}} 个图片文件。这里只接受文档——要从图片制作卡片，请使用“视觉卡片”。"
     },
     "card": {
         "front": "正面",
@@ -653,10 +661,9 @@
     },
     "drafts": {
         "title": "草稿",
-        "page_description": "保存的 AI 生成卡片，等待添加到牌组。最多允许 {{limit}} 个草稿。",
-        "capacity": "{{count}} / {{limit}}",
+        "page_description": "AI 生成的卡片会在这里等待，直到你把它们加入牌组。被标记的草稿排在最前：对照来源检查、编辑或拆分，其余的拒绝即可。",
         "empty": "暂无草稿。",
-        "empty_hint": "生成卡片并点击“保存到草稿”以在此存储。",
+        "empty_hint": "从文档生成的卡片会先到这里，审阅后才进入牌组。",
         "front": "正面",
         "back": "背面",
         "select_deck": "选择牌组...",
@@ -664,8 +671,60 @@
         "clear_all": "清空所有",
         "delete": "删除草稿",
         "source": "来源",
-        "panel_label": "草稿面板",
-        "close": "关闭草稿"
+        "new_deck": "+ 新建牌组…",
+        "target_deck": "接受的卡片加入的牌组",
+        "select_all": "选择所有显示的草稿",
+        "select_one": "选择草稿",
+        "selected_count": "已选 {{count}} 张",
+        "review_count": "待审阅 {{count}} 张",
+        "flagged_only": "仅显示已标记（{{count}}）",
+        "reject_selected": "拒绝所选（{{count}}）",
+        "accept_selected": "接受所选（{{count}}）",
+        "accept_all": "接受全部显示的（{{count}}）",
+        "no_flagged": "没有被标记的草稿。关闭筛选即可查看其余草稿。",
+        "edit_hint": "Ctrl+Enter 保存 · Esc 取消",
+        "edit": "编辑",
+        "reject": "拒绝",
+        "accept": "接受",
+        "undo": "撤销",
+        "accepted_toast": "已将 {{count}} 张卡片加入 {{deck}}",
+        "rejected_toast": "已拒绝 {{count}} 张草稿",
+        "split_toast": "已拆分为 {{count}} 张填空卡",
+        "action_failed": "出错了，请重试。",
+        "choose_deck_first": "请先为接受的卡片选择一个牌组。",
+        "clear_all_confirm": "再次点击以全部删除",
+        "split_cloze": "拆分为填空",
+        "split_cloze_tip": "列表中每一项一张填空卡，每张都保留完整列表作为上下文",
+        "keys": {
+            "move": "移动",
+            "accept": "接受",
+            "reject": "拒绝",
+            "edit": "编辑",
+            "select": "选择",
+            "source": "来源",
+            "accept_all": "接受全部显示的"
+        },
+        "formats": {
+            "basic": "基础",
+            "cloze": "填空",
+            "reversed": "反向",
+            "true-false": "判断",
+            "compare-contrast": "比较",
+            "multiple-choice": "选择题"
+        },
+        "flags": {
+            "long_answer": "答案过长——拆分为填空？",
+            "long_answer_tip": "超过约 20 个词的答案很难一次回忆起来。每张卡只放一个知识点。",
+            "list": "列表——建议每项一张卡",
+            "list_tip": "3 项以上的列表容易只记住一半。拆开后每一项都有自己的卡片。",
+            "duplicate_deck": "可能重复（牌组中已有）",
+            "duplicate_draft": "可能重复（另一张草稿）",
+            "duplicate_tip": "与另一张卡片的问题几乎相同。保留更好的那张。",
+            "answer_leak": "问题泄露了答案",
+            "answer_leak_tip": "问题本身已经包含答案，考的是辨认而不是回忆。",
+            "not_in_source": "来源中未找到",
+            "not_in_source_tip": "答案的关键词没有出现在来源段落中。信任之前请先核对。"
+        }
     },
     "modals": {
         "create": "创建",
@@ -1611,6 +1670,19 @@
         "bury": "搁置到明天",
         "flag": "标记卡片",
         "exit": "结束学习",
-        "footer": "在任何位置按 {{keys}} 即可搜索所有命令。"
+        "footer": "在任何位置按 {{keys}} 即可搜索所有命令。",
+        "source": "显示 AI 卡片的来源"
+    },
+    "source": {
+        "title": "来源",
+        "button": "来源",
+        "open_tip": "显示这张卡片生成时所依据的段落",
+        "show": "查看来源",
+        "hide": "隐藏来源",
+        "close": "关闭来源",
+        "page": "第 {{page}} 页",
+        "slide": "第 {{slide}} 张幻灯片",
+        "unknown_doc": "上传的文档",
+        "not_found": "在来源中没有找到与这张卡片匹配的段落，请谨慎对待。"
     }
 }

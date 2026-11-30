@@ -1141,9 +1141,11 @@ export function createNote(note: NoteInsert): Note {
     const now = new Date().toISOString();
     const id = randomUUID();
     getDb().prepare(`
-        INSERT INTO notes (id, user_id, deck_id, note_type_id, fields, tags, format, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, note.user_id, note.deck_id, note.note_type_id, s(note.fields), s(note.tags), note.format ?? null, now, now);
+        INSERT INTO notes (id, user_id, deck_id, note_type_id, fields, tags, format,
+                           source_doc_name, source_ref, source_excerpt, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, note.user_id, note.deck_id, note.note_type_id, s(note.fields), s(note.tags), note.format ?? null,
+        note.source_doc_name ?? null, note.source_ref ?? null, note.source_excerpt ?? null, now, now);
     return fetchNoteById(id)!;
 }
 
@@ -1597,11 +1599,14 @@ export function fetchDrafts(userId: string): DraftCard[] {
 
 export function saveDraft(userId: string, draft: DraftCardInsert): DraftCard {
     const now = new Date().toISOString();
-    const id = randomUUID();
+    const id = draft.id ?? randomUUID();
     getDb().prepare(`
-        INSERT INTO card_drafts (id, user_id, front, back, source, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(id, userId, draft.front, draft.back, draft.source ?? null, now, now);
+        INSERT INTO card_drafts (id, user_id, front, back, source, format,
+                                 source_doc_name, source_ref, source_excerpt, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, userId, draft.front, draft.back, draft.source ?? null, draft.format ?? null,
+        draft.source_doc_name ?? null, draft.source_ref ?? null, draft.source_excerpt ?? null,
+        draft.created_at ?? now, now);
     return getDb().prepare('SELECT * FROM card_drafts WHERE id = ?').get(id) as DraftCard;
 }
 

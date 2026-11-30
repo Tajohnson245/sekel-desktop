@@ -10,6 +10,7 @@
 import { instrumentedHandle, trackedCompletion, createLogger, consoleTransport } from '@sekel/observability';
 import type { OpenAI } from "openai";
 import { createProxiedOpenAI, requireAiSession } from '../main/ai/openaiClient';
+import { substantiveWordCount } from '../lib/sourceLink';
 
 const log = createLogger({ module: 'ai', transports: [consoleTransport] });
 
@@ -83,6 +84,8 @@ interface GeneratedCard {
     front: string;
     back: string;
     format?: CardFormat;
+    /** Chunk the card was generated from — the renderer links it to its source span (SEKEL-165). */
+    chunkId?: number;
 }
 
 interface Chunk {
@@ -235,6 +238,8 @@ Return a JSON object with a "chunks" array only. No preamble, no explanation.
         return [{ id: 1, text }];
     }
 }
+
+const MIN_CHUNK_WORDS_FOR_CARDS = 12;
 
 function distributeCards(chunks: Chunk[], total: number): number[] {
     const totalLength = chunks.reduce((sum, c) => sum + c.text.length, 0);
@@ -490,9 +495,9 @@ async function generateCardsForChunk(
     return items.map((card: GeneratedCard & { text?: string }) => {
         if (card.text) {
             const match = card.text.match(/\{\{c1::([^}]+)\}\}/);
-            return { front: card.text, back: match ? match[1] : '', format: cardFormat };
+            return { front: card.text, back: match ? match[1] : '', format: cardFormat, chunkId: chunk.id };
         }
-        return { front: card.front || '', back: card.back || '', format: cardFormat };
+        return { front: card.front || '', back: card.back || '', format: cardFormat, chunkId: chunk.id };
     });
 }
 
@@ -858,6 +863,11 @@ ${META_EXCLUSIONS}`,
                 sendProgress({ phase: 'chunking', current: 0, total: 1 });
                 chunks = await chunkDocument(content);
             }
+            // A chunk that is only a "--- File: x ---" / slide marker (or a bare
+            // heading) has nothing to make cards from: the model would invent
+            // them (SEKEL-165 found these as "not found in source" drafts).
+            const substantive = chunks.filter((c) => substantiveWordCount(c.text) >= MIN_CHUNK_WORDS_FOR_CARDS);
+            if (substantive.length > 0) chunks = substantive;
 
             // Split the requested total card count evenly across selected
             // formats, distributing the remainder to the first formats so

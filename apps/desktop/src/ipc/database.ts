@@ -16,6 +16,7 @@ import { updateCardTriage, unsuspendDeck } from '../main/db/cardTriage';
 import { fetchTrueRetention, fetchDueForecast, simulateRetentionWorkload, clearWorkloadCache } from '../main/db/retentionService';
 import { sanitizeTriagePatch } from '../lib/cardTriage';
 import { searchNotes } from '../main/db/noteSearch';
+import { saveDrafts, deleteDrafts, acceptDrafts, fetchNoteSource } from '../main/db/draftService';
 import {
     validate,
     createDeckRules,
@@ -23,6 +24,8 @@ import {
     updateCardAfterReviewRules,
     insertReviewRules,
     createDeckFromMissedCardsRules,
+    sanitizeDraftInserts,
+    assertIdList,
 } from './validation';
 
 /** Accepts only a well-formed { deckIds: string[] | null } from the renderer. */
@@ -282,7 +285,29 @@ export function setupDatabaseHandlers(): void {
         dbService.fetchDrafts(userId));
 
     instrumentedHandle('db:saveDraft', (_e, userId: string, draft) =>
-        dbService.saveDraft(userId, draft));
+        dbService.saveDraft(userId, sanitizeDraftInserts('db:saveDraft', [draft])[0]));
+
+    // Curated drafts review (SEKEL-165): batch save / reject / accept.
+    instrumentedHandle('db:saveDrafts', (_e, userId: unknown, drafts: unknown) => {
+        if (typeof userId !== 'string' || !userId) throw new Error('IPC validation failed (db:saveDrafts): userId must be a non-empty string');
+        return saveDrafts(userId, sanitizeDraftInserts('db:saveDrafts', drafts));
+    });
+
+    instrumentedHandle('db:deleteDrafts', (_e, userId: unknown, ids: unknown) => {
+        if (typeof userId !== 'string' || !userId) throw new Error('IPC validation failed (db:deleteDrafts): userId must be a non-empty string');
+        return deleteDrafts(userId, assertIdList('db:deleteDrafts', ids));
+    });
+
+    instrumentedHandle('db:acceptDrafts', (_e, userId: unknown, ids: unknown, deckId: unknown) => {
+        if (typeof userId !== 'string' || !userId) throw new Error('IPC validation failed (db:acceptDrafts): userId must be a non-empty string');
+        if (typeof deckId !== 'string' || !deckId) throw new Error('IPC validation failed (db:acceptDrafts): deckId must be a non-empty string');
+        return acceptDrafts(userId, assertIdList('db:acceptDrafts', ids), deckId);
+    });
+
+    instrumentedHandle('db:fetchNoteSource', (_e, noteId: unknown) => {
+        if (typeof noteId !== 'string' || !noteId) return null;
+        return fetchNoteSource(noteId);
+    });
 
     instrumentedHandle('db:updateDraft', (_e, id: string, updates) =>
         dbService.updateDraft(id, updates));

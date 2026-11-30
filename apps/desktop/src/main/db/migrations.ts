@@ -1038,4 +1038,21 @@ export const MIGRATIONS: string[] = [
      WHERE lapses >= 6;
     CREATE INDEX IF NOT EXISTS idx_cards_suspended ON cards(suspended);
     `,
+    // Migration — curated, source-linked AI cards (SEKEL-165).
+    //   • notes.source_doc_name / source_ref / source_excerpt — where an AI
+    //     card came from: the document's name, a JSON locator
+    //     ({ page?, slide?, chunk?, start?, end? }, offsets into the chunk) and
+    //     a ≤600-char excerpt shown in the study "Source" popover.
+    //   • card_drafts gets the same three columns plus format, so a cloze /
+    //     multiple-choice draft keeps its shape when it's accepted into a deck.
+    // All nullable: hand-made and imported cards simply have no source.
+    `
+    ALTER TABLE notes ADD COLUMN source_doc_name TEXT;
+    ALTER TABLE notes ADD COLUMN source_ref TEXT;
+    ALTER TABLE notes ADD COLUMN source_excerpt TEXT;
+    ALTER TABLE card_drafts ADD COLUMN format TEXT;
+    ALTER TABLE card_drafts ADD COLUMN source_doc_name TEXT;
+    ALTER TABLE card_drafts ADD COLUMN source_ref TEXT;
+    ALTER TABLE card_drafts ADD COLUMN source_excerpt TEXT;
+    `,
 ];

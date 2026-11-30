@@ -1,81 +1,61 @@
 # Drafts
-> Pending tray for AI-generated cards, reviewed and promoted to a deck before entering the study library.
+> Review queue for AI-generated cards: every card is checked, edited or rejected before it enters the study library.
 
 ---
 
 ## Overview
 
-Drafts is an inbox for AI-generated flashcards. When the AI card generator produces cards, they land in Drafts rather than going directly into a deck. The user reviews each draft, selects a target deck, and promotes it — or discards it. This acts as a quality gate, keeping users in control of what enters their study library.
+Drafts is the inbox for AI-generated flashcards. Every generation run saves its cards as drafts (nothing goes straight into a deck). The review screen shows them with quality flags and the source passage each card came from; the user accepts the good ones into a deck, edits or splits the rest, and rejects what isn't worth keeping. Since SEKEL-165 (curated drafts) there is no cap and the review is built for batches.
 
 ## Architecture
 
 ```
 apps/desktop/src/components/Drafts/
-├── DraftsPage.tsx          — Full-page draft management view (/drafts route)
-└── DraftTray.tsx           — Compact tray variant (used inline in card generator)
-
-apps/desktop/src/hooks/
-└── useDrafts.ts            — useDrafts, useSaveDraft, useDeleteDraft,
-                               useClearDrafts, usePromoteDraftToDeck;
-                               DRAFT_LIMIT = 5
-
-apps/desktop/src/lib/queries.ts — fetchDrafts, insertDraft, deleteDraft,
-                                    promoteDraftToDeck
+├── DraftsPage.tsx            — /drafts route: all drafts, Clear All
+├── DraftReviewContainer.tsx  — wires the review to the DB (deck choice, accept,
+│                               reject + undo, edit, split, classification)
+└── DraftReview.tsx           — the review list: checkboxes, keyboard flow,
+                                flags, filter, inline edit, source panel
+apps/desktop/src/components/AIStudy/AICardGenerator.tsx
+                              — saves each run as drafts and reviews that run
+                                in place, with "Generate more"
+apps/desktop/src/components/Source/SourcePanel.tsx
+                              — document name, page/slide, excerpt with the
+                                answer's key terms highlighted
+apps/desktop/src/hooks/useDrafts.ts
+                              — useDrafts, useSaveDraft(s), useUpdateDraft,
+                                useDeleteDrafts, useAcceptDrafts
+apps/desktop/src/lib/draftQuality.ts — quality flags + split-into-cloze (pure)
+apps/desktop/src/lib/sourceLink.ts   — excerpt picking + grounding check (pure)
+apps/desktop/src/main/db/draftService.ts
+                              — saveDrafts / deleteDrafts / acceptDrafts /
+                                fetchNoteSource (one transaction each)
 ```
 
-Draft records are stored in the `card_drafts` SQLite table: `id`, `user_id`, `front`, `back`, `source` (document name or URL), `created_at`.
+`card_drafts` (SQLite, synced): `id`, `user_id`, `front`, `back`, `source` (generation summary), `format`, `source_doc_name`, `source_ref`, `source_excerpt`, `created_at`, `updated_at`. Accepting a draft creates a note (Basic note type, one card) that keeps `format` and the three source columns (`notes.source_*`, local migration 29).
 
-## Capacity
+## Review screen
 
-The drafts tray holds a maximum of **5 cards** (`DRAFT_LIMIT = 5`). When full:
-- The "Save Draft" button in the AI card generator is disabled with a message: "Drafts full (5/5)"
-- New AI-generated cards cannot be saved until existing drafts are promoted or deleted
+- Toolbar: select-all checkbox, target deck (with "+ New deck…"), "N to review / N selected", **Flagged only (n)**, **Accept selected / Reject selected** or **Accept all shown**, and (in the generator) **Generate N more**.
+- Keys: `J`/`K` or `↑`/`↓` move, `A` accept, `X` reject, `E` edit inline (Ctrl+Enter save, Esc cancel), `Space` select, `O` show source, `Shift+A` accept all shown. Inert while typing or while a modal is open.
+- Rejected drafts are deleted with an **Undo** toast (restores them with their ids and creation time).
+- Flagged drafts are listed first; flags are chips with a tooltip.
 
-## Workflow
+## Quality flags (`lib/draftQuality.ts`)
 
-```
-AI card generator produces a card
-  ↓
-Card saved to card_drafts table
-  ↓
-User opens Drafts page (or sees DraftTray inline)
-  ↓
-For each draft:
-  - Review front and back text
-  - Select target deck from dropdown
-  - Click "Promote" → card created in that deck, draft deleted
-  OR
-  - Click "Delete" → draft removed
-  OR
-  - Click "Clear All" → all drafts deleted at once
-```
+| Flag | Rule |
+|---|---|
+| Long answer — split into cloze? | answer > 20 words |
+| List — consider one card per item | `<li>` / bullet lines / inline "a, b and c" with ≥ 3 short items |
+| Possible duplicate | trigram Jaccard ≥ 0.8 on the question vs the target deck's cards or an earlier draft |
+| Answer leaked in question | the answer text, or every key term of a short answer, appears in the question |
+| Not found in source | generated from a document, but < 50% of the answer's key terms appear in the source excerpt (or no excerpt matched) |
 
-Promoted cards enter the deck as state `new`, immediately available for study.
-
-## Display
-
-**Drafts page (`/drafts`):**
-- Capacity indicator: "X / 5 drafts" with a progress bar; turns amber when full
-- Page description: explains the 5-card limit and the promote flow
-- Each draft card shows: front text, back text (truncated), source label, creation timestamp
-- Deck selector dropdown per card
-- Promote and Delete buttons per card
-- Clear All button at the top
-
-**Draft Tray (inline in AI generator):**
-- Compact view of pending drafts shown alongside the card generator
-- Same promote/delete actions available without navigating away
+Multiple-choice, compare/contrast and true/false drafts skip the length, list and leak checks (their answers are structured by design). **Split into cloze** turns a list answer into one overlapping-cloze card per item.
 
 ## Key Decisions
 
-1. **Capacity limit of 5** — drafts are a review queue, not a long-term storage area. A small limit encourages users to process drafts promptly rather than letting a backlog accumulate. It also prevents the database from accumulating large numbers of unreviewed AI-generated cards.
-
-2. **Drafts are per-user, not per-deck** — drafts from multiple documents can coexist. The user routes each draft to whichever deck is appropriate at promote time, not at generation time.
-
-3. **No auto-promotion** — AI suggestions never enter a deck automatically. This was an intentional product decision: AI output quality varies, and users should review before it affects their study schedule.
-
-## Known Limitations / Future Work
-
-- No editing of draft content — front and back are fixed after generation (user must promote and then edit the card)
-- Source label is stored as a plain string (filename or URL) with no link back to the original document
-- Drafts do not persist across devices (local SQLite only)
+1. **No capacity limit.** The old 5-draft cap was meant to keep the queue short, but it made review tedious enough that people skipped it, and it fought the generator. Batch actions, keys and flags keep the queue moving instead.
+2. **Drafts are per-user, not per-deck** — the deck is chosen at accept time.
+3. **No auto-promotion** — AI output never enters a deck without a human accepting it.
+4. **Flags inform, never block** — they sort and label; the user decides.

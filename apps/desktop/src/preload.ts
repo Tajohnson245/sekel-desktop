@@ -134,6 +134,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
         updateDraft:           (id: string, updates: unknown) => ipcRenderer.invoke('db:updateDraft', id, updates),
         deleteDraft:           (id: string) => ipcRenderer.invoke('db:deleteDraft', id),
         clearDrafts:           (userId: string) => ipcRenderer.invoke('db:clearDrafts', userId),
+        saveDrafts:            (userId: string, drafts: unknown) => ipcRenderer.invoke('db:saveDrafts', userId, drafts),
+        deleteDrafts:          (userId: string, ids: string[]) => ipcRenderer.invoke('db:deleteDrafts', userId, ids),
+        acceptDrafts:          (userId: string, ids: string[], deckId: string) => ipcRenderer.invoke('db:acceptDrafts', userId, ids, deckId),
+        fetchNoteSource:       (noteId: string) => ipcRenderer.invoke('db:fetchNoteSource', noteId),
         // Export
         exportDeck:            (deckId: string, userId: string) => ipcRenderer.invoke('db:exportDeck', deckId, userId),
         getExportableCardCount: (deckId: string) => ipcRenderer.invoke('db:getExportableCardCount', deckId),

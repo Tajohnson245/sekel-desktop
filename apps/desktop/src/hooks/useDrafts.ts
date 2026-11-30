@@ -1,23 +1,27 @@
 /**
- * TanStack Query hooks for card_drafts operations
+ * TanStack Query hooks for card_drafts operations.
+ *
+ * There is no cap on drafts any more (SEKEL-165): the old 5-draft limit made
+ * review tedious enough that people skipped it. Every AI generation run lands
+ * here, and the review screen (components/Drafts/DraftReview) scales with
+ * batch accept / reject and keyboard flow instead.
  */
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
     fetchDrafts,
     saveDraft,
+    saveDrafts,
     updateDraft,
-    deleteDraft,
-    clearDrafts,
+    deleteDrafts,
+    acceptDrafts,
 } from '../lib/draftQueries';
-import { useCreateNote, useNoteTypes, useCreateNoteType } from './useNotes';
-import { DEFAULT_NOTE_TYPES } from '../lib/types';
 import type { DraftCardInsert } from '../lib/types';
 import { useAuthStore } from '../stores/authStore';
+import { deckKeys } from './useDecks';
+import { noteKeys } from './useNotes';
 
-export const DRAFT_LIMIT = 5;
-
-const draftKeys = {
+export const draftKeys = {
     all: ['drafts'] as const,
 };
 
@@ -39,6 +43,16 @@ export function useSaveDraft() {
     });
 }
 
+/** Saves a whole generation run (or restores rejected drafts on undo). */
+export function useSaveDrafts() {
+    const queryClient = useQueryClient();
+    const userId = useAuthStore((s) => s.user?.id);
+    return useMutation({
+        mutationFn: (drafts: DraftCardInsert[]) => saveDrafts(userId!, drafts),
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: draftKeys.all }),
+    });
+}
+
 export function useUpdateDraft() {
     const queryClient = useQueryClient();
     return useMutation({
@@ -48,65 +62,26 @@ export function useUpdateDraft() {
     });
 }
 
-export function useDeleteDraft() {
-    const queryClient = useQueryClient();
-    return useMutation({
-        mutationFn: (id: string) => deleteDraft(id),
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: draftKeys.all }),
-    });
-}
-
-export function useClearDrafts() {
+export function useDeleteDrafts() {
     const queryClient = useQueryClient();
     const userId = useAuthStore((s) => s.user?.id);
     return useMutation({
-        mutationFn: () => clearDrafts(userId!),
+        mutationFn: (ids: string[]) => deleteDrafts(userId!, ids),
         onSuccess: () => queryClient.invalidateQueries({ queryKey: draftKeys.all }),
     });
 }
 
-/**
- * Promotes a draft to a real note in a deck, then deletes the draft.
- */
-export function usePromoteDraftToDeck(userId: string) {
+/** Accepts drafts into a deck (format + source link carried over). */
+export function useAcceptDrafts() {
     const queryClient = useQueryClient();
-    const createNote = useCreateNote();
-    const { data: noteTypes = [] } = useNoteTypes(userId);
-    const createNoteType = useCreateNoteType();
-
-    const getOrCreateBasicNoteTypeId = async (): Promise<string> => {
-        const existing = noteTypes.find(nt => nt.name === 'Basic');
-        if (existing) return existing.id;
-        const defaultType = DEFAULT_NOTE_TYPES[0];
-        const created = await createNoteType.mutateAsync({
-            user_id: userId,
-            name: defaultType.name,
-            fields: defaultType.fields,
-            card_templates: defaultType.card_templates,
-        });
-        return created.id;
-    };
-
+    const userId = useAuthStore((s) => s.user?.id);
     return useMutation({
-        mutationFn: async ({ draftId, deckId, front, back }: {
-            draftId: string;
-            deckId: string;
-            front: string;
-            back: string;
-        }) => {
-            const noteTypeId = await getOrCreateBasicNoteTypeId();
-            await createNote.mutateAsync({
-                note: {
-                    user_id: userId,
-                    deck_id: deckId,
-                    note_type_id: noteTypeId,
-                    fields: { Front: front, Back: back },
-                    tags: ['ai-generated', 'from-draft'],
-                },
-                templateCount: 1,
-            });
-            await deleteDraft(draftId);
+        mutationFn: ({ ids, deckId }: { ids: string[]; deckId: string }) => acceptDrafts(userId!, ids, deckId),
+        onSuccess: (_data, { deckId }) => {
+            queryClient.invalidateQueries({ queryKey: draftKeys.all });
+            queryClient.invalidateQueries({ queryKey: noteKeys.byDeck(deckId) });
+            // Every ['decks', …] query: stats, due cards, sidebar counts.
+            queryClient.invalidateQueries({ queryKey: deckKeys.all });
         },
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: draftKeys.all }),
     });
 }
