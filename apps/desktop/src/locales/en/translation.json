@@ -1674,7 +1674,8 @@
         "source": "Show the source of an AI card",
         "focus_mode": "Focus mode (full screen, notifications muted)",
         "confidence_unsure": "Unsure, then reveal (when confidence is on)",
-        "confidence_sure": "Sure, then reveal (when confidence is on)"
+        "confidence_sure": "Sure, then reveal (when confidence is on)",
+        "explain": "Why? — hint, explanation, source (after a miss)"
     },
     "source": {
         "title": "Source",
@@ -1862,5 +1863,34 @@
         "auto_note": "Sekel re-optimizes quietly about once a month as your history grows.",
         "toast_auto": "Scheduling re-personalized from {{n}} reviews: {{pct}}% better recall predictions than the defaults.",
         "toast_auto_slight": "Scheduling re-personalized from {{n}} reviews."
+    },
+    "explain": {
+        "title": "Why?",
+        "why": "Why?",
+        "why_tip": "Help with this answer: a hint first, then an explanation and the source",
+        "miss_note": "Missed it. Take a moment with the answer.",
+        "privacy_tooltip": "Sends only this card's question, answer and source excerpt to the AI, nothing else from your decks.",
+        "close": "Close",
+        "step_hint": "Hint — the key idea",
+        "step_explain": "Explain",
+        "step_source": "Show the source",
+        "loading": "Thinking…",
+        "label_grounded": "From your source: {{doc}}",
+        "label_not_covered": "Not covered in your source — here's general background:",
+        "label_general": "General explanation — not from your materials",
+        "reason": "Why not: {{reason}}",
+        "explain_unavailable": "The explanation isn't available right now.",
+        "retry": "Try again",
+        "regenerate": "Regenerate",
+        "cached": "Saved explanation",
+        "error_offline": "You're offline. Explanations need an internet connection.",
+        "error_sign_in": "Sign in with an account to get explanations.",
+        "error_daily_limit": "You've reached today's AI limit. It resets at midnight UTC.",
+        "error_needs_update": "Explanations need an app update on the server. Try again later.",
+        "error_unavailable": "Explanations aren't available right now.",
+        "error_no_text": "This card has no text to explain.",
+        "error_generic": "Couldn't get an explanation. Try again.",
+        "setting_label": "Offer \"Why?\" after a miss",
+        "setting_desc": "When you grade a card Again, the answer stays on screen with a Why? button (Y): a hint, then an explanation and the source. Space continues."
     }
 }

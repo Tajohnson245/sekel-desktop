@@ -1674,7 +1674,8 @@
         "source": "Afficher la source d'une carte IA",
         "focus_mode": "Mode concentration (plein écran, notifications coupées)",
         "confidence_unsure": "Pas sûr, puis afficher (si la confiance est activée)",
-        "confidence_sure": "Sûr, puis afficher (si la confiance est activée)"
+        "confidence_sure": "Sûr, puis afficher (si la confiance est activée)",
+        "explain": "Pourquoi ? — indice, explication, source (après une erreur)"
     },
     "source": {
         "title": "Source",
@@ -1862,5 +1863,34 @@
         "auto_note": "Sekel réoptimise discrètement environ une fois par mois à mesure que votre historique grandit.",
         "toast_auto": "Planification repersonnalisée à partir de {{n}} révisions : prédictions {{pct}} % meilleures que les valeurs par défaut.",
         "toast_auto_slight": "Planification repersonnalisée à partir de {{n}} révisions."
+    },
+    "explain": {
+        "title": "Pourquoi ?",
+        "why": "Pourquoi ?",
+        "why_tip": "De l’aide sur cette réponse : d’abord un indice, puis une explication et la source",
+        "miss_note": "Raté. Prenez un moment avec la réponse.",
+        "privacy_tooltip": "N’envoie à l’IA que la question, la réponse et l’extrait source de cette carte, rien d’autre de vos paquets.",
+        "close": "Fermer",
+        "step_hint": "Indice — l’idée clé",
+        "step_explain": "Expliquer",
+        "step_source": "Afficher la source",
+        "loading": "Réflexion…",
+        "label_grounded": "D’après votre source : {{doc}}",
+        "label_not_covered": "Absent de votre source — voici un contexte général :",
+        "label_general": "Explication générale — ne provient pas de vos documents",
+        "reason": "Pourquoi pas : {{reason}}",
+        "explain_unavailable": "L’explication n’est pas disponible pour le moment.",
+        "retry": "Réessayer",
+        "regenerate": "Régénérer",
+        "cached": "Explication enregistrée",
+        "error_offline": "Vous êtes hors ligne. Les explications nécessitent une connexion internet.",
+        "error_sign_in": "Connectez-vous avec un compte pour obtenir des explications.",
+        "error_daily_limit": "Vous avez atteint la limite d’IA du jour. Elle se réinitialise à minuit UTC.",
+        "error_needs_update": "Les explications nécessitent une mise à jour côté serveur. Réessayez plus tard.",
+        "error_unavailable": "Les explications ne sont pas disponibles pour le moment.",
+        "error_no_text": "Cette carte n’a pas de texte à expliquer.",
+        "error_generic": "Impossible d’obtenir une explication. Réessayez.",
+        "setting_label": "Proposer « Pourquoi ? » après une erreur",
+        "setting_desc": "Quand vous notez une carte « À revoir », la réponse reste affichée avec un bouton Pourquoi ? (Y) : un indice, puis une explication et la source. Espace pour continuer."
     }
 }

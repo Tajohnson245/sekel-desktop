@@ -192,6 +192,35 @@ export interface RegenerateCardPayload {
     customInstructions?: string;
 }
 
+/** "Why?" after a miss (SEKEL-171). Main adds the note's stored source excerpt itself. */
+export interface ExplainCardPayload {
+    noteId: string;
+    /** The card's question as the learner saw it (plain text). */
+    question: string;
+    /** The correct answer (plain text). */
+    answer: string;
+    /** UI language; the explanation is written in it. */
+    locale: string;
+    /** Skip the local cache and ask again. */
+    regenerate?: boolean;
+}
+
+export interface CardExplanation {
+    hint: string;
+    explanation: string;
+    /** The source excerpt supports the answer (only ever true when the card has one). */
+    grounded: boolean;
+    unsupported_reason: string | null;
+    /** The card had a source excerpt, and the AI was told to stick to it. */
+    has_source: boolean;
+}
+
+export type ExplainErrorCode = 'offline' | 'sign_in' | 'daily_limit' | 'needs_update' | 'unavailable' | 'no_text' | 'error';
+
+export type ExplainCardOutcome =
+    | { ok: true; result: CardExplanation; cached: boolean }
+    | { ok: false; code: ExplainErrorCode };
+
 export interface AIProgress {
     phase: 'chunking' | 'generating' | 'refining' | 'done';
     current: number;
@@ -772,6 +801,8 @@ interface ElectronAPI {
     generateCardsFromContext: (summary: string, content: string, count: number, language?: string, options?: AIGenerationOptions, chunks?: DocumentChunk[]) => Promise<GenerationResult>;
     /** Regenerate a single existing card from its own front/back + format. Returns one fresh card. */
     regenerateCard: (payload: RegenerateCardPayload) => Promise<GeneratedCard>;
+    /** "Why?" after a miss (SEKEL-171): from the local cache or the ai-proxy. Resolves with an error code instead of rejecting. */
+    explainCard: (payload: ExplainCardPayload) => Promise<ExplainCardOutcome>;
     onAIProgress: (cb: (progress: AIProgress) => void) => () => void;
     parseDocument: (file: { name: string, buffer?: ArrayBuffer, url?: string, type: string, language?: string }) => Promise<{ filename: string; content: string }>;
     generateSummary: (documents: Record<string, string>, language?: string) => Promise<DocumentOverview>;

@@ -1674,7 +1674,8 @@
         "source": "显示 AI 卡片的来源",
         "focus_mode": "专注模式（全屏，静音通知）",
         "confidence_unsure": "不确定，然后翻面（开启信心标记时）",
-        "confidence_sure": "确定，然后翻面（开启信心标记时）"
+        "confidence_sure": "确定，然后翻面（开启信心标记时）",
+        "explain": "为什么？— 提示、讲解、出处（答错后）"
     },
     "source": {
         "title": "来源",
@@ -1862,5 +1863,34 @@
         "auto_note": "随着复习记录增加，Sekel 大约每月在后台静默重新优化一次。",
         "toast_auto": "已基于 {{n}} 次复习重新个性化排程：预测比默认参数准确 {{pct}}%。",
         "toast_auto_slight": "已基于 {{n}} 次复习重新个性化排程。"
+    },
+    "explain": {
+        "title": "为什么？",
+        "why": "为什么？",
+        "why_tip": "帮你理解这个答案：先给提示，再给讲解和出处",
+        "miss_note": "答错了。花一点时间看看答案。",
+        "privacy_tooltip": "只会把这张卡片的问题、答案和出处摘录发送给 AI，不会发送你卡组中的其他内容。",
+        "close": "关闭",
+        "step_hint": "提示 — 核心要点",
+        "step_explain": "讲解",
+        "step_source": "查看出处",
+        "loading": "思考中…",
+        "label_grounded": "来自你的资料：{{doc}}",
+        "label_not_covered": "你的资料中没有涉及 — 以下是一般背景：",
+        "label_general": "一般讲解 — 并非来自你的资料",
+        "reason": "原因：{{reason}}",
+        "explain_unavailable": "暂时无法提供讲解。",
+        "retry": "重试",
+        "regenerate": "重新生成",
+        "cached": "已保存的讲解",
+        "error_offline": "你处于离线状态。讲解需要网络连接。",
+        "error_sign_in": "请登录账号以获取讲解。",
+        "error_daily_limit": "你已达到今天的 AI 使用上限，将于 UTC 午夜重置。",
+        "error_needs_update": "讲解功能需要服务器端更新，请稍后再试。",
+        "error_unavailable": "讲解功能暂时不可用。",
+        "error_no_text": "这张卡片没有可讲解的文字。",
+        "error_generic": "无法获取讲解，请重试。",
+        "setting_label": "答错后提供“为什么？”",
+        "setting_desc": "当你把卡片评为“重来”时，答案会保留在屏幕上，并显示“为什么？”按钮（Y）：先给提示，再给讲解和出处。按空格键继续。"
     }
 }

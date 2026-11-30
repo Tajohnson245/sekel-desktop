@@ -41,7 +41,7 @@ vi.mock('../stores/authStore', () => ({
 }));
 // Mutable per test: profile timer settings and the study UI prefs.
 const profile = { show_timer: false, auto_advance_on_timeout: false, max_answer_seconds: 60 };
-const uiPrefs: Record<string, unknown> = { minimalStudyView: true, spaceGradesGood: true, desiredRetention: 0.9, breakIntervalMinutes: 0, askConfidence: false, personalizedFsrs: null };
+const uiPrefs: Record<string, unknown> = { minimalStudyView: true, spaceGradesGood: true, desiredRetention: 0.9, breakIntervalMinutes: 0, askConfidence: false, personalizedFsrs: null, explainAfterMiss: false };
 vi.mock('../stores/profileStore', () => ({
     useProfileStore: () => ({ profile }),
 }));
@@ -122,7 +122,7 @@ async function rateCurrent(key = '3') {
 beforeEach(() => {
     vi.clearAllMocks();
     Object.assign(profile, { show_timer: false, auto_advance_on_timeout: false, max_answer_seconds: 60 });
-    Object.assign(uiPrefs, { minimalStudyView: true, spaceGradesGood: true, desiredRetention: 0.9, breakIntervalMinutes: 0, askConfidence: false, personalizedFsrs: null });
+    Object.assign(uiPrefs, { minimalStudyView: true, spaceGradesGood: true, desiredRetention: 0.9, breakIntervalMinutes: 0, askConfidence: false, personalizedFsrs: null, explainAfterMiss: false });
 });
 const revealed = () => screen.getByTestId('card-front').getAttribute('data-revealed') === 'true';
 afterEach(() => cleanup());
@@ -972,5 +972,200 @@ describe('StudyPlayer confidence + hypercorrection (SEKEL-168)', () => {
         press('3');
         await waitFor(() => expect(screen.getByTestId('recap').textContent).toBe('A:again:r,A:good:p'));
         await waitFor(() => expect(completeSessionMutate).toHaveBeenCalledWith('session-1'));
+    });
+});
+
+describe('StudyPlayer "Why?" after a miss (SEKEL-171)', () => {
+    const SOURCE = {
+        source_doc_name: 'endocrine.pdf',
+        source_ref: JSON.stringify({ chunk: 2, page: 14 }),
+        source_excerpt: 'Insulin is secreted by beta cells of the pancreatic islets.',
+    };
+    const fetchNoteSource = vi.fn(async (noteId: string) => (noteId === 'n-A' ? SOURCE : null));
+    const grounded = { hint: 'Beta builds insulin.', explanation: 'Beta cells in the islets release insulin.', grounded: true, unsupported_reason: null, has_source: true };
+    const general = { hint: 'Think capitals.', explanation: 'Paris has been the capital for centuries.', grounded: false, unsupported_reason: null, has_source: false };
+    const explainCard = vi.fn(async (p: { noteId: string; regenerate?: boolean }) => ({ ok: true, result: p.noteId === 'n-A' ? grounded : general, cached: false }));
+
+    function sourcedCard(id: string): CardWithNote {
+        const c = card(id);
+        return { ...c, note: { ...c.note, fields: { Front: `Which cells secrete insulin (${id})?`, Back: 'Beta cells' } } } as CardWithNote;
+    }
+
+    beforeEach(async () => {
+        uiPrefs.explainAfterMiss = true;
+        const { clearNoteSourceCache } = await import('../hooks/useNoteSource');
+        clearNoteSourceCache();
+        fetchNoteSource.mockClear();
+        explainCard.mockClear();
+        (window as unknown as { electronAPI: unknown }).electronAPI = { db: { fetchNoteSource }, explainCard, notify: { streak: vi.fn() } };
+    });
+    afterEach(() => {
+        delete (window as unknown as { electronAPI?: unknown }).electronAPI;
+    });
+
+    it('is never offered before the reveal or after a pass; Again holds the answer with Why?', async () => {
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        press('y');
+        expect(screen.queryByTestId('why-btn')).toBeNull();
+        expect(screen.queryByTestId('explain-panel')).toBeNull();
+
+        press(' ');
+        press('y');                           // revealed but not graded: still nothing
+        expect(screen.queryByTestId('explain-panel')).toBeNull();
+        press('3');                           // Good advances as before
+        await waitFor(() => expect(front()).toBe('B'));
+        expect(screen.queryByTestId('miss-note')).toBeNull();
+
+        press(' ');
+        press('1');
+        await waitFor(() => expect(screen.getByTestId('miss-note')).toBeTruthy());
+        expect(front()).toBe('B');
+        expect(revealed()).toBe(true);
+        expect(screen.getByTestId('why-btn')).toBeTruthy();
+        // Not a hypercorrection: no "you were sure" styling.
+        expect(screen.getByTestId('card-surface').className).not.toContain('hypercorrect');
+        expect(explainCard).not.toHaveBeenCalled();
+    });
+
+    it('never blocks advancing: Space continues without asking, and grades wait', async () => {
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        await rateCurrent('1');
+        await waitFor(() => expect(screen.getByTestId('miss-note')).toBeTruthy());
+        press('3');
+        expect(recordReviewMutate).toHaveBeenCalledTimes(1);
+        press(' ');
+        await waitFor(() => expect(front()).toBe('B'));
+        expect(screen.queryByTestId('miss-note')).toBeNull();
+        expect(explainCard).not.toHaveBeenCalled();
+    });
+
+    it('Hard still advances straight away', async () => {
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        await rateCurrent('2');
+        await waitFor(() => expect(front()).toBe('B'));
+        expect(screen.queryByTestId('miss-note')).toBeNull();
+    });
+
+    it('steps through hint, explanation, source on Y, then closes with the next card', async () => {
+        render(<StudyPlayer {...props({ cards: [sourcedCard('A'), card('B')] })} />);
+        await waitFor(() => expect(front()).toContain('(A)'));
+        press(' ');
+        await waitFor(() => expect(fetchNoteSource).toHaveBeenCalledWith('n-A'));
+        press('1');
+        await waitFor(() => expect(screen.getByTestId('miss-note')).toBeTruthy());
+
+        press('y');
+        await waitFor(() => expect(screen.getByTestId('explain-hint').textContent).toBe(grounded.hint));
+        expect(explainCard).toHaveBeenCalledTimes(1);
+        expect(explainCard.mock.calls[0][0]).toMatchObject({ noteId: 'n-A', question: 'Which cells secrete insulin (A)?' });
+        expect(screen.getByTestId('explain-label').getAttribute('data-provenance')).toBe('grounded');
+        expect(screen.queryByTestId('explain-explanation')).toBeNull();
+        expect(screen.queryByTestId('source-panel')).toBeNull();
+
+        press('y');
+        expect(screen.getByTestId('explain-explanation').textContent).toBe(grounded.explanation);
+        expect(screen.queryByTestId('source-panel')).toBeNull();
+
+        press('y');
+        const step = screen.getByTestId('explain-step-source');
+        expect(within(step).getByTestId('source-excerpt').textContent).toBe(SOURCE.source_excerpt);
+        expect(explainCard).toHaveBeenCalledTimes(1); // one AI call for both text steps
+
+        press(' ');
+        await waitFor(() => expect(front()).toBe('B'));
+        expect(screen.queryByTestId('explain-panel')).toBeNull();
+        // Nothing is asked about the next card: it hasn't been attempted yet.
+        expect(explainCard).toHaveBeenCalledTimes(1);
+    });
+
+    it('labels an explanation without a source as general, with no source step', async () => {
+        render(<StudyPlayer {...props({ cards: [card('B'), card('C')] })} />);
+        await waitFor(() => expect(front()).toBe('B'));
+        await rateCurrent('1');
+        fireEvent.click(await screen.findByTestId('why-btn'));
+        await waitFor(() => expect(screen.getByTestId('explain-label').getAttribute('data-provenance')).toBe('general'));
+        press('y');
+        expect(screen.getByTestId('explain-explanation')).toBeTruthy();
+        press('y');
+        expect(screen.queryByTestId('explain-step-source')).toBeNull();
+    });
+
+    it('shows a readable error offline, and advancing still works', async () => {
+        explainCard.mockImplementationOnce(async () => ({ ok: false, code: 'offline' }) as never);
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        await rateCurrent('1');
+        press('y');
+        const err = await screen.findByTestId('explain-error');
+        expect(err.getAttribute('data-code')).toBe('offline');
+        expect(err.textContent).toContain('explain.error_offline');
+        fireEvent.click(screen.getByTestId('explain-retry'));
+        await waitFor(() => expect(screen.getByTestId('explain-hint')).toBeTruthy());
+        expect(explainCard).toHaveBeenCalledTimes(2);
+
+        press(' ');
+        await waitFor(() => expect(front()).toBe('B'));
+    });
+
+    it('Regenerate asks again past the cache; Esc closes the panel before the session', async () => {
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        await rateCurrent('1');
+        press('y');
+        await screen.findByTestId('explain-hint');
+        fireEvent.click(screen.getByTestId('explain-regenerate'));
+        await waitFor(() => expect(explainCard).toHaveBeenCalledTimes(2));
+        expect(explainCard.mock.calls[1][0]).toMatchObject({ regenerate: true });
+        press('Escape');
+        expect(screen.queryByTestId('explain-panel')).toBeNull();
+        expect(screen.queryByText('Exit session?')).toBeNull();
+        expect(screen.getByTestId('miss-note')).toBeTruthy();
+    });
+
+    it('Undo during the hold closes the panel and lets the card be re-graded', async () => {
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        await rateCurrent('1');
+        press('y');
+        await screen.findByTestId('explain-panel');
+        press('u');
+        await waitFor(() => expect(screen.queryByTestId('miss-note')).toBeNull());
+        expect(screen.queryByTestId('explain-panel')).toBeNull();
+        expect(front()).toBe('A');
+        press('3');
+        await waitFor(() => expect(front()).toBe('B'));
+    });
+
+    it('a miss on the last card shows the recap after Continue', async () => {
+        render(<StudyPlayer {...props({ cards: [card('A')] })} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        await rateCurrent('1');
+        await screen.findByTestId('miss-note');
+        expect(screen.queryByTestId('recap')).toBeNull();
+        press(' ');
+        await waitFor(() => expect(screen.getByTestId('recap').textContent).toBe('A:again:r'));
+    });
+
+    it('a Sure-then-Again card offers Why? inside the hypercorrection note', async () => {
+        uiPrefs.askConfidence = true;
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        press('w');
+        press('1');
+        const note = await screen.findByTestId('hypercorrection-note');
+        expect(within(note).getByTestId('why-btn')).toBeTruthy();
+        expect(screen.queryByTestId('miss-note')).toBeNull();
+    });
+
+    it('turned off in Settings: Again advances as before', async () => {
+        uiPrefs.explainAfterMiss = false;
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        await rateCurrent('1');
+        await waitFor(() => expect(front()).toBe('B'));
+        expect(screen.queryByTestId('miss-note')).toBeNull();
     });
 });

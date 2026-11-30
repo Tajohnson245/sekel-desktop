@@ -16,6 +16,7 @@ const DESIRED_RETENTION_KEY = 'sekel-desired-retention';
 const BREAK_INTERVAL_KEY = 'sekel-break-interval';
 const ASK_CONFIDENCE_KEY = 'sekel-ask-confidence';
 const FSRS_PARAMS_KEY = 'sekel-fsrs-params';
+const EXPLAIN_AFTER_MISS_KEY = 'sekel-explain-after-miss';
 
 /**
  * Desired retention lives in user_profiles.ui_state.desired_retention (no new
@@ -71,6 +72,9 @@ interface UiPrefsState {
     /** Ask "Sure / Unsure" before the answer is revealed (SEKEL-168). Default off. */
     askConfidence: boolean;
     setAskConfidence: (value: boolean) => void;
+    /** After an Again, hold the answer and offer "Why?" (SEKEL-171). Default on. */
+    explainAfterMiss: boolean;
+    setExplainAfterMiss: (value: boolean) => void;
     /** Personalized FSRS-6 parameters (SEKEL-170); null = the defaults. */
     personalizedFsrs: PersonalizedFsrs | null;
     setPersonalizedFsrs: (value: PersonalizedFsrs | null) => void;
@@ -112,6 +116,12 @@ export const useUiPrefsStore = create<UiPrefsState>((set) => ({
         setUiValue('ask_confidence', undefined, value);
         set({ askConfidence: value });
     },
+    explainAfterMiss: readLocal(EXPLAIN_AFTER_MISS_KEY) !== '0',
+    setExplainAfterMiss: (value) => {
+        writeLocal(EXPLAIN_AFTER_MISS_KEY, value ? '1' : '0');
+        setUiValue('explain_after_miss', undefined, value);
+        set({ explainAfterMiss: value });
+    },
     personalizedFsrs: initialPersonalized(),
     setPersonalizedFsrs: (value) => {
         const next = value ? parsePersonalized(value) : null;
@@ -141,6 +151,11 @@ useProfileStore.subscribe((state, prev) => {
     if (typeof askConfidence === 'boolean' && askConfidence !== current.askConfidence) {
         writeLocal(ASK_CONFIDENCE_KEY, askConfidence ? '1' : '0');
         useUiPrefsStore.setState({ askConfidence });
+    }
+    const explainAfterMiss = getUiValue('explain_after_miss');
+    if (typeof explainAfterMiss === 'boolean' && explainAfterMiss !== current.explainAfterMiss) {
+        writeLocal(EXPLAIN_AFTER_MISS_KEY, explainAfterMiss ? '1' : '0');
+        useUiPrefsStore.setState({ explainAfterMiss });
     }
     const retention = getUiValue('desired_retention');
     if (typeof retention === 'number') {

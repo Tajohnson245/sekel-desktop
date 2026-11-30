@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { BatchClassifyResult } from '../../../types/electron';
 import { useAuthStore } from '../../../stores/authStore';
 import { useProfileStore } from '../../../stores/profileStore';
-import { Bell, Brain, Clock, Coffee, Gauge, GraduationCap, Keyboard, Plus, Sparkles, X } from 'lucide-react';
+import { Bell, Brain, Clock, Coffee, Gauge, GraduationCap, Keyboard, Lightbulb, Plus, Sparkles, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, Modal, useToast, ToggleSwitch, Select } from '../../UI';
 import { useDecks } from '../../../hooks/useDecks';
@@ -59,6 +59,8 @@ export function StudyTab() {
     const setBreakIntervalMinutes = useUiPrefsStore((s) => s.setBreakIntervalMinutes);
     const askConfidence = useUiPrefsStore((s) => s.askConfidence);
     const setAskConfidence = useUiPrefsStore((s) => s.setAskConfidence);
+    const explainAfterMiss = useUiPrefsStore((s) => s.explainAfterMiss);
+    const setExplainAfterMiss = useUiPrefsStore((s) => s.setExplainAfterMiss);
 
     const { data: decks = [] } = useDecks();
 
@@ -745,6 +747,25 @@ export function StudyTab() {
                         <ToggleSwitch
                             checked={askConfidence}
                             onChange={setAskConfidence}
+                        />
+                    </div>
+                </div>
+
+                {/* "Why?" after a miss (SEKEL-171) */}
+                <div className="profile-field profile-field--full" id="study-explain">
+                    <div className="profile-field-row">
+                        <div>
+                            <label className="field-label">
+                                <Lightbulb size={14} className="field-icon" />
+                                {t('explain.setting_label')}
+                            </label>
+                            <p className="text-muted field-helper">
+                                {t('explain.setting_desc')}
+                            </p>
+                        </div>
+                        <ToggleSwitch
+                            checked={explainAfterMiss}
+                            onChange={setExplainAfterMiss}
                         />
                     </div>
                 </div>

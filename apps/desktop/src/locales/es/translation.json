@@ -1674,7 +1674,8 @@
         "source": "Mostrar la fuente de una tarjeta de IA",
         "focus_mode": "Modo concentración (pantalla completa, notificaciones silenciadas)",
         "confidence_unsure": "No seguro, y mostrar (si la confianza está activada)",
-        "confidence_sure": "Seguro, y mostrar (si la confianza está activada)"
+        "confidence_sure": "Seguro, y mostrar (si la confianza está activada)",
+        "explain": "¿Por qué? — pista, explicación, fuente (tras un fallo)"
     },
     "source": {
         "title": "Fuente",
@@ -1862,5 +1863,34 @@
         "auto_note": "Sekel vuelve a optimizar en segundo plano más o menos una vez al mes a medida que crece tu historial.",
         "toast_auto": "Programación personalizada de nuevo con {{n}} repasos: predicciones un {{pct}} % mejores que las predeterminadas.",
         "toast_auto_slight": "Programación personalizada de nuevo con {{n}} repasos."
+    },
+    "explain": {
+        "title": "¿Por qué?",
+        "why": "¿Por qué?",
+        "why_tip": "Ayuda con esta respuesta: primero una pista, luego una explicación y la fuente",
+        "miss_note": "Fallada. Tómate un momento con la respuesta.",
+        "privacy_tooltip": "Solo envía a la IA la pregunta, la respuesta y el extracto de la fuente de esta tarjeta, nada más de tus mazos.",
+        "close": "Cerrar",
+        "step_hint": "Pista — la idea clave",
+        "step_explain": "Explicar",
+        "step_source": "Mostrar la fuente",
+        "loading": "Pensando…",
+        "label_grounded": "De tu fuente: {{doc}}",
+        "label_not_covered": "No aparece en tu fuente — aquí tienes contexto general:",
+        "label_general": "Explicación general — no procede de tus materiales",
+        "reason": "Por qué no: {{reason}}",
+        "explain_unavailable": "La explicación no está disponible ahora mismo.",
+        "retry": "Reintentar",
+        "regenerate": "Regenerar",
+        "cached": "Explicación guardada",
+        "error_offline": "Estás sin conexión. Las explicaciones necesitan internet.",
+        "error_sign_in": "Inicia sesión con una cuenta para obtener explicaciones.",
+        "error_daily_limit": "Has alcanzado el límite diario de IA. Se restablece a medianoche UTC.",
+        "error_needs_update": "Las explicaciones necesitan una actualización en el servidor. Inténtalo más tarde.",
+        "error_unavailable": "Las explicaciones no están disponibles ahora mismo.",
+        "error_no_text": "Esta tarjeta no tiene texto que explicar.",
+        "error_generic": "No se pudo obtener una explicación. Inténtalo de nuevo.",
+        "setting_label": "Ofrecer «¿Por qué?» tras un fallo",
+        "setting_desc": "Cuando calificas una tarjeta con Otra vez, la respuesta se queda en pantalla con un botón ¿Por qué? (Y): una pista, luego una explicación y la fuente. Espacio continúa."
     }
 }

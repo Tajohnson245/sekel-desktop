@@ -6,6 +6,13 @@
 //   POST {SUPABASE_URL}/functions/v1/ai-proxy/chat/completions
 // with the signed-in user's access token as the Bearer token.
 //
+// A second, narrower action (SEKEL-171):
+//   POST {SUPABASE_URL}/functions/v1/ai-proxy/explain-card
+// takes { question, answer, excerpt?, doc_name?, locale } and returns
+// { hint, explanation, grounded, unsupported_reason, has_source }. The prompt,
+// model and output cap are fixed here (_shared/explainCard.ts); the client
+// cannot send a system prompt for it. Same auth and daily allowance as above.
+//
 // Auth: deployed WITH JWT verification (no --no-verify-jwt), so the platform
 // rejects unsigned or expired tokens before this code runs. The caller is
 // then identified from the token via auth.getUser(), never from the body.
@@ -35,9 +42,18 @@ import {
     usageFromResponse,
     validateChatRequest,
 } from '../_shared/aiPolicy.ts';
+import {
+    EXPLAIN_MAX_BODY_BYTES,
+    buildExplainChatBody,
+    completionContent,
+    parseExplainOutput,
+    pickExplainModel,
+    validateExplainRequest,
+} from '../_shared/explainCard.ts';
 
 const OPENAI_CHAT_URL = 'https://api.openai.com/v1/chat/completions';
 const UPSTREAM_TIMEOUT_MS = 120_000;
+const EXPLAIN_TIMEOUT_MS = 30_000;
 
 // Response headers from OpenAI worth passing back: the SDK uses the retry and
 // rate-limit headers to back off correctly on 429s.
@@ -74,20 +90,142 @@ function errorResponse(status: number, code: string, message: string, retry = fa
     );
 }
 
-async function readBody(req: Request): Promise<string | null> {
+async function readBody(req: Request, maxBytes = MAX_BODY_BYTES): Promise<string | null> {
     const declared = Number(req.headers.get('content-length') ?? '0');
-    if (declared > MAX_BODY_BYTES) return null;
+    if (declared > maxBytes) return null;
     const buf = await req.arrayBuffer();
-    if (buf.byteLength > MAX_BODY_BYTES) return null;
+    if (buf.byteLength > maxBytes) return null;
     return new TextDecoder().decode(buf);
+}
+
+type AuthedUser = { id: string; is_anonymous?: boolean };
+
+/** The signed-in, non-anonymous caller, or the error response to send. */
+async function authenticate(req: Request): Promise<AuthedUser | Response> {
+    const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
+    if (!jwt) return errorResponse(401, 'unauthorized', 'Sign in to use AI features.');
+    const { data: userData, error: userErr } = await admin.auth.getUser(jwt);
+    const user = userData?.user;
+    if (userErr || !user) return errorResponse(401, 'unauthorized', 'Sign in to use AI features.');
+    if (user.is_anonymous) return errorResponse(403, 'forbidden', 'Sign in with an account to use AI features.');
+    return user;
+}
+
+/** Counts one request against today's allowance; null when allowed. Fails closed. */
+async function consumeQuota(userId: string): Promise<Response | null> {
+    const { data: quota, error: quotaErr } = await admin.rpc('ai_usage_try_consume', {
+        p_user_id: userId,
+        p_max_requests: limits.requests,
+        p_max_tokens: limits.tokens,
+    });
+    if (quotaErr) {
+        console.error('ai_usage_try_consume failed', { userId, error: quotaErr.message });
+        return errorResponse(503, 'quota_unavailable', 'AI usage tracking is unavailable. Try again shortly.', true);
+    }
+    const row = Array.isArray(quota) ? quota[0] : quota;
+    if (!row?.allowed) {
+        console.warn('daily AI limit reached', { userId, requests: row?.request_count, tokens: row?.total_tokens });
+        return errorResponse(429, 'daily_limit_reached', "You've reached today's AI limit. It resets at midnight UTC.");
+    }
+    return null;
+}
+
+async function recordUsage(userId: string, body: unknown) {
+    const usage = usageFromResponse(body);
+    if (usage) {
+        const { error: recErr } = await admin.rpc('ai_usage_record', {
+            p_user_id: userId,
+            p_prompt_tokens: usage.prompt,
+            p_completion_tokens: usage.completion,
+        });
+        if (recErr) console.error('ai_usage_record failed', { userId, error: recErr.message });
+    }
+    return usage;
+}
+
+/**
+ * POST /explain-card (SEKEL-171): one short, grounded explanation of a card
+ * the learner just missed. The server builds the prompt; the reply is
+ * validated JSON, never raw model text.
+ */
+async function handleExplainCard(req: Request, openaiKey: string): Promise<Response> {
+    const authed = await authenticate(req);
+    if (authed instanceof Response) return authed;
+    const user = authed;
+
+    const raw = await readBody(req, EXPLAIN_MAX_BODY_BYTES);
+    if (raw === null) return errorResponse(413, 'too_large', 'Request is too large.');
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(raw);
+    } catch {
+        return errorResponse(400, 'invalid_json', 'Request body is not valid JSON.');
+    }
+    const check = validateExplainRequest(parsed);
+    if (!check.ok) return errorResponse(check.status, 'invalid_request', check.message);
+    const model = pickExplainModel(policy.allowedModels);
+    if (!model) return errorResponse(503, 'not_configured', 'AI features are not configured on the server.');
+
+    const denied = await consumeQuota(user.id);
+    if (denied) return denied;
+
+    let upstream: Response;
+    try {
+        upstream = await fetch(OPENAI_CHAT_URL, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${openaiKey}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify(buildExplainChatBody(check.request, model)),
+            signal: AbortSignal.timeout(EXPLAIN_TIMEOUT_MS),
+        });
+    } catch (err) {
+        const timedOut = err instanceof DOMException && err.name === 'TimeoutError';
+        console.error('OpenAI request failed (explain-card)', { userId: user.id, timedOut, error: String(err) });
+        return timedOut
+            ? errorResponse(504, 'upstream_timeout', 'The AI service took too long to respond.', true)
+            : errorResponse(502, 'upstream_unreachable', 'Could not reach the AI service.', true);
+    }
+    const text = await upstream.text();
+    if (upstream.status === 401 || upstream.status === 403) {
+        console.error('OpenAI rejected the server key', { status: upstream.status, body: text.slice(0, 500) });
+        return errorResponse(502, 'upstream_auth', 'The AI service is unavailable right now.');
+    }
+    let body: unknown = null;
+    try { body = JSON.parse(text); } catch { /* handled below */ }
+    if (!upstream.ok) {
+        console.warn('OpenAI error (explain-card)', { userId: user.id, status: upstream.status, body: text.slice(0, 500) });
+        const code = (body as { error?: { code?: string } } | null)?.error?.code;
+        if (upstream.status === 429 && code === 'insufficient_quota') {
+            return errorResponse(502, 'insufficient_quota', 'The AI service is unavailable right now.');
+        }
+        return errorResponse(502, 'upstream_error', 'The AI service could not explain this card. Try again.', true);
+    }
+    const usage = await recordUsage(user.id, body);
+    const result = parseExplainOutput(completionContent(body), !!check.request.excerpt);
+    if (!result.ok) {
+        console.warn('explain-card: invalid model output', { userId: user.id, reason: result.message });
+        return errorResponse(502, 'bad_model_output', 'The AI service returned an unusable answer. Try again.', true);
+    }
+    console.log('ai-proxy explain-card ok', {
+        userId: user.id,
+        model,
+        grounded: result.result.grounded,
+        promptTokens: usage?.prompt,
+        completionTokens: usage?.completion,
+    });
+    return new Response(JSON.stringify(result.result), {
+        status: 200,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
 }
 
 Deno.serve(async (req) => {
     if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
     if (req.method !== 'POST') return errorResponse(405, 'method_not_allowed', 'Use POST.');
 
-    if (!new URL(req.url).pathname.endsWith('/chat/completions')) {
-        return errorResponse(404, 'not_found', 'Only /chat/completions is available.');
+    const path = new URL(req.url).pathname;
+    const isExplain = path.endsWith('/explain-card');
+    if (!isExplain && !path.endsWith('/chat/completions')) {
+        return errorResponse(404, 'not_found', 'Only /chat/completions and /explain-card are available.');
     }
 
     const openaiKey = Deno.env.get('OPENAI_API_KEY');
@@ -96,13 +234,12 @@ Deno.serve(async (req) => {
         return errorResponse(503, 'not_configured', 'AI features are not configured on the server.');
     }
 
+    if (isExplain) return handleExplainCard(req, openaiKey);
+
     // 1. Who is calling.
-    const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
-    if (!jwt) return errorResponse(401, 'unauthorized', 'Sign in to use AI features.');
-    const { data: userData, error: userErr } = await admin.auth.getUser(jwt);
-    const user = userData?.user;
-    if (userErr || !user) return errorResponse(401, 'unauthorized', 'Sign in to use AI features.');
-    if (user.is_anonymous) return errorResponse(403, 'forbidden', 'Sign in with an account to use AI features.');
+    const authed = await authenticate(req);
+    if (authed instanceof Response) return authed;
+    const user = authed;
 
     // 2. What they're asking for.
     const raw = await readBody(req);
@@ -117,20 +254,8 @@ Deno.serve(async (req) => {
     if (!check.ok) return errorResponse(check.status, 'invalid_request', check.message);
 
     // 3. Count it against today's allowance. Fail closed if the counter is down.
-    const { data: quota, error: quotaErr } = await admin.rpc('ai_usage_try_consume', {
-        p_user_id: user.id,
-        p_max_requests: limits.requests,
-        p_max_tokens: limits.tokens,
-    });
-    if (quotaErr) {
-        console.error('ai_usage_try_consume failed', { userId: user.id, error: quotaErr.message });
-        return errorResponse(503, 'quota_unavailable', 'AI usage tracking is unavailable. Try again shortly.', true);
-    }
-    const row = Array.isArray(quota) ? quota[0] : quota;
-    if (!row?.allowed) {
-        console.warn('daily AI limit reached', { userId: user.id, requests: row?.request_count, tokens: row?.total_tokens });
-        return errorResponse(429, 'daily_limit_reached', "You've reached today's AI limit. It resets at midnight UTC.");
-    }
+    const denied = await consumeQuota(user.id);
+    if (denied) return denied;
 
     // 4. Forward to OpenAI.
     let upstream: Response;
@@ -164,15 +289,7 @@ Deno.serve(async (req) => {
     try { body = JSON.parse(text); } catch { /* non-JSON upstream error; pass it through */ }
 
     if (upstream.ok) {
-        const usage = usageFromResponse(body);
-        if (usage) {
-            const { error: recErr } = await admin.rpc('ai_usage_record', {
-                p_user_id: user.id,
-                p_prompt_tokens: usage.prompt,
-                p_completion_tokens: usage.completion,
-            });
-            if (recErr) console.error('ai_usage_record failed', { userId: user.id, error: recErr.message });
-        }
+        const usage = await recordUsage(user.id, body);
         console.log('ai-proxy ok', {
             userId: user.id,
             model: check.body.model,

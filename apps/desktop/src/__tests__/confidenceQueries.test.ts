@@ -22,6 +22,9 @@ import { SYNC_TABLES } from '../main/sync/tables';
 const U = 'u1';
 const TS = '2026-01-01T00:00:00.000Z';
 
+// The confidence migration's position (later migrations follow it).
+const CONFIDENCE_MIGRATION = MIGRATIONS.findIndex((m) => m.includes('ADD COLUMN confidence'));
+
 function setupDb(upTo = MIGRATIONS.length): Database.Database {
     const d = new Database(':memory:');
     d.pragma('foreign_keys = OFF');
@@ -61,8 +64,8 @@ beforeEach(() => {
 afterEach(() => h.db.close());
 
 describe('reviews.confidence migration', () => {
-    it('adds a nullable INTEGER column as the last migration', () => {
-        const before = setupDb(MIGRATIONS.length - 1);
+    it('adds a nullable INTEGER column', () => {
+        const before = setupDb(CONFIDENCE_MIGRATION);
         const colsBefore = before.prepare('PRAGMA table_info(reviews)').all() as { name: string }[];
         expect(colsBefore.map((c) => c.name)).not.toContain('confidence');
         before.close();
@@ -73,11 +76,11 @@ describe('reviews.confidence migration', () => {
     });
 
     it('keeps existing review rows (confidence NULL)', () => {
-        const d = setupDb(MIGRATIONS.length - 1);
+        const d = setupDb(CONFIDENCE_MIGRATION);
         d.prepare(`INSERT INTO reviews (id, user_id, card_id, rating, review_time, state_before, stability_before, difficulty_before,
                                         state_after, stability_after, difficulty_after, scheduled_days, created_at)
                    VALUES ('old', ?, 'c', 'good', ?, 'review', 1, 1, 'review', 1, 1, 1, ?)`).run(U, TS, TS);
-        d.exec(MIGRATIONS[MIGRATIONS.length - 1]);
+        d.exec(MIGRATIONS[CONFIDENCE_MIGRATION]);
         expect(d.prepare("SELECT confidence FROM reviews WHERE id = 'old'").get()).toEqual({ confidence: null });
         d.close();
     });

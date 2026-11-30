@@ -1674,7 +1674,8 @@
         "source": "Quelle einer KI-Karte anzeigen",
         "focus_mode": "Fokusmodus (Vollbild, Benachrichtigungen stumm)",
         "confidence_unsure": "Unsicher, dann aufdecken (wenn Sicherheit aktiv ist)",
-        "confidence_sure": "Sicher, dann aufdecken (wenn Sicherheit aktiv ist)"
+        "confidence_sure": "Sicher, dann aufdecken (wenn Sicherheit aktiv ist)",
+        "explain": "Warum? — Hinweis, Erklärung, Quelle (nach einem Fehler)"
     },
     "source": {
         "title": "Quelle",
@@ -1862,5 +1863,34 @@
         "auto_note": "Sekel optimiert etwa einmal im Monat still neu, wenn dein Verlauf wächst.",
         "toast_auto": "Planung anhand von {{n}} Wiederholungen neu personalisiert: {{pct}} % bessere Vorhersagen als die Standardwerte.",
         "toast_auto_slight": "Planung anhand von {{n}} Wiederholungen neu personalisiert."
+    },
+    "explain": {
+        "title": "Warum?",
+        "why": "Warum?",
+        "why_tip": "Hilfe zu dieser Antwort: zuerst ein Hinweis, dann eine Erklärung und die Quelle",
+        "miss_note": "Nicht gewusst. Nimm dir einen Moment für die Antwort.",
+        "privacy_tooltip": "Sendet nur Frage, Antwort und Quellauszug dieser Karte an die KI, sonst nichts aus deinen Decks.",
+        "close": "Schließen",
+        "step_hint": "Hinweis — der Kerngedanke",
+        "step_explain": "Erklären",
+        "step_source": "Quelle zeigen",
+        "loading": "Denkt nach…",
+        "label_grounded": "Aus deiner Quelle: {{doc}}",
+        "label_not_covered": "Nicht in deiner Quelle enthalten — hier allgemeiner Hintergrund:",
+        "label_general": "Allgemeine Erklärung — nicht aus deinen Unterlagen",
+        "reason": "Warum nicht: {{reason}}",
+        "explain_unavailable": "Die Erklärung ist gerade nicht verfügbar.",
+        "retry": "Erneut versuchen",
+        "regenerate": "Neu erzeugen",
+        "cached": "Gespeicherte Erklärung",
+        "error_offline": "Du bist offline. Erklärungen brauchen eine Internetverbindung.",
+        "error_sign_in": "Melde dich mit einem Konto an, um Erklärungen zu erhalten.",
+        "error_daily_limit": "Du hast dein heutiges KI-Limit erreicht. Es wird um Mitternacht UTC zurückgesetzt.",
+        "error_needs_update": "Erklärungen brauchen ein App-Update auf dem Server. Versuche es später erneut.",
+        "error_unavailable": "Erklärungen sind gerade nicht verfügbar.",
+        "error_no_text": "Diese Karte hat keinen Text, der erklärt werden kann.",
+        "error_generic": "Keine Erklärung erhalten. Versuche es erneut.",
+        "setting_label": "„Warum?“ nach einem Fehler anbieten",
+        "setting_desc": "Wenn du eine Karte mit „Nochmal“ bewertest, bleibt die Antwort mit einer Warum?-Schaltfläche (Y) stehen: ein Hinweis, dann eine Erklärung und die Quelle. Leertaste macht weiter."
     }
 }
