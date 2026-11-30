@@ -97,7 +97,8 @@ Starting state: SEKEL branches merged into `dev`, dev CI green, no P0s open, pro
    git push -u origin release/v<X.Y.Z>
    ```
 2. **Update `CHANGELOG.md`** on the release branch — prepend a new section with version + date and Keep-a-Changelog category headings (Added / Changed / Fixed / Removed / Security). Commit.
-3. **Server-side deploy is automated.** When the `desktop/v*` tag is pushed, `release.yml`'s `deploy-server` job runs first — applies pending prod migrations and redeploys the `feedback-discord` edge function — and the matrix build only starts after it succeeds. No manual `db push` step needed.
+3. **Server-side deploy is automated.** When the `desktop/v*` tag is pushed, `release.yml`'s `deploy-server` job runs first — applies pending prod migrations, seeds blueprints and redeploys every edge function (`feedback-discord`, `feedback-email`, `prune-backups`, `backup-alert`, `delete-account`, `ai-proxy`, `admin`) — and the matrix build only starts after it succeeds. No manual `db push` step needed.
+   *Rehearse first:* `db push` runs each migration in its own transaction, so a failure mid-way leaves prod partly migrated (v2.1.0 hit this: prod had drifted from its own history). Before tagging, run the pending migrations on prod inside `begin; … rollback;` with `npx supabase db query --linked -f <file>` (linked to prod) and fix anything that errors.
    *Manual fallback if CI breaks:*
    ```
    npm run db:push:prod          # apps/desktop, applies any pending migrations
@@ -110,7 +111,12 @@ Starting state: SEKEL branches merged into `dev`, dev CI green, no P0s open, pro
    gh workflow run bump-version.yml --ref release/v<X.Y.Z> \
      -f app=desktop -f version=<X.Y.Z>
    ```
-   The workflow commits the bump on `release/v<X.Y.Z>` and pushes the `desktop/v<X.Y.Z>` tag. Tag push fires `release.yml`.
+   The workflow commits the bump on `release/v<X.Y.Z>` and pushes the `desktop/v<X.Y.Z>` tag. **That push does not fire `release.yml`**: it uses `GITHUB_TOKEN`, and GitHub never lets that token trigger other workflows. Re-push the same annotated tag with your own credentials:
+   ```
+   git fetch origin --tags
+   git push origin :refs/tags/desktop/v<X.Y.Z> && git push origin refs/tags/desktop/v<X.Y.Z>
+   ```
+   If a release-branch fix is needed after a failed run, commit it, move the tag to the new commit (`git tag -a -f desktop/v<X.Y.Z> -m "Release desktop v<X.Y.Z>"`) and re-push it the same way. `verify` runs on Linux, so it can catch tests that only pass on Windows.
 5. **Wait for `release.yml`:** the matrix build → sign → upload → publish-notes flow takes ~15–25 minutes. Monitor in Actions.
 6. **Merge release branch into `main`** (no fast-forward):
    ```
@@ -141,7 +147,8 @@ Starting state: SEKEL branches merged into `dev`, dev CI green, no P0s open, pro
 ### Operational notes
 
 - The `deploy-server` CI job is gated by two GitHub secrets that must be present: `SUPABASE_ACCESS_TOKEN` and `SUPABASE_PROD_DB_PASSWORD`. If either is missing the job will fail-fast and the matrix build never runs — that's intentional, the release halts rather than shipping a client without the matching schema.
-- New edge functions added later need an explicit deploy step in `release.yml`'s `deploy-server` job (the current job only deploys `feedback-discord`). Add a step per function and treat `--no-verify-jwt` carefully.
+- New edge functions added later need an explicit deploy step in `release.yml`'s `deploy-server` job (it deploys each function by name). Add a step per function and treat `--no-verify-jwt` carefully.
+- **Dev Supabase shares its migration history with the separate SEKEL Community app**, so `npm run db:push:dev` fails on 7 `community_*` versions that aren't in this repo. Don't repair those as reverted. To apply a new migration to dev, run it with `npx supabase db query --linked -f <file>` (wrapped in `begin; … commit;`), then `npx supabase migration repair --status applied <version> --linked`.
 
 ## Feature docs
 - Active work: `docs/features/desktop/in-progress/<slug>.md`
