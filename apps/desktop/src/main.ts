@@ -115,6 +115,7 @@ import { setupExamHandlers } from './ipc/exam';
 import { setupPlanHandlers } from './ipc/plan';
 import { setupSyncHandlers } from './ipc/sync';
 import { setupWindowHandlers } from './ipc/window';
+import { setupFsrsHandlers } from './ipc/fsrs';
 import { fetchMissingMedia, flushSync, nudgeSync, startSync } from './main/sync/service';
 import { cleanupStaleTempDirs } from './main/import/tempCleanup';
 import { fetchMediaByFilename, abandonAllOpenSessions } from './main/db/service';
@@ -413,6 +414,7 @@ app.whenReady().then(() => {
         ['plan', setupPlanHandlers],
         ['sync', setupSyncHandlers],
         ['window', setupWindowHandlers],
+        ['fsrs', setupFsrsHandlers],
     ] as const;
     for (const [name, setup] of handlers) {
         try { setup(); } catch (err) { log.error(`${name} handler setup failed`, { error: err instanceof Error ? err.message : String(err) }); }

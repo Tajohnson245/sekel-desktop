@@ -34,7 +34,15 @@ export default defineConfig(({ mode }) => {
             build: {
                 outDir: 'dist/main',
                 rollupOptions: {
-                    input: 'src/main.ts',
+                    // fsrsOptimizer: the utility process that fits personalized
+                    // FSRS parameters (SEKEL-170), forked from dist/main by
+                    // main/fsrs/service.ts. Its native optimizer
+                    // (@open-spaced-repetition/binding) is a dependency, so
+                    // externalizeDepsPlugin keeps it external like better-sqlite3.
+                    input: {
+                        main: 'src/main.ts',
+                        fsrsOptimizer: 'src/main/fsrs/optimizerProcess.ts',
+                    },
                 },
             },
         },

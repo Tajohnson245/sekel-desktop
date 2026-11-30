@@ -19,6 +19,7 @@ import {
     type DateRangeDays,
 } from '../lib/queries';
 import type { TrueRetentionSummary, DueForecast, WorkloadResult, CalibrationSummary } from '../types/electron';
+import { useUiPrefsStore } from '../stores/uiPrefsStore';
 
 // ─────────────────────────────────────────────────────────────────
 // Query Keys
@@ -34,7 +35,7 @@ export const statisticsKeys = {
     trueRetention: (userId: string) => ['statistics', 'trueRetention', userId] as const,
     calibration: (userId: string, days: number) => ['statistics', 'calibration', userId, days] as const,
     dueForecast: (userId: string, days: number) => ['statistics', 'dueForecast', userId, days] as const,
-    workload: (userId: string, retentions: number[], newPerDay: number) => ['statistics', 'workload', userId, retentions.join(','), newPerDay] as const,
+    workload: (userId: string, retentions: number[], newPerDay: number, paramsKey = 'default') => ['statistics', 'workload', userId, retentions.join(','), newPerDay, paramsKey] as const,
 };
 
 // ─────────────────────────────────────────────────────────────────
@@ -132,13 +133,16 @@ export function useDueForecast(userId: string | undefined, days = 30) {
 
 /**
  * Simulated reviews/day over the next 30 days for each retention (main
- * process, cached there). Keeps the previous result while a new one loads so
- * the preview doesn't flicker as the slider moves.
+ * process, cached there), with the user's personalized FSRS parameters when
+ * they have them (SEKEL-170). Keeps the previous result while a new one loads
+ * so the preview doesn't flicker as the slider moves.
  */
 export function useWorkloadPreview(userId: string | undefined, retentions: number[], newPerDay: number) {
+    const personalized = useUiPrefsStore((s) => s.personalizedFsrs);
+    const w = personalized?.w ?? null;
     return useQuery<WorkloadResult[]>({
-        queryKey: statisticsKeys.workload(userId ?? '', retentions, newPerDay),
-        queryFn: () => simulateRetentionWorkload(userId!, retentions, { newPerDay, days: 30 }),
+        queryKey: statisticsKeys.workload(userId ?? '', retentions, newPerDay, personalized?.created_at ?? 'default'),
+        queryFn: () => simulateRetentionWorkload(userId!, retentions, { newPerDay, days: 30, w }),
         enabled: !!userId && retentions.length > 0,
         staleTime: 5 * 60 * 1000,
         placeholderData: keepPreviousData,

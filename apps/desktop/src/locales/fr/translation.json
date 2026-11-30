@@ -365,7 +365,9 @@
             "leech_edit": "Modifier"
         },
         "sc_all": "tous les raccourcis",
-        "sc_source": "source"
+        "sc_source": "source",
+        "fsrs_target_personalized": "FSRS · personnalisé · objectif {{percent}} %",
+        "fsrs_target_personalized_tooltip": "FSRS, avec des paramètres ajustés à vos propres révisions, planifie chaque carte pour que vous ayez {{percent}} % de chances de vous en souvenir à son échéance."
     },
     "auth": {
         "login": "Connexion",
@@ -1829,5 +1831,36 @@
         "verdict_overconfident": "Quand vous êtes sûr, vous n'avez raison que {{sure}} % du temps. Vous êtes souvent plus sûr que votre mémoire : ralentissez sur les cartes « sûres ».",
         "verdict_underconfident": "Vous avez raison {{unsure}} % du temps même quand vous n'êtes pas sûr : vos doutes sont souvent infondés. Faites un peu plus confiance à votre mémoire.",
         "verdict_not_enough_data": "Marquez plus de cartes comme Sûr pour obtenir un verdict."
+    },
+    "fsrs_personalize": {
+        "title": "Personnaliser la planification",
+        "desc": "FSRS peut apprendre comment fonctionne votre mémoire à partir de votre historique de révisions et ajuster ses 21 paramètres à vous, au lieu d’utiliser des valeurs par défaut ajustées sur les révisions d’autres personnes.",
+        "status_default": "Paramètres par défaut utilisés.",
+        "status_personalized": "Personnalisé le {{date}} à partir de {{n}} révisions.",
+        "locked_one": "La personnalisation se débloque après {{count}} révision de plus.",
+        "locked_other": "La personnalisation se débloque après {{count}} révisions de plus.",
+        "locked_cards": "Il faut aussi des révisions sur au moins {{min}} cartes (vous en avez {{n}}).",
+        "phase_preparing": "Lecture de votre historique de révisions…",
+        "phase_fitting": "Ajustement des paramètres à vos révisions…",
+        "phase_evaluating": "Comparaison avec les valeurs par défaut…",
+        "phase_refitting": "Ajustement sur tout votre historique…",
+        "phase_done": "Terminé",
+        "optimize": "Optimiser maintenant",
+        "reoptimize": "Réoptimiser",
+        "reset": "Rétablir les valeurs par défaut",
+        "result_adopted": "Vos paramètres prédisent votre mémorisation {{pct}} % mieux que les valeurs par défaut.",
+        "result_adopted_slight": "Vos paramètres prédisent votre mémorisation un peu mieux que les valeurs par défaut.",
+        "result_not_better": "Les valeurs par défaut prédisent votre mémorisation aussi bien ou mieux, Sekel les conserve donc.",
+        "error": "Échec de l’optimisation : {{message}}",
+        "metrics_caption": "Erreur de prédiction sur vos {{n}} révisions les plus récentes (non utilisées pour l’ajustement) :",
+        "metrics_help": "Plus bas, c’est mieux. Le RMSE (bins) mesure l’écart entre mémorisation prédite et réelle.",
+        "col_default": "Par défaut",
+        "col_yours": "Les vôtres",
+        "metric_log_loss": "Log loss",
+        "metric_rmse": "RMSE (bins)",
+        "future_only": "Seuls les intervalles choisis à partir de maintenant changent.",
+        "auto_note": "Sekel réoptimise discrètement environ une fois par mois à mesure que votre historique grandit.",
+        "toast_auto": "Planification repersonnalisée à partir de {{n}} révisions : prédictions {{pct}} % meilleures que les valeurs par défaut.",
+        "toast_auto_slight": "Planification repersonnalisée à partir de {{n}} révisions."
     }
 }

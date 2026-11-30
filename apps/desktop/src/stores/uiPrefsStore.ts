@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { useProfileStore } from './profileStore';
 import { getUiValue, readLocal, setUiValue, writeLocal } from '../lib/uiState';
-import { clampTargetRetention, DEFAULT_TARGET_RETENTION, setDesiredRetention } from '../lib/fsrs';
+import { clampTargetRetention, DEFAULT_TARGET_RETENTION, setDesiredRetention, setPersonalizedWeights } from '../lib/fsrs';
+import { parsePersonalized, type PersonalizedFsrs } from '../lib/fsrsPersonalization';
 import { normalizeBreakInterval, type BreakInterval } from '../lib/focusSession';
 
 /**
@@ -14,6 +15,7 @@ const SPACE_GRADES_GOOD_KEY = 'sekel-space-grades-good';
 const DESIRED_RETENTION_KEY = 'sekel-desired-retention';
 const BREAK_INTERVAL_KEY = 'sekel-break-interval';
 const ASK_CONFIDENCE_KEY = 'sekel-ask-confidence';
+const FSRS_PARAMS_KEY = 'sekel-fsrs-params';
 
 /**
  * Desired retention lives in user_profiles.ui_state.desired_retention (no new
@@ -24,6 +26,31 @@ function initialRetention(): number {
     const raw = readLocal(DESIRED_RETENTION_KEY);
     const value = raw === null ? DEFAULT_TARGET_RETENTION : clampTargetRetention(Number(raw));
     return setDesiredRetention(value);
+}
+
+/**
+ * Personalized FSRS parameters (SEKEL-170) live in
+ * user_profiles.ui_state.fsrs_params (synced JSON, no new column), mirrored in
+ * localStorage. Applied to the renderer's scheduler and mirrored to the main
+ * process (its retrievability stats).
+ */
+function applyPersonalized(value: PersonalizedFsrs | null): void {
+    setPersonalizedWeights(value?.w ?? null);
+    try {
+        void window.electronAPI?.fsrs?.setActiveWeights(value?.w ?? null)?.catch(() => { /* main not ready */ });
+    } catch { /* no preload (tests) */ }
+}
+
+function initialPersonalized(): PersonalizedFsrs | null {
+    const raw = readLocal(FSRS_PARAMS_KEY);
+    let value: PersonalizedFsrs | null = null;
+    try { value = raw ? parsePersonalized(JSON.parse(raw)) : null; } catch { value = null; }
+    applyPersonalized(value);
+    return value;
+}
+
+function samePersonalized(a: PersonalizedFsrs | null, b: PersonalizedFsrs | null): boolean {
+    return JSON.stringify(a) === JSON.stringify(b);
 }
 
 interface UiPrefsState {
@@ -44,6 +71,9 @@ interface UiPrefsState {
     /** Ask "Sure / Unsure" before the answer is revealed (SEKEL-168). Default off. */
     askConfidence: boolean;
     setAskConfidence: (value: boolean) => void;
+    /** Personalized FSRS-6 parameters (SEKEL-170); null = the defaults. */
+    personalizedFsrs: PersonalizedFsrs | null;
+    setPersonalizedFsrs: (value: PersonalizedFsrs | null) => void;
 }
 
 export const useUiPrefsStore = create<UiPrefsState>((set) => ({
@@ -82,6 +112,15 @@ export const useUiPrefsStore = create<UiPrefsState>((set) => ({
         setUiValue('ask_confidence', undefined, value);
         set({ askConfidence: value });
     },
+    personalizedFsrs: initialPersonalized(),
+    setPersonalizedFsrs: (value) => {
+        const next = value ? parsePersonalized(value) : null;
+        applyPersonalized(next);
+        writeLocal(FSRS_PARAMS_KEY, next ? JSON.stringify(next) : '');
+        // Reset removes the key (undefined drops out of the saved JSON).
+        setUiValue('fsrs_params', undefined, next ?? undefined);
+        set({ personalizedFsrs: next });
+    },
 }));
 
 // When the profile loads (or another device changed it), adopt its values.
@@ -109,6 +148,17 @@ useProfileStore.subscribe((state, prev) => {
         if (next !== current.desiredRetention) {
             writeLocal(DESIRED_RETENTION_KEY, String(next));
             useUiPrefsStore.setState({ desiredRetention: next });
+        }
+    }
+    // Personalized FSRS parameters: the profile is the source of truth once
+    // it has loaded with a ui_state — including "none" (reset on another device).
+    const uiState = (state.profile as { ui_state?: unknown } | null)?.ui_state;
+    if (uiState && typeof uiState === 'object') {
+        const params = parsePersonalized(getUiValue('fsrs_params'));
+        if (!samePersonalized(params, current.personalizedFsrs)) {
+            applyPersonalized(params);
+            writeLocal(FSRS_PARAMS_KEY, params ? JSON.stringify(params) : '');
+            useUiPrefsStore.setState({ personalizedFsrs: params });
         }
     }
     const breakInterval = getUiValue('break_interval_minutes');

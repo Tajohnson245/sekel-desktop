@@ -168,6 +168,8 @@ export default function StudyPlayer({
     const hideChrome = minimalStudyView || focusMode;
     // The user's desired retention (SEKEL-163) — the same value lib/fsrs schedules with.
     const targetRetentionPercent = Math.round(useUiPrefsStore((s) => s.desiredRetention) * 100);
+    // SEKEL-170: scheduling with parameters fitted to this user's reviews.
+    const fsrsPersonalized = useUiPrefsStore((s) => !!s.personalizedFsrs);
 
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isRevealed, setIsRevealed] = useState(false);
@@ -1183,12 +1185,20 @@ export default function StudyPlayer({
                         <span
                             className="chip chip-neutral"
                             data-testid="fsrs-chip"
-                            title={t('study.fsrs_target_tooltip', {
-                                defaultValue: 'FSRS schedules each card for a {{percent}}% chance you remember it when it comes due.',
-                                percent: targetRetentionPercent,
-                            })}
+                            data-personalized={fsrsPersonalized || undefined}
+                            title={fsrsPersonalized
+                                ? t('study.fsrs_target_personalized_tooltip', {
+                                    defaultValue: 'FSRS, with parameters fitted to your own reviews, schedules each card for a {{percent}}% chance you remember it when it comes due.',
+                                    percent: targetRetentionPercent,
+                                })
+                                : t('study.fsrs_target_tooltip', {
+                                    defaultValue: 'FSRS schedules each card for a {{percent}}% chance you remember it when it comes due.',
+                                    percent: targetRetentionPercent,
+                                })}
                         >
-                            {t('study.fsrs_target', { defaultValue: 'FSRS · {{percent}}% target', percent: targetRetentionPercent })}
+                            {fsrsPersonalized
+                                ? t('study.fsrs_target_personalized', { defaultValue: 'FSRS · personalized · {{percent}}% target', percent: targetRetentionPercent })
+                                : t('study.fsrs_target', { defaultValue: 'FSRS · {{percent}}% target', percent: targetRetentionPercent })}
                         </span>
                         {showFocusChip && (
                             <span className="chip chip-teal" title={t('study.focus_mode_no_limits_tooltip')}>

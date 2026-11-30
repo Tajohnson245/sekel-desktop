@@ -365,7 +365,9 @@
             "leech_edit": "Bearbeiten"
         },
         "sc_all": "alle Tastenkürzel",
-        "sc_source": "Quelle"
+        "sc_source": "Quelle",
+        "fsrs_target_personalized": "FSRS · personalisiert · {{percent}} % Ziel",
+        "fsrs_target_personalized_tooltip": "FSRS plant jede Karte mit auf deine eigenen Wiederholungen angepassten Parametern so, dass du sie mit {{percent}} % Wahrscheinlichkeit noch weißt, wenn sie fällig wird."
     },
     "auth": {
         "login": "Anmelden",
@@ -1829,5 +1831,36 @@
         "verdict_overconfident": "Wenn du sicher bist, liegst du nur in {{sure}} % der Fälle richtig. Du bist oft sicherer, als dein Gedächtnis hergibt — geh 'sichere' Karten langsamer an.",
         "verdict_underconfident": "Du liegst in {{unsure}} % der Fälle richtig, auch wenn du unsicher bist — deine Zweifel sind oft unbegründet. Vertrau deinem Gedächtnis etwas mehr.",
         "verdict_not_enough_data": "Markiere mehr Karten als Sicher, um eine Einschätzung zu bekommen."
+    },
+    "fsrs_personalize": {
+        "title": "Planung personalisieren",
+        "desc": "FSRS kann aus deinem Wiederholungsverlauf lernen, wie dein Gedächtnis funktioniert, und seine 21 Parameter an dich anpassen, statt Standardwerte zu nutzen, die auf den Wiederholungen anderer beruhen.",
+        "status_default": "Es werden die Standardparameter verwendet.",
+        "status_personalized": "Personalisiert am {{date}} anhand von {{n}} Wiederholungen.",
+        "locked_one": "Die Personalisierung wird nach {{count}} weiteren Wiederholung freigeschaltet.",
+        "locked_other": "Die Personalisierung wird nach {{count}} weiteren Wiederholungen freigeschaltet.",
+        "locked_cards": "Außerdem braucht sie Wiederholungen von mindestens {{min}} Karten (du hast {{n}}).",
+        "phase_preparing": "Wiederholungsverlauf wird gelesen…",
+        "phase_fitting": "Parameter werden an deine Wiederholungen angepasst…",
+        "phase_evaluating": "Vergleich mit den Standardwerten…",
+        "phase_refitting": "Anpassung an deinen gesamten Verlauf…",
+        "phase_done": "Fertig",
+        "optimize": "Jetzt optimieren",
+        "reoptimize": "Neu optimieren",
+        "reset": "Auf Standard zurücksetzen",
+        "result_adopted": "Deine Parameter sagen dein Erinnern {{pct}} % besser voraus als die Standardwerte.",
+        "result_adopted_slight": "Deine Parameter sagen dein Erinnern etwas besser voraus als die Standardwerte.",
+        "result_not_better": "Die Standardwerte sagen dein Erinnern genauso gut oder besser voraus, deshalb behält Sekel sie bei.",
+        "error": "Optimierung fehlgeschlagen: {{message}}",
+        "metrics_caption": "Vorhersagefehler bei deinen {{n}} neuesten Wiederholungen (nicht zum Anpassen verwendet):",
+        "metrics_help": "Niedriger ist besser. RMSE (Bins) ist der Abstand zwischen vorhergesagtem und tatsächlichem Erinnern.",
+        "col_default": "Standard",
+        "col_yours": "Deine",
+        "metric_log_loss": "Log-Loss",
+        "metric_rmse": "RMSE (Bins)",
+        "future_only": "Nur ab jetzt gewählte Intervalle ändern sich.",
+        "auto_note": "Sekel optimiert etwa einmal im Monat still neu, wenn dein Verlauf wächst.",
+        "toast_auto": "Planung anhand von {{n}} Wiederholungen neu personalisiert: {{pct}} % bessere Vorhersagen als die Standardwerte.",
+        "toast_auto_slight": "Planung anhand von {{n}} Wiederholungen neu personalisiert."
     }
 }

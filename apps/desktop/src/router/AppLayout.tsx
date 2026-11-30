@@ -24,6 +24,7 @@ import { useReviewHistory } from '../hooks/useSessions';
 import { recordFirstSeen } from '../lib/activation';
 import Sidebar from './Sidebar';
 import CommandPaletteHost from '../components/CommandPalette/CommandPaletteHost';
+import { FsrsAutoReoptimize } from '../components/Study/FsrsAutoReoptimize';
 import { SyncIndicator } from '../components/Sync/SyncIndicator';
 
 /**
@@ -256,6 +257,7 @@ export default function AppLayout() {
                 <FeatureUnlockTours />
                 <UpdateAvailableModal />
                 <CommandPaletteHost />
+                <FsrsAutoReoptimize />
             </div>
         </DeckEditorProvider>
     );

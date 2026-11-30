@@ -237,6 +237,17 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # The FSRS optimizer (SEKEL-170) is a napi-rs prebuilt addon: npm installs
+      # only the runner's own platform package. The macOS x64 build runs on an
+      # arm64 runner, so fetch the x64 package explicitly (--force skips npm's
+      # cpu check); forge copies it into the app. Version follows package.json.
+      - name: Install FSRS optimizer binary (cross-arch)
+        if: runner.os == 'macOS' && matrix.arch == 'x64'
+        shell: bash
+        run: |
+          V=$(node -p "require('./apps/desktop/package.json').dependencies['@open-spaced-repetition/binding']")
+          npm install --no-save --force "@open-spaced-repetition/binding-darwin-x64@$V"
+
       # Same cross-platform rollup fix as CI -- lock file generated on Windows
       # won't include platform-specific native binaries for macOS/Linux runners.
       - name: Install Rollup native binary

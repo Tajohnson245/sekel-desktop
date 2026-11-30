@@ -1,6 +1,7 @@
 /**
  * FSRS (Free Spaced Repetition Scheduler) wrapper
- * Uses ts-fsrs with default FSRS weights and the user's desired retention
+ * Uses ts-fsrs with the user's desired retention and either the default
+ * FSRS-6 weights or the user's personalized ones (SEKEL-170).
  */
 
 import {
@@ -36,17 +37,54 @@ export function clampTargetRetention(value: unknown): number {
     return Math.round(clamped * 100) / 100;
 }
 
-/** A scheduler for the given desired retention. Fuzz off only for simulations. */
-export function createScheduler(retention: number, opts: { fuzz?: boolean } = {}): FSRS {
+/** 21 finite numbers (FSRS-6 weights), or null for "use the defaults". */
+function validWeights(w: readonly number[] | null | undefined): number[] | null {
+    if (!Array.isArray(w) || w.length !== 21) return null;
+    const out = w.map(Number);
+    return out.every((x) => Number.isFinite(x)) ? out : null;
+}
+
+let desiredRetention = DEFAULT_TARGET_RETENTION;
+/** Personalized FSRS-6 weights (SEKEL-170); null = the ts-fsrs defaults. */
+let personalizedWeights: number[] | null = null;
+
+/**
+ * A scheduler for the given desired retention. Fuzz off only for simulations.
+ * `w`: FSRS-6 weights — omitted: the personalized weights in effect (if any);
+ * null: the defaults.
+ */
+export function createScheduler(retention: number, opts: { fuzz?: boolean; w?: readonly number[] | null } = {}): FSRS {
+    const w = opts.w === undefined ? personalizedWeights : validWeights(opts.w);
     return fsrs(generatorParameters({
         request_retention: clampTargetRetention(retention),
         maximum_interval: 36500, // max 100 years between reviews
         enable_fuzz: opts.fuzz ?? true, // add randomness to prevent same-day clusters
+        ...(w ? { w } : {}),
     }));
 }
 
-let desiredRetention = DEFAULT_TARGET_RETENTION;
 let scheduler: FSRS = createScheduler(desiredRetention);
+
+/**
+ * Schedule with personalized FSRS-6 weights, or null for the defaults
+ * (SEKEL-170). Like the retention, only intervals chosen from now on change.
+ * Returns whether personalized weights are in effect.
+ */
+export function setPersonalizedWeights(w: readonly number[] | null): boolean {
+    const next = validWeights(w);
+    const prev = personalizedWeights;
+    const same = next === null ? prev === null : !!prev && next.every((x, i) => x === prev[i]);
+    if (!same) {
+        personalizedWeights = next;
+        scheduler = createScheduler(desiredRetention);
+    }
+    return personalizedWeights !== null;
+}
+
+/** The personalized weights in effect, or null when scheduling with the defaults. */
+export function getPersonalizedWeights(): number[] | null {
+    return personalizedWeights ? [...personalizedWeights] : null;
+}
 
 /**
  * Sets the retention every future scheduling call uses. Only intervals chosen

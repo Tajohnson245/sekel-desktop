@@ -84,7 +84,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
         fetchTrueRetention:        (userId: string, months?: number) => ipcRenderer.invoke('db:fetchTrueRetention', userId, months),
         fetchDueForecast:          (userId: string, days?: number) => ipcRenderer.invoke('db:fetchDueForecast', userId, days),
         fetchConfidenceCalibration: (userId: string, days?: number) => ipcRenderer.invoke('db:fetchConfidenceCalibration', userId, days),
-        simulateRetentionWorkload: (userId: string, retentions: number[], opts?: { newPerDay?: number; days?: number }) => ipcRenderer.invoke('db:simulateRetentionWorkload', userId, retentions, opts),
+        simulateRetentionWorkload: (userId: string, retentions: number[], opts?: { newPerDay?: number; days?: number; w?: number[] | null }) => ipcRenderer.invoke('db:simulateRetentionWorkload', userId, retentions, opts),
         fetchSessionClassificationBreakdown: (sessionId: string) => ipcRenderer.invoke('db:fetchSessionClassificationBreakdown', sessionId),
         fetchMissedCardStats:      (userId: string, examKey: string, days: number | null) => ipcRenderer.invoke('db:fetchMissedCardStats', userId, examKey, days),
         fetchMissRateTrend:        (userId: string, days: number | null) => ipcRenderer.invoke('db:fetchMissRateTrend', userId, days),
@@ -226,6 +226,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
             ipcRenderer.on('sync:applied', listener);
             return () => { ipcRenderer.removeListener('sync:applied', listener); };
         },
+    },
+
+    // Personalized FSRS parameters (SEKEL-170).
+    fsrs: {
+        status:   (userId: string) => ipcRenderer.invoke('fsrs:status', userId),
+        optimize: (userId: string) => ipcRenderer.invoke('fsrs:optimize', userId),
+        onProgress: (cb: (progress: unknown) => void) => {
+            const listener = (_event: unknown, progress: unknown) => cb(progress);
+            ipcRenderer.on('fsrs:progress', listener);
+            return () => { ipcRenderer.removeListener('fsrs:progress', listener); };
+        },
+        setActiveWeights: (w: number[] | null) => ipcRenderer.invoke('fsrs:setActiveWeights', w),
     },
 
     obs: {

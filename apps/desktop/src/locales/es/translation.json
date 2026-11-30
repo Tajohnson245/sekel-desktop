@@ -471,7 +471,9 @@
             "leech_edit": "Editar"
         },
         "sc_all": "todos los atajos",
-        "sc_source": "fuente"
+        "sc_source": "fuente",
+        "fsrs_target_personalized": "FSRS · personalizado · objetivo {{percent}} %",
+        "fsrs_target_personalized_tooltip": "FSRS, con parámetros ajustados a tus propios repasos, programa cada tarjeta para que tengas un {{percent}} % de probabilidad de recordarla cuando toque repasarla."
     },
     "auth": {
         "login": "Iniciar Sesión",
@@ -1829,5 +1831,36 @@
         "verdict_overconfident": "Cuando estás seguro, solo aciertas el {{sure}} % de las veces. A menudo estás más seguro de lo que recuerdas: ve más despacio con las tarjetas 'seguras'.",
         "verdict_underconfident": "Aciertas el {{unsure}} % de las veces incluso cuando no estás seguro: tus dudas suelen ser infundadas. Confía un poco más en tu memoria.",
         "verdict_not_enough_data": "Marca más tarjetas como Seguro para obtener una valoración."
+    },
+    "fsrs_personalize": {
+        "title": "Personalizar la programación",
+        "desc": "FSRS puede aprender cómo funciona tu memoria a partir de tu historial de repasos y ajustar sus 21 parámetros a ti, en lugar de usar valores predeterminados ajustados con los repasos de otras personas.",
+        "status_default": "Usando los parámetros predeterminados.",
+        "status_personalized": "Personalizado el {{date}} a partir de {{n}} repasos.",
+        "locked_one": "La personalización se desbloquea tras {{count}} repaso más.",
+        "locked_other": "La personalización se desbloquea tras {{count}} repasos más.",
+        "locked_cards": "También necesita repasos de al menos {{min}} tarjetas (tienes {{n}}).",
+        "phase_preparing": "Leyendo tu historial de repasos…",
+        "phase_fitting": "Ajustando los parámetros a tus repasos…",
+        "phase_evaluating": "Comparando con los valores predeterminados…",
+        "phase_refitting": "Ajustando con todo tu historial…",
+        "phase_done": "Listo",
+        "optimize": "Optimizar ahora",
+        "reoptimize": "Volver a optimizar",
+        "reset": "Restablecer valores predeterminados",
+        "result_adopted": "Tus parámetros predicen tu recuerdo un {{pct}} % mejor que los predeterminados.",
+        "result_adopted_slight": "Tus parámetros predicen tu recuerdo algo mejor que los predeterminados.",
+        "result_not_better": "Los valores predeterminados predicen tu recuerdo igual o mejor, así que Sekel los mantiene.",
+        "error": "La optimización falló: {{message}}",
+        "metrics_caption": "Error de predicción en tus {{n}} repasos más recientes (no usados para el ajuste):",
+        "metrics_help": "Menos es mejor. RMSE (bins) es la diferencia entre el recuerdo previsto y el real.",
+        "col_default": "Predeterminados",
+        "col_yours": "Los tuyos",
+        "metric_log_loss": "Log loss",
+        "metric_rmse": "RMSE (bins)",
+        "future_only": "Solo cambian los intervalos elegidos a partir de ahora.",
+        "auto_note": "Sekel vuelve a optimizar en segundo plano más o menos una vez al mes a medida que crece tu historial.",
+        "toast_auto": "Programación personalizada de nuevo con {{n}} repasos: predicciones un {{pct}} % mejores que las predeterminadas.",
+        "toast_auto_slight": "Programación personalizada de nuevo con {{n}} repasos."
     }
 }

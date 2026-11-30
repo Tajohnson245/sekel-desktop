@@ -365,7 +365,9 @@
             "leech_edit": "编辑"
         },
         "sc_all": "全部快捷键",
-        "sc_source": "来源"
+        "sc_source": "来源",
+        "fsrs_target_personalized": "FSRS · 个性化 · {{percent}}% 目标",
+        "fsrs_target_personalized_tooltip": "FSRS 使用根据你自己的复习拟合的参数安排每张卡片，使其到期时你有 {{percent}}% 的概率仍能记住。"
     },
     "auth": {
         "login": "登录",
@@ -1829,5 +1831,36 @@
         "verdict_overconfident": "你确定时，只有 {{sure}}% 的情况答对。你常常比实际记忆更自信——遇到“确定”的卡片要放慢。",
         "verdict_underconfident": "即使不确定，你也有 {{unsure}}% 的情况答对——你的怀疑往往多余。多相信自己的记忆一些。",
         "verdict_not_enough_data": "多将一些卡片标记为“确定”，即可获得评估。"
+    },
+    "fsrs_personalize": {
+        "title": "个性化排程",
+        "desc": "FSRS 可以从你的复习记录中了解你的记忆规律，并将其 21 个参数拟合到你身上，而不是使用基于他人复习数据拟合的默认值。",
+        "status_default": "正在使用默认参数。",
+        "status_personalized": "于 {{date}} 基于 {{n}} 次复习完成个性化。",
+        "locked_one": "再完成 {{count}} 次复习即可解锁个性化。",
+        "locked_other": "再完成 {{count}} 次复习即可解锁个性化。",
+        "locked_cards": "还需要至少 {{min}} 张卡片的复习记录（你目前有 {{n}} 张）。",
+        "phase_preparing": "正在读取你的复习记录…",
+        "phase_fitting": "正在根据你的复习拟合参数…",
+        "phase_evaluating": "正在与默认参数比较…",
+        "phase_refitting": "正在基于全部记录拟合…",
+        "phase_done": "完成",
+        "optimize": "立即优化",
+        "reoptimize": "重新优化",
+        "reset": "恢复默认",
+        "result_adopted": "你的参数对记忆的预测比默认参数准确 {{pct}}%。",
+        "result_adopted_slight": "你的参数对记忆的预测比默认参数略准确一些。",
+        "result_not_better": "默认参数的预测同样准确或更好，因此 Sekel 保留了默认参数。",
+        "error": "优化失败：{{message}}",
+        "metrics_caption": "在你最近 {{n}} 次复习上的预测误差（未用于拟合）：",
+        "metrics_help": "越低越好。RMSE（分箱）是预测记忆率与实际记忆率之间的差距。",
+        "col_default": "默认",
+        "col_yours": "你的",
+        "metric_log_loss": "对数损失",
+        "metric_rmse": "RMSE（分箱）",
+        "future_only": "只有从现在起安排的间隔会改变。",
+        "auto_note": "随着复习记录增加，Sekel 大约每月在后台静默重新优化一次。",
+        "toast_auto": "已基于 {{n}} 次复习重新个性化排程：预测比默认参数准确 {{pct}}%。",
+        "toast_auto_slight": "已基于 {{n}} 次复习重新个性化排程。"
     }
 }
