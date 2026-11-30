@@ -25,6 +25,11 @@ export function useAppNavigation() {
             }
             navigate(`/study/session?${params.toString()}`);
         },
+        // Recap "review your misses" (SEKEL-161): a pass over exactly these cards.
+        goToMissesSession: (cardIds: string[], scope: 'plan' | 'all') => {
+            const params = new URLSearchParams({ mode: 'due', scope, misses: cardIds.join(',') });
+            navigate(`/study/session?${params.toString()}`);
+        },
         goToDocuments: (deckId?: string) =>
             navigate(deckId ? `/documents?deckId=${deckId}` : '/documents'),
         goToDrafts: () => navigate('/drafts'),

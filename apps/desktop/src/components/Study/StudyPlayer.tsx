@@ -15,7 +15,10 @@ import RatingButtons from './RatingButtons';
 import StudyTimer from './StudyTimer';
 import { sourceKey, isFocusedSource, type StudySource } from './studySource';
 
-import { Button, SessionAnalytics, useToast } from '../UI';
+import SessionRecap from './SessionRecap';
+import type { RatingLogEntry } from '../../lib/sessionRecap';
+
+import { Button, useToast } from '../UI';
 import type { Rating, CardUpdate } from '../../lib/types';
 import { DEFAULT_NOTE_TYPES } from '../../lib/types';
 import type { CardWithNote } from '../../lib/queries';
@@ -29,6 +32,8 @@ interface RateSnapshot {
     durationMs: number;
     /** The review row written for this rating, deleted again on Undo. */
     reviewId: string | null;
+    /** A practice grade wrote nothing, so its Undo only steps back. */
+    practice: boolean;
 }
 
 export interface StudyPlayerProps {
@@ -50,6 +55,21 @@ export interface StudyPlayerProps {
     createSession: () => Promise<string>;
     /** Leave the player (deck → deck detail; cross-deck → study hub / dashboard). */
     onExit: () => void;
+    /**
+     * Cards graded as practice: the grade advances the session but writes no
+     * review row and leaves the card's schedule untouched (the recap's misses
+     * pass, for cards that aren't due again yet — SEKEL-161).
+     */
+    practiceCardIds?: ReadonlySet<string>;
+    /** What kind of pass this is — tunes the recap's copy. */
+    variant?: 'standard' | 'quick' | 'misses';
+    /**
+     * Recap "Keep going": continue with what's still due. Defaults to re-reading
+     * this same source's queue (the old "Study again").
+     */
+    onKeepGoing?: () => void;
+    /** Recap "Review your N misses": start a pass over these card ids. */
+    onReviewMisses?: (cardIds: string[]) => void;
 }
 
 /**
@@ -65,6 +85,7 @@ const TARGET_RETENTION_PERCENT = Math.round(TARGET_RETENTION * 100);
 
 export default function StudyPlayer({
     source, title, cards: liveCards, isLoading, isFetching, refetch, createSession, onExit,
+    practiceCardIds, variant = 'standard', onKeepGoing, onReviewMisses,
 }: StudyPlayerProps) {
     const key = sourceKey(source);
     const showFocusChip = isFocusedSource(source);
@@ -97,6 +118,8 @@ export default function StudyPlayer({
     const [reviewedCount, setReviewedCount] = useState(0);
     const [againCount, setAgainCount] = useState(0);
     const [totalDurationMs, setTotalDurationMs] = useState(0);
+    // Every grade in order (Undo pops the last) — the recap's raw material.
+    const [ratingLog, setRatingLog] = useState<RatingLogEntry[]>([]);
     const [sessionId, setSessionId] = useState<string | null>(null);
     const [showExitConfirm, setShowExitConfirm] = useState(false);
     const lastRatedRef = useRef<RateSnapshot | null>(null);
@@ -123,6 +146,7 @@ export default function StudyPlayer({
     const [timeUp, setTimeUp] = useState(false);
 
     const currentCard: CardWithNote | undefined = cards[currentIndex];
+    const currentIsPractice = !!currentCard && !!practiceCardIds?.has(currentCard.id);
     const isComplete = currentIndex >= cards.length && cards.length > 0;
     const isQueueLoading = queue === null;
     const isEmpty = queue !== null && queue.length === 0;
@@ -143,6 +167,7 @@ export default function StudyPlayer({
         setReviewedCount(0);
         setAgainCount(0);
         setTotalDurationMs(0);
+        setRatingLog([]);
         setSessionId(null);
         sessionPromiseRef.current = null;
         lastRatedRef.current = null;
@@ -172,7 +197,9 @@ export default function StudyPlayer({
     }, []);
 
     useEffect(() => {
-        if (queue && queue.length > 0 && userId) {
+        // A practice-only pass writes no reviews, so it opens no session row.
+        const hasRealCards = !!queue && queue.some((c) => !practiceCardIds?.has(c.id));
+        if (hasRealCards && userId) {
             ensureSession().catch(() => showToast(t('errors.session_create'), 'error'));
         }
     }, [queue, userId]);
@@ -235,6 +262,31 @@ export default function StudyPlayer({
         if (!currentCard || !schedulingOptions || !userId) return;
         if (ratingInFlightRef.current) return;
         ratingInFlightRef.current = true;
+        const isLastCard = currentIndex + 1 >= cards.length;
+        const durationMs = Math.min(Date.now() - cardStartTimeRef.current, maxSeconds * 1000);
+        const advance = (practice: boolean) => {
+            setReviewedCount((prev) => prev + 1);
+            if (rating === 'again') setAgainCount((prev) => prev + 1);
+            setTotalDurationMs((prev) => prev + durationMs);
+            setRatingLog((prev) => [...prev, {
+                cardId: currentCard.id, deckId: currentCard.note.deck_id, rating, durationMs, practice,
+            }]);
+            setIsRevealed(false);
+            setCurrentIndex((prev) => prev + 1);
+        };
+        if (practiceCardIds?.has(currentCard.id)) {
+            // Practice: no review row, no card update — the schedule is untouched.
+            lastRatedRef.current = { card: currentCard, index: currentIndex, rating, durationMs, reviewId: null, practice: true };
+            try {
+                if (isLastCard && sessionPromiseRef.current) {
+                    const id = await sessionPromiseRef.current;
+                    await completeSession.mutateAsync(id);
+                }
+            } catch { /* the session row is bookkeeping; never block the pass on it */ }
+            advance(true);
+            ratingInFlightRef.current = false;
+            return;
+        }
         try {
             // Every rating must land in a session so it counts toward stats, plan
             // progress and the new-card cap. If the session row failed to create
@@ -248,8 +300,6 @@ export default function StudyPlayer({
             }
 
             const updates = schedulingOptions[rating];
-            const isLastCard = currentIndex + 1 >= cards.length;
-            const durationMs = Math.min(Date.now() - cardStartTimeRef.current, maxSeconds * 1000);
 
             const { review } = await recordReview.mutateAsync({
                 cardId: currentCard.id,
@@ -275,7 +325,7 @@ export default function StudyPlayer({
             });
 
             // Snapshot for single-level Undo (spec §8, key U).
-            lastRatedRef.current = { card: currentCard, index: currentIndex, rating, durationMs, reviewId: review?.id ?? null };
+            lastRatedRef.current = { card: currentCard, index: currentIndex, rating, durationMs, reviewId: review?.id ?? null, practice: false };
 
             // Cheap, fire-and-forget: lets the main process count reviews and
             // fire a cloud snapshot once the 25-review threshold is crossed.
@@ -286,17 +336,13 @@ export default function StudyPlayer({
                 window.electronAPI?.notify.streak(userId);
             }
 
-            setReviewedCount((prev) => prev + 1);
-            if (rating === 'again') setAgainCount((prev) => prev + 1);
-            setTotalDurationMs((prev) => prev + durationMs);
-            setIsRevealed(false);
-            setCurrentIndex((prev) => prev + 1);
+            advance(false);
         } catch {
             showToast(t('errors.generic', { defaultValue: 'Something went wrong — please try again' }), 'error');
         } finally {
             ratingInFlightRef.current = false;
         }
-    }, [currentCard, schedulingOptions, currentIndex, cards.length, maxSeconds, userId, reviewedCount, ensureSession, showToast, t]);
+    }, [currentCard, schedulingOptions, currentIndex, cards.length, maxSeconds, userId, reviewedCount, ensureSession, showToast, t, practiceCardIds]);
 
     // Undo last rating (spec §8). Restores the previous card's pre-review FSRS
     // state from the local snapshot (scheduling writes absolute values, so this
@@ -310,6 +356,20 @@ export default function StudyPlayer({
             return;
         }
         const c = snap.card;
+        const stepBack = () => {
+            setReviewedCount((p) => Math.max(0, p - 1));
+            if (snap.rating === 'again') setAgainCount((p) => Math.max(0, p - 1));
+            setTotalDurationMs((p) => Math.max(0, p - snap.durationMs));
+            setRatingLog((prev) => prev.slice(0, -1));
+            setCurrentIndex(snap.index);
+            setIsRevealed(true);
+            lastRatedRef.current = null;
+            showToast(t('study.undo_done', { defaultValue: 'Undid last rating' }), 'success');
+        };
+        if (snap.practice) {
+            stepBack();
+            return;
+        }
         const revert: CardUpdate = {
             state: c.state,
             due: c.due,
@@ -331,13 +391,7 @@ export default function StudyPlayer({
             showToast(t('errors.generic', { defaultValue: 'Something went wrong — please try again' }), 'error');
             return;
         }
-        setReviewedCount((p) => Math.max(0, p - 1));
-        if (snap.rating === 'again') setAgainCount((p) => Math.max(0, p - 1));
-        setTotalDurationMs((p) => Math.max(0, p - snap.durationMs));
-        setCurrentIndex(snap.index);
-        setIsRevealed(true);
-        lastRatedRef.current = null;
-        showToast(t('study.undo_done', { defaultValue: 'Undid last rating' }), 'success');
+        stepBack();
     }, [cards, isSaving, undoReview, userId, showToast, t]);
 
     const requestExit = useCallback(() => {
@@ -423,6 +477,7 @@ export default function StudyPlayer({
         setReviewedCount(0);
         setAgainCount(0);
         setTotalDurationMs(0);
+        setRatingLog([]);
         setIsRevealed(false);
         setElapsedSeconds(0);
         setTimeUp(false);
@@ -464,31 +519,20 @@ export default function StudyPlayer({
         );
     }
 
-    if (isComplete && sessionId) {
+    if (isComplete) {
+        // sessionId may be null: a practice-only pass opens no session row (and
+        // a failed create is retried per rating, so it rarely stays null).
         return (
-            <SessionAnalytics
+            <SessionRecap
+                source={source}
+                title={title}
+                variant={variant}
                 sessionId={sessionId}
-                reviewedCount={reviewedCount}
-                userId={userId}
-                deckName={title}
-                onBack={onExit}
-                onStudyAgain={handleStudyAgain}
+                log={ratingLog}
+                onDone={onExit}
+                onKeepGoing={onKeepGoing ?? handleStudyAgain}
+                onReviewMisses={onReviewMisses}
             />
-        );
-    }
-
-    if (isComplete && !sessionId) {
-        return (
-            <div className="study-session" data-testid="study-session">
-                <div className="empty-v2" data-testid="study-complete">
-                    <p className="empty-v2__line">{t('study.congratulations')}</p>
-                    <p className="page-subtitle">{t('study.cards_studied')}: {reviewedCount}</p>
-                    <div className="complete-actions">
-                        <Button variant="ghost" onClick={onExit}>{t('study.back_to_decks')}</Button>
-                        <Button variant="primary" onClick={handleStudyAgain}>{t('study.study_again')}</Button>
-                    </div>
-                </div>
-            </div>
         );
     }
 
@@ -571,6 +615,15 @@ export default function StudyPlayer({
             <div className="study-content">
                 <div className="study-card-col">
                     <div className="study-meta-chips">
+                        {currentIsPractice && (
+                            <span
+                                className="chip chip-neutral"
+                                data-testid="practice-chip"
+                                title={t('recap.practice_tooltip')}
+                            >
+                                {t('recap.practice_chip')}
+                            </span>
+                        )}
                         {yieldScore != null && (
                             <span className={isHighYield ? 'chip chip-solid-teal' : 'chip chip-amber'}>
                                 {t('study.high_yield', { defaultValue: 'HIGH YIELD' })} · {yieldScore}

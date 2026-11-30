@@ -48,6 +48,8 @@ export const fetchDueCardsFocused = (deckId: string, systemKeys: string[], examK
 export const fetchDueCardsCrossDeck = (userId: string, deckIds: string[] | null, dailyNewLimit?: number, dailyReviewLimit?: number, examKey?: string, globalNewLimit?: number) => db().fetchDueCardsCrossDeck(userId, deckIds, dailyNewLimit, dailyReviewLimit, examKey, globalNewLimit);
 export const fetchDueCardsFocusedCrossDeck = (userId: string, deckIds: string[] | null, systemKeys: string[], examKey: string, dailyNewLimit?: number, dailyReviewLimit?: number) => db().fetchDueCardsFocusedCrossDeck(userId, deckIds, systemKeys, examKey, dailyNewLimit, dailyReviewLimit);
 export const fetchAllCardsForStudy = (deckId: string, limit?: number) => db().fetchAllCardsForStudy(deckId, limit);
+export const fetchCardsByIds = (userId: string, cardIds: string[]) => db().fetchCardsByIds(userId, cardIds);
+export const countDueInWindow = (userId: string, deckIds: string[] | null, fromISO: string, toISO: string) => db().countDueInWindow(userId, deckIds, fromISO, toISO);
 export const fetchAllCardsForDeck = (deckId: string) => db().fetchAllCardsForDeck(deckId);
 export const updateCardAfterReview = (cardId: string, updates: Partial<Card>) => db().updateCardAfterReview(cardId, updates);
 export const createCard = (card: CardInsert) => db().createCard(card);

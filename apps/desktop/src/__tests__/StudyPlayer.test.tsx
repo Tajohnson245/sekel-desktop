@@ -39,8 +39,15 @@ vi.mock('../components/Study/StudyTimer', () => ({ default: () => null }));
 const showToast = vi.fn();
 vi.mock('../components/UI', () => ({
     Button: ({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) => <button onClick={onClick}>{children}</button>,
-    SessionAnalytics: () => <div data-testid="analytics" />,
     useToast: () => ({ showToast }),
+}));
+// The recap has its own component test; here it only reports what it was given.
+vi.mock('../components/Study/SessionRecap', () => ({
+    default: ({ log, sessionId }: { log: { cardId: string; rating: string; practice: boolean }[]; sessionId: string | null }) => (
+        <div data-testid="recap" data-session={String(sessionId)}>
+            {log.map((e) => `${e.cardId}:${e.rating}:${e.practice ? 'p' : 'r'}`).join(',')}
+        </div>
+    ),
 }));
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({
@@ -287,4 +294,55 @@ describe('StudyPlayer timer timeout', () => {
         await waitFor(() => expect(front()).toBe('B'));
         expect(screen.queryByTestId('time-up-hint')).toBeNull();
     }, 10_000);
+});
+
+describe('StudyPlayer recap + practice (SEKEL-161)', () => {
+    it('hands the recap every grade in order, minus an undone one', async () => {
+        const p = props({ cards: [card('A'), card('B')] });
+        render(<StudyPlayer {...p} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        await rateCurrent('1');            // A: again
+        await waitFor(() => expect(front()).toBe('B'));
+        press('u');                        // undo A
+        await waitFor(() => expect(undoReviewMutate).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(front()).toBe('A'));
+        press('3');                        // A re-graded good (still revealed after undo)
+        await waitFor(() => expect(front()).toBe('B'));
+        await rateCurrent('1');            // B: again
+        await waitFor(() => expect(screen.getByTestId('recap').textContent).toBe('A:good:r,B:again:r'));
+        expect(screen.getByTestId('recap').getAttribute('data-session')).toBe('session-1');
+    });
+
+    it('grades practice cards without writing a review or opening a session', async () => {
+        const createSession = vi.fn(async () => 'session-x');
+        const p = props({ cards: [card('A'), card('B')], practiceCardIds: new Set(['A', 'B']), createSession });
+        render(<StudyPlayer {...p} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        expect(screen.getByTestId('practice-chip')).toBeTruthy();
+        press(' ');
+        press('1');
+        await waitFor(() => expect(front()).toBe('B'));
+        press(' ');
+        press('3');
+        await waitFor(() => expect(screen.getByTestId('recap').textContent).toBe('A:again:p,B:good:p'));
+        expect(recordReviewMutate).not.toHaveBeenCalled();
+        expect(createSession).not.toHaveBeenCalled();
+        expect(completeSessionMutate).not.toHaveBeenCalled();
+        expect(screen.getByTestId('recap').getAttribute('data-session')).toBe('null');
+    });
+
+    it('records the due cards of a mixed misses pass and only practises the rest', async () => {
+        const p = props({ cards: [card('A'), card('B')], practiceCardIds: new Set(['B']) });
+        render(<StudyPlayer {...p} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        expect(screen.queryByTestId('practice-chip')).toBeNull();
+        await rateCurrent('3');
+        await waitFor(() => expect(front()).toBe('B'));
+        press(' ');
+        press('3');
+        await waitFor(() => expect(screen.getByTestId('recap').textContent).toBe('A:good:r,B:good:p'));
+        expect(recordReviewMutate).toHaveBeenCalledTimes(1);
+        // The last card was practice, but the session row the real grade opened is still closed.
+        await waitFor(() => expect(completeSessionMutate).toHaveBeenCalledWith('session-1'));
+    });
 });

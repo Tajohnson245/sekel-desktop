@@ -132,13 +132,13 @@ export function scheduleCard(card: Card, rating: Rating): CardUpdate {
  * Get the current retrievability (memory retention) of a card
  * Returns a value between 0 and 1 (0% to 100% recall probability)
  */
-export function getRetrievability(card: Card): number {
+export function getRetrievability(card: Card, now: Date = new Date()): number {
     if (card.state === 'new') {
         return 0;
     }
 
     const fsrsCard = toFSRSCard(card);
-    return scheduler.get_retrievability(fsrsCard, new Date(), false);
+    return scheduler.get_retrievability(fsrsCard, now, false);
 }
 
 /**

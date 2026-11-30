@@ -91,6 +91,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
         fetchDueCardsCrossDeck: (userId: string, deckIds: string[] | null, dailyNewLimit?: number, dailyReviewLimit?: number, examKey?: string, globalNewLimit?: number) => ipcRenderer.invoke('db:fetchDueCardsCrossDeck', userId, deckIds, dailyNewLimit, dailyReviewLimit, examKey, globalNewLimit),
         fetchDueCardsFocusedCrossDeck: (userId: string, deckIds: string[] | null, systemKeys: string[], examKey: string, dailyNewLimit?: number, dailyReviewLimit?: number) => ipcRenderer.invoke('db:fetchDueCardsFocusedCrossDeck', userId, deckIds, systemKeys, examKey, dailyNewLimit, dailyReviewLimit),
         fetchAllCardsForStudy: (deckId: string, limit?: number) => ipcRenderer.invoke('db:fetchAllCardsForStudy', deckId, limit),
+        fetchCardsByIds:       (userId: string, cardIds: string[]) => ipcRenderer.invoke('db:fetchCardsByIds', userId, cardIds),
+        countDueInWindow:      (userId: string, deckIds: string[] | null, fromISO: string, toISO: string) => ipcRenderer.invoke('db:countDueInWindow', userId, deckIds, fromISO, toISO),
         fetchAllCardsForDeck:  (deckId: string) => ipcRenderer.invoke('db:fetchAllCardsForDeck', deckId),
         updateCardAfterReview: (cardId: string, updates: unknown) => ipcRenderer.invoke('db:updateCardAfterReview', cardId, updates),
         createCard:            (card: unknown) => ipcRenderer.invoke('db:createCard', card),
