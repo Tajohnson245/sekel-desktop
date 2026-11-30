@@ -17,7 +17,7 @@ i18n
     // init i18next
     // for all options read: https://www.i18next.com/overview/configuration-options
     .init({
-        debug: true,
+        debug: import.meta.env.DEV,
         fallbackLng: 'en',
         interpolation: {
             escapeValue: false, // not needed for react as it escapes by default
@@ -30,5 +30,14 @@ i18n
             zh: { translation: zh }
         }
     });
+
+// Notifications are rendered in the main process; keep its language in step
+// with the UI (initial language + every switch in Settings).
+function syncNotificationLanguage(lng: string | undefined) {
+    if (typeof window === 'undefined' || !lng) return;
+    void window.electronAPI?.notify?.setLanguage?.(lng)?.catch(() => { /* best effort */ });
+}
+syncNotificationLanguage(i18n.language);
+i18n.on('languageChanged', syncNotificationLanguage);
 
 export default i18n;

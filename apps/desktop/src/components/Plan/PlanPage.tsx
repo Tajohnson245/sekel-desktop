@@ -25,6 +25,8 @@ import {
 } from '../../hooks/usePlan';
 import type { SystemCoverageRow } from '../../lib/queries';
 import { buildWeeklyProjection, type TimeCalibration } from '../../lib/planMath';
+import { DueForecastPanel } from '../Statistics/DueForecastPanel';
+import { useUiPrefsStore } from '../../stores/uiPrefsStore';
 import './PlanPage.css';
 
 // ── Plan narrative ────────────────────────────────────────────────────────────
@@ -433,6 +435,9 @@ function ActivePlanDetail({ plan, liveView, examLabel }: { plan: Plan; liveView:
                 <OverrideControl currentNewPerDay={plan.cardsPerDay} />
             </section>
 
+            {/* ── Workload ahead: due forecast incl. overdue (SEKEL-163) ───────── */}
+            <PlanForecastBlock />
+
             {/* ── Plan activity (rating breakdown) ──────────────────────────── */}
             {progress && <PlanActivityPanel progress={progress} />}
 
@@ -444,6 +449,32 @@ function ActivePlanDetail({ plan, liveView, examLabel }: { plan: Plan; liveView:
                 <SystemCoverageCard systems={view.systemCoverage} hasClassifiedCards={hasClassifiedCards} />
             )}
         </>
+    );
+}
+
+// ── Workload ahead + memory target link (SEKEL-163) ─────────────────────────
+
+/** Compact 30-day forecast (overdue included) and the current memory target. */
+function PlanForecastBlock() {
+    return (
+        <div className="plan-forecast" data-tour-id="plan-forecast">
+            <DueForecastPanel compact />
+            <PlanRetentionLink />
+        </div>
+    );
+}
+
+function PlanRetentionLink() {
+    const { t } = useTranslation();
+    const { goToProfile } = useAppNavigation();
+    const target = useUiPrefsStore((s) => s.desiredRetention);
+    return (
+        <div className="plan-retention-link">
+            <span>{t('retention.plan_link', { pct: Math.round(target * 100) })}</span>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => goToProfile('study')}>
+                {t('retention.plan_link_change')}
+            </button>
+        </div>
     );
 }
 
@@ -1283,13 +1314,14 @@ function NoPlansState({ onStart, hasExam }: { onStart: () => void; hasExam: bool
             </div>
             <div className="plan-empty-state plan-empty-no-plans">
                 <CalendarDays size={48} className="plan-empty-icon" />
-                <h3>{hasExam ? t('plan.no_plans_title') : 'No plans yet'}</h3>
-                <p>{hasExam ? t('plan.no_plans_desc') : 'Set your exam date in your profile to start a plan.'}</p>
+                <h3>{hasExam ? t('plan.no_plans_title') : t('plan.no_exam_title')}</h3>
+                <p>{hasExam ? t('plan.no_plans_desc') : t('plan.no_exam_desc')}</p>
                 <button className="btn btn-primary plan-empty-cta" onClick={onStart}>
                     {hasExam ? <Plus size={16} /> : <GraduationCap size={16} />}
-                    {hasExam ? t('plan.create_first_plan') : 'Set up exam'}
+                    {hasExam ? t('plan.create_first_plan') : t('plan.setup_exam_cta')}
                 </button>
             </div>
+            <PlanForecastBlock />
         </div>
     );
 }
@@ -1389,6 +1421,7 @@ export default function PlanPage() {
                             {examKey ? t('plan.new_plan') : 'Set up exam'}
                         </button>
                     </div>
+                    <PlanForecastBlock />
                     <section className="plan-card plan-history-section">
                         <button
                             className="plan-history-toggle"

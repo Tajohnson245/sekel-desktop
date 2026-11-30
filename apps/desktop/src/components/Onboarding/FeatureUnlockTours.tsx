@@ -5,19 +5,25 @@ import { useActivePlan } from '../../hooks/usePlan';
 import { useSekelIntelligence } from '../../hooks/useSekelIntelligence';
 import { useExamProfile } from '../../hooks/useExamProfile';
 import { useDecks } from '../../hooks/useDecks';
-import { useOnboardingStore, ONBOARDING_LOCALSTORAGE_KEY } from '../../stores/onboardingStore';
-import { visibleStepIdsFor, FEATURE_TOUR_STEP_IDS } from './tourSteps';
+import { useOnboardingStore, isOnboardingCompletedLocally } from '../../stores/onboardingStore';
+import { isStepAvailable, FEATURE_TOUR_STEP_IDS } from './tourSteps';
+import { getUiValue, readLocal, setUiValue, writeLocal } from '../../lib/uiState';
 
 const FLAGS = {
     intelligence: 'sekel:tour:intelligence',
     plan: 'sekel:tour:plan',
 } as const;
 
+// Seen-flags follow the user between computers (user_profiles.ui_state.tours_seen),
+// with the localStorage flag as the offline / not-yet-loaded fallback.
+const tourName = (key: string) => key.slice('sekel:tour:'.length);
+
 function isShown(key: string): boolean {
-    try { return localStorage.getItem(key) === 'shown'; } catch { return false; }
+    return getUiValue('tours_seen', tourName(key)) === true || readLocal(key) === 'shown';
 }
 function markShown(key: string): void {
-    try { localStorage.setItem(key, 'shown'); } catch { /* ignore */ }
+    writeLocal(key, 'shown');
+    setUiValue('tours_seen', tourName(key), true);
 }
 
 /**
@@ -52,7 +58,7 @@ export function FeatureUnlockTours() {
 
     const mainDone =
         !!profile?.onboarded_at ||
-        (() => { try { return localStorage.getItem(ONBOARDING_LOCALSTORAGE_KEY) === '1'; } catch { return false; } })();
+        isOnboardingCompletedLocally(userId);
 
     const ctx = useMemo(() => ({
         hasDecks: decks.length > 0,
@@ -67,11 +73,11 @@ export function FeatureUnlockTours() {
 
     // Only keep the feature's steps whose preconditions currently pass.
     const planSteps = useMemo(
-        () => FEATURE_TOUR_STEP_IDS.plan.filter((id) => visibleStepIdsFor(ctx).includes(id)),
+        () => FEATURE_TOUR_STEP_IDS.plan.filter((id) => isStepAvailable(id, ctx)),
         [ctx],
     );
     const intelSteps = useMemo(
-        () => FEATURE_TOUR_STEP_IDS.intelligence.filter((id) => visibleStepIdsFor(ctx).includes(id)),
+        () => FEATURE_TOUR_STEP_IDS.intelligence.filter((id) => isStepAvailable(id, ctx)),
         [ctx],
     );
 

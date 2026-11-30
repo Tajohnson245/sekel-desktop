@@ -4,6 +4,9 @@ import {
     createStudySession,
     completeDeckSession,
     insertReview,
+    deleteReview,
+    recordReview,
+    undoReview,
     fetchSessionAnalytics,
     fetchUserReviewHistory,
     fetchAllDueCardsCount,
@@ -11,9 +14,11 @@ import {
     type InsertReviewParams,
     type ReviewDayCount,
 } from '../lib/queries';
-import type { SessionAnalytics, StudySessionKind } from '../lib/types';
+import type { Card, SessionAnalytics, StudySessionKind } from '../lib/types';
 import { intelligenceKeys } from './useSekelIntelligence';
+import { invalidateAfterCardUpdate } from './useDecks';
 import { useAuthStore } from '../stores/authStore';
+import { recordReviewForActivation } from '../lib/activation';
 
 // ─────────────────────────────────────────────────────────────────
 // Query Keys
@@ -71,6 +76,7 @@ export function useCompleteSession() {
         onSuccess: (data) => {
             queryClient.invalidateQueries({ queryKey: ['sessions'] });
             queryClient.invalidateQueries({ queryKey: sessionKeys.analytics(data.id) });
+            markReviewDerivedDataStale(queryClient);
             if (userId) {
                 queryClient.invalidateQueries({ queryKey: intelligenceKeys.summary(userId) });
             }
@@ -78,9 +84,58 @@ export function useCompleteSession() {
     });
 }
 
+/**
+ * Review-derived numbers shown outside the study screen (dashboard, stats,
+ * plan progress). Marked stale — not refetched — after every review so they're
+ * fresh the moment the user navigates back, without re-querying per card.
+ */
+function markReviewDerivedDataStale(queryClient: ReturnType<typeof useQueryClient>) {
+    for (const queryKey of [['statistics'], ['reviewHistory'], ['globalDueCount'], ['globalRetention'], ['plan'], ['deckRetention']]) {
+        queryClient.invalidateQueries({ queryKey, refetchType: 'none' });
+    }
+}
+
 export function useInsertReview() {
+    const queryClient = useQueryClient();
     return useMutation({
         mutationFn: (params: InsertReviewParams) => insertReview(params),
+        onSuccess: () => markReviewDerivedDataStale(queryClient),
+    });
+}
+
+export function useDeleteReview() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: ({ reviewId, userId }: { reviewId: string; userId: string }) => deleteReview(reviewId, userId),
+        onSuccess: () => markReviewDerivedDataStale(queryClient),
+    });
+}
+
+/** One rating: the card's new schedule and its review row, in one transaction. */
+export function useRecordReview() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: ({ cardId, updates, review }: { cardId: string; updates: Partial<Card>; review: InsertReviewParams }) =>
+            recordReview(cardId, updates, review),
+        onSuccess: (_data, { review }) => {
+            invalidateAfterCardUpdate(queryClient);
+            markReviewDerivedDataStale(queryClient);
+            // Time to first review (SEKEL-166): no-op after the first.
+            recordReviewForActivation(review.user_id);
+        },
+    });
+}
+
+/** Undo of one rating: restores the card and deletes its review, in one transaction. */
+export function useUndoReview() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: ({ cardId, revert, reviewId, userId }: { cardId: string; revert: Partial<Card>; reviewId: string | null; userId: string }) =>
+            undoReview(cardId, revert, reviewId, userId),
+        onSuccess: () => {
+            invalidateAfterCardUpdate(queryClient);
+            markReviewDerivedDataStale(queryClient);
+        },
     });
 }
 

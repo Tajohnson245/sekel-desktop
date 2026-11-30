@@ -8,3 +8,4 @@ export * from './TodaySummaryCard';
 export * from './CardCountsPieChart';
 export * from './RetentionTable';
 export * from './MissRateTrendChart';
+export * from './DueForecastChart';

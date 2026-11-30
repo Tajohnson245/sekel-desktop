@@ -1,0 +1,62 @@
+{
+    "id": "usmle-step1",
+    "version": 1,
+    "examKeys": ["step1"],
+    "tags": ["sekel-sample", "usmle-step1"],
+    "locales": {
+        "en": {
+            "name": "Sample: USMLE Step 1 starter",
+            "description": "12 high-yield starter cards from SEKEL. Study them, edit them, or delete the deck when you've added your own.",
+            "cards": [
+                {
+                    "front": "Which enzyme is deficient in classic phenylketonuria (PKU)?",
+                    "back": "Phenylalanine hydroxylase, which converts phenylalanine to tyrosine."
+                },
+                {
+                    "front": "Which cranial nerve innervates the lateral rectus muscle?",
+                    "back": "The abducens nerve (CN VI)."
+                },
+                {
+                    "front": "What is the mechanism of action of aspirin?",
+                    "back": "Irreversible inhibition of cyclooxygenase (COX-1 and COX-2) by acetylation, which lowers thromboxane A2 and prostaglandin synthesis."
+                },
+                {
+                    "front": "What is the most common cause of community-acquired pneumonia in adults?",
+                    "back": "Streptococcus pneumoniae."
+                },
+                {
+                    "front": "Which trinucleotide repeat is expanded in Huntington disease?",
+                    "back": "CAG (in the HTT gene on chromosome 4). Autosomal dominant, with anticipation."
+                },
+                {
+                    "front": "What is the antidote for acetaminophen overdose?",
+                    "back": "N-acetylcysteine, which replenishes glutathione."
+                },
+                {
+                    "front": "What is the most common inherited cause of hypercoagulability in people of European descent?",
+                    "back": "Factor V Leiden (factor V resistant to inactivation by activated protein C)."
+                },
+                {
+                    "front": "Deficiency of which vitamin causes Wernicke encephalopathy?",
+                    "back": "Thiamine (vitamin B1). Classic triad: confusion, ophthalmoplegia, ataxia."
+                },
+                {
+                    "front": "Which type of hypersensitivity reaction is allergic contact dermatitis (e.g., poison ivy, nickel)?",
+                    "back": "Type IV: delayed-type, T cell–mediated."
+                },
+                {
+                    "front": "Which cells produce pulmonary surfactant?",
+                    "back": "Type II pneumocytes."
+                },
+                {
+                    "front": "In myasthenia gravis, autoantibodies are classically directed against which target?",
+                    "back": "The postsynaptic nicotinic acetylcholine receptor at the neuromuscular junction."
+                },
+                {
+                    "front": "What is the karyotype in Turner syndrome?",
+                    "back": "45,X (45,XO)."
+                }
+            ]
+        }
+    }
+}

@@ -16,6 +16,10 @@ import {
     fetchDueCardsCrossDeck,
     fetchDueCardsFocusedCrossDeck,
     fetchAllCardsForStudy,
+    fetchCardsByIds,
+    countDueInWindow,
+    updateCardTriage,
+    unsuspendDeck,
     fetchAllCardsForDeck,
     updateCardAfterReview,
     createDeckFromMissedCards,
@@ -23,9 +27,12 @@ import {
     type CardWithNote,
 } from '../lib/queries';
 import type { Deck, DeckInsert, DeckUpdate, Card } from '../lib/types';
+import type { DeckClassificationCount } from '../types/electron';
+import type { CardTriagePatch } from '../lib/cardTriage';
 import { useAuthStore } from '../stores/authStore';
 import { useProfileStore } from '../stores/profileStore';
-import { useEffectivePlan } from './usePlan';
+import { useEffectivePlan, planNewScopeFor, planNewScopeKey } from './usePlan';
+import { useExamProfile } from './useExamProfile';
 
 // ─────────────────────────────────────────────────────────────────
 // Query Keys
@@ -41,6 +48,12 @@ export const deckKeys = {
     classificationCount: (id: string, examKey: string) => ['decks', id, 'classification-count', examKey] as const,
 };
 
+/** Per-deck study queue queries (['decks', id, 'due-cards' | 'due-cards-focused' | 'all-cards', …]). */
+export function isStudyQueueKey(queryKey: readonly unknown[]): boolean {
+    return queryKey[0] === 'decks'
+        && (queryKey[2] === 'due-cards' || queryKey[2] === 'due-cards-focused' || queryKey[2] === 'all-cards');
+}
+
 /** Stable cache key for a cross-deck scope: null → every deck, else the sorted id set. */
 function scopeKey(deckIds: string[] | null): string {
     return deckIds === null ? 'all' : [...deckIds].sort().join(',');
@@ -52,6 +65,7 @@ function scopeKey(deckIds: string[] | null): string {
 export const studyKeys = {
     crossDeckDue: (deckIds: string[] | null) => ['study', 'due-cross-deck', scopeKey(deckIds)] as const,
     crossDeckFocused: (deckIds: string[] | null) => ['study', 'focused-cross-deck', scopeKey(deckIds)] as const,
+    byIds: (cardIds: string[]) => ['study', 'by-ids', cardIds.join(',')] as const,
 };
 
 // ─────────────────────────────────────────────────────────────────
@@ -78,15 +92,17 @@ export function useDeck(id: string | null) {
 export function useDeckStats(deckId: string | null) {
     const userId = useAuthStore((s) => s.user?.id);
     const profile = useProfileStore((s) => s.profile);
-    const planNewPerDay = useEffectivePlan().effectiveNewPerDay;
+    const effectivePlan = useEffectivePlan();
+    const planNewPerDay = effectivePlan.effectiveNewPerDay;
     const limitsEnabled = profile?.daily_limits_enabled ?? true;
     // An active plan's rate caps new cards (same precedence as useDueCards), so the
     // deck-list badge matches what the study session will actually serve.
     const newLimit = planNewPerDay ?? (limitsEnabled ? (profile?.daily_new_limit ?? 20) : undefined);
     const reviewLimit = limitsEnabled ? (profile?.daily_review_limit ?? 200) : undefined;
+    const planScope = planNewScopeFor(effectivePlan, deckId);
     return useQuery<DeckStats>({
-        queryKey: [...deckKeys.stats(deckId ?? ''), newLimit, reviewLimit],
-        queryFn: () => fetchDeckStats(deckId!, userId, newLimit, reviewLimit),
+        queryKey: [...deckKeys.stats(deckId ?? ''), newLimit, reviewLimit, planNewScopeKey(planScope)],
+        queryFn: () => fetchDeckStats(deckId!, userId, newLimit, reviewLimit, planScope),
         enabled: !!deckId && !!userId,
     });
 }
@@ -94,14 +110,20 @@ export function useDeckStats(deckId: string | null) {
 export function useDueCards(deckId: string | null) {
     const userId = useAuthStore((s) => s.user?.id);
     const profile = useProfileStore((s) => s.profile);
-    const planNewPerDay = useEffectivePlan().effectiveNewPerDay;
+    const effectivePlan = useEffectivePlan();
+    const planNewPerDay = effectivePlan.effectiveNewPerDay;
+    const examKey = useExamProfile().data?.exam_key;
     const limitsEnabled = profile?.daily_limits_enabled ?? true;
     // Plan limit takes precedence over Supabase profile when a plan is active
     const newLimit = planNewPerDay ?? (limitsEnabled ? (profile?.daily_new_limit ?? 20) : undefined);
     const reviewLimit = limitsEnabled ? (profile?.daily_review_limit ?? 200) : undefined;
+    // A plan's "N new/day" is one pool across its decks, not N per deck.
+    const planScope = planNewScopeFor(effectivePlan, deckId);
     return useQuery<CardWithNote[]>({
-        queryKey: [...deckKeys.dueCards(deckId ?? ''), newLimit, reviewLimit],
-        queryFn: () => fetchDueCards(deckId!, userId, newLimit, reviewLimit),
+        queryKey: [...deckKeys.dueCards(deckId ?? ''), newLimit, reviewLimit, examKey ?? '', planNewScopeKey(planScope)],
+        // examKey drives high-yield-first ordering of new cards for the user's
+        // own exam (previously always Step 1).
+        queryFn: () => fetchDueCards(deckId!, userId, newLimit, reviewLimit, examKey, planScope),
         enabled: !!deckId && !!userId,
     });
 }
@@ -179,6 +201,34 @@ export function useDueCardsFocusedCrossDeck(
     });
 }
 
+/**
+ * Specific cards by id with their CURRENT state (the recap's misses pass,
+ * SEKEL-161). Rooted under ['study', …] so it is marked stale by every rating
+ * and re-read fresh when a misses session mounts.
+ */
+export function useCardsByIds(cardIds: string[], enabled = true) {
+    const userId = useAuthStore((s) => s.user?.id);
+    return useQuery<CardWithNote[]>({
+        queryKey: studyKeys.byIds(cardIds),
+        queryFn: () => fetchCardsByIds(userId!, cardIds),
+        enabled: !!userId && cardIds.length > 0 && enabled,
+    });
+}
+
+/**
+ * Introduced cards in a scope coming due inside [fromISO, toISO) — e.g. the
+ * recap's "due tomorrow". Rooted under ['decks', …] so it refreshes with the
+ * deck stats after every rating.
+ */
+export function useDueInWindow(deckIds: string[] | null, fromISO: string, toISO: string, enabled = true) {
+    const userId = useAuthStore((s) => s.user?.id);
+    return useQuery<number>({
+        queryKey: [...deckKeys.all, 'due-window', scopeKey(deckIds), fromISO, toISO],
+        queryFn: () => countDueInWindow(userId!, deckIds, fromISO, toISO),
+        enabled: !!userId && enabled,
+    });
+}
+
 export function useAllCardsForStudy(deckId: string | null) {
     return useQuery<CardWithNote[]>({
         queryKey: deckKeys.allCards(deckId ?? ''),
@@ -188,7 +238,7 @@ export function useAllCardsForStudy(deckId: string | null) {
 }
 
 export function useDeckClassificationCount(deckId: string | null, examKey: string | undefined) {
-    return useQuery<{ classified: number; total: number }>({
+    return useQuery<DeckClassificationCount>({
         queryKey: deckKeys.classificationCount(deckId ?? '', examKey ?? ''),
         queryFn: () => window.electronAPI.yield.getDeckClassificationCount(deckId!, examKey!),
         enabled: !!deckId && !!examKey,
@@ -293,14 +343,64 @@ export function useBulkDeleteDecks() {
 // Card Mutations
 // ─────────────────────────────────────────────────────────────────
 
+/**
+ * After a card's schedule changes: everything card-derived is out of date.
+ * Marks all deck and study queries stale so the next screen that mounts them
+ * refetches, but only refetches the visible counts right away. Study queues
+ * are left alone: StudyPlayer freezes its queue at session start, and
+ * re-reading it after every rating used to shrink the list under the
+ * player's index and skip cards.
+ */
+export function invalidateAfterCardUpdate(queryClient: ReturnType<typeof useQueryClient>) {
+    queryClient.invalidateQueries({ queryKey: deckKeys.all, refetchType: 'none' });
+    queryClient.invalidateQueries({ queryKey: ['study'], refetchType: 'none' });
+    queryClient.invalidateQueries({
+        queryKey: deckKeys.all,
+        predicate: (query) => !isStudyQueueKey(query.queryKey),
+    });
+}
+
 export function useUpdateCard() {
     const queryClient = useQueryClient();
 
     return useMutation({
         mutationFn: ({ cardId, updates }: { cardId: string; updates: Partial<Card> }) =>
             updateCardAfterReview(cardId, updates),
+        onSuccess: () => invalidateAfterCardUpdate(queryClient),
+    });
+}
+
+/**
+ * Suspend / bury / flag / leech cards (SEKEL-162). No review row is written.
+ * Refreshes counts and deck lists; an open study session keeps its frozen
+ * queue (the player edits it itself), so study-queue queries are only marked stale.
+ */
+export function useCardTriage() {
+    const queryClient = useQueryClient();
+    const userId = useAuthStore((s) => s.user?.id);
+    return useMutation({
+        mutationFn: ({ cardIds, patch }: { cardIds: string[]; patch: CardTriagePatch }) =>
+            updateCardTriage(userId!, cardIds, patch),
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['decks'] });
+            invalidateAfterCardUpdate(queryClient);
+            for (const queryKey of [['globalDueCount'], ['plan'], ['intelligence']]) {
+                queryClient.invalidateQueries({ queryKey, refetchType: 'none' });
+            }
+        },
+    });
+}
+
+/** "Unsuspend all" for one deck. */
+export function useUnsuspendDeck() {
+    const queryClient = useQueryClient();
+    const userId = useAuthStore((s) => s.user?.id);
+    return useMutation({
+        mutationFn: (deckId: string) => unsuspendDeck(userId!, deckId),
+        onSuccess: () => {
+            invalidateAfterCardUpdate(queryClient);
+            for (const queryKey of [['globalDueCount'], ['plan'], ['intelligence']]) {
+                queryClient.invalidateQueries({ queryKey, refetchType: 'none' });
+            }
         },
     });
 }

@@ -83,6 +83,10 @@ export interface Note {
     format: CardFormat | null;
     anki_id: number | null;
     anki_guid: string | null;
+    /** Source link (SEKEL-165): document name, JSON locator, ≤600-char excerpt. */
+    source_doc_name?: string | null;
+    source_ref?: string | null;
+    source_excerpt?: string | null;
     created_at: string;
     updated_at: string;
 }
@@ -111,6 +115,18 @@ export interface Card {
     reps: number;
     lapses: number;
     last_review: string | null;
+    /** ts-fsrs (re)learning step index; persisted locally (migration SEKEL-153). */
+    learning_steps?: number;
+
+    // Triage (SEKEL-162). Optional on the type: older rows/payloads lack them.
+    /** 1 = suspended: out of every study queue and due count until unsuspended. */
+    suspended?: number;
+    /** UTC ISO instant the card is buried until (next local day start); null = not buried. */
+    buried_until?: string | null;
+    /** 0 = no flag, 1–7 = Anki flag colour (red, orange, green, blue, pink, turquoise, purple). */
+    flag?: number;
+    /** 1 = leech: lapsed LEECH_LAPSE_THRESHOLD+ times. */
+    is_leech?: number;
 
     created_at: string;
     updated_at: string;
@@ -190,6 +206,9 @@ export interface Review {
     interval_before: number | null;
     ease_factor_after: number | null;
     review_type: number | null;
+
+    /** Pre-reveal confidence (SEKEL-168): 1 sure, 0 unsure, null not asked. Never feeds FSRS. */
+    confidence?: number | null;
 
     created_at: string;
 }
@@ -354,6 +373,14 @@ export const DEFAULT_NOTE_TYPES: Omit<NoteType, 'id' | 'user_id' | 'anki_id' |'c
     },
 ];
 
+/**
+ * An active plan's shared new-card pool, passed to per-deck queries for decks
+ * the plan covers. deckIds: the plan's deck filter (null = every deck).
+ */
+export interface PlanNewScope {
+    deckIds: string[] | null;
+}
+
 // ─────────────────────────────────────────────────────────────────
 // Statistics Types (for dedicated statistics page)
 // ─────────────────────────────────────────────────────────────────
@@ -390,8 +417,23 @@ export interface DraftCard {
     front: string;
     back: string;
     source: string | null;
+    /** Card format the draft was generated as (SEKEL-165); null = basic. */
+    format?: CardFormat | null;
+    source_doc_name?: string | null;
+    source_ref?: string | null;
+    source_excerpt?: string | null;
     created_at: string;
+    updated_at?: string | null;
 }
 
-export type DraftCardInsert = Pick<DraftCard, 'front' | 'back'> & { source?: string | null };
+export type DraftCardInsert = Pick<DraftCard, 'front' | 'back'> & {
+    source?: string | null;
+    format?: CardFormat | null;
+    source_doc_name?: string | null;
+    source_ref?: string | null;
+    source_excerpt?: string | null;
+    /** Restoring a rejected draft (undo) keeps its id and creation time. */
+    id?: string;
+    created_at?: string;
+};
 

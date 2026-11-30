@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '../UI';
 import { useAuthStore } from '../../stores/authStore';
 import { useProfileStore } from '../../stores/profileStore';
-import { useOnboardingStore, ONBOARDING_LOCALSTORAGE_KEY } from '../../stores/onboardingStore';
+import { useOnboardingStore, markOnboardingCompletedLocally } from '../../stores/onboardingStore';
 import { WelcomeSlides } from './WelcomeSlides';
 import { TourCard } from './TourCard';
 import './OnboardingTour.css';
@@ -46,6 +46,7 @@ export function OnboardingTour() {
     const phase = useOnboardingStore((s) => s.phase);
     const skipConfirmOpen = useOnboardingStore((s) => s.skipConfirmOpen);
     const requestSkip = useOnboardingStore((s) => s.requestSkip);
+    const confirmSkip = useOnboardingStore((s) => s.confirmSkip);
     const reset = useOnboardingStore((s) => s.reset);
 
     const user = useAuthStore((s) => s.user);
@@ -59,22 +60,20 @@ export function OnboardingTour() {
         const onKey = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
                 e.preventDefault();
-                requestSkip();
+                // Welcome slides skip in one go; mid-tour asks first.
+                if (phase === 'slides') confirmSkip();
+                else requestSkip();
             }
         };
         document.addEventListener('keydown', onKey);
         return () => document.removeEventListener('keydown', onKey);
-    }, [phase, requestSkip]);
+    }, [phase, requestSkip, confirmSkip]);
 
     // Persistence on completion or skip.
     useEffect(() => {
         if (phase !== 'done' || persistedRef.current) return;
         persistedRef.current = true;
-        try {
-            localStorage.setItem(ONBOARDING_LOCALSTORAGE_KEY, '1');
-        } catch {
-            // ignore — localStorage unavailable
-        }
+        markOnboardingCompletedLocally(user?.id);
         if (user?.id) {
             upsertProfile(user.id, { onboarded_at: new Date().toISOString() }).catch(() => {
                 // Non-fatal: localStorage backup will keep the tour from re-firing.

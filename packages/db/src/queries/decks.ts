@@ -10,6 +10,12 @@ export interface DeckStats {
     learningCount: number;
     reviewCount: number;
     totalCount: number;
+    /** Suspended cards (SEKEL-162) — never counted as new / learning / due. */
+    suspendedCount?: number;
+    /** Buried cards still waiting for their day to come back. */
+    buriedCount?: number;
+    /** Cards marked as leeches. */
+    leechCount?: number;
 }
 
 export async function fetchDecks(client: SupabaseClient): Promise<Deck[]> {

@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/electron/renderer';
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AIGenerationOptions, RegenerateCardPayload } from './types/electron';
+import type { AIGenerationOptions, ExplainCardPayload, RegenerateCardPayload } from './types/electron';
 
 Sentry.init({
     dsn: 'https://cacb0014cc3c9ce493a71a738929f415@o4511351709171712.ingest.us.sentry.io/4511351710285824',
@@ -29,6 +29,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     generateCards: (text: string, count?: number, language?: string, options?: AIGenerationOptions) => ipcRenderer.invoke('generate-cards', text, count, language, options),
     generateCardsFromContext: (summary: string, content: string, count: number, language?: string, options?: AIGenerationOptions, chunks?: Array<{ id: number; text: string }>) => ipcRenderer.invoke('generate-cards-from-context', { summary, content, count, language, options, chunks }),
     regenerateCard: (payload: RegenerateCardPayload) => ipcRenderer.invoke('regenerate-card', payload),
+    // "Why?" after a miss (SEKEL-171): a cached or freshly generated explanation.
+    explainCard: (payload: ExplainCardPayload) => ipcRenderer.invoke('ai:explainCard', payload),
     onAIProgress: (cb: (progress: { phase: 'chunking' | 'generating' | 'refining' | 'done'; current: number; total: number }) => void) => {
         const listener = (_event: unknown, progress: { phase: 'chunking' | 'generating' | 'refining' | 'done'; current: number; total: number }) => cb(progress);
         ipcRenderer.on('ai-progress', listener);
@@ -54,11 +56,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
 
     notify: {
-        configure: (config: { userId: string; enabled: boolean; reminderTimes: string[] }) =>
+        configure: (config: { userId: string; enabled: boolean; reminderTimes: string[]; planCue?: { cue: string | null; cueText: string | null } | null }) =>
             ipcRenderer.invoke('notify:configure', config),
         streak: (userId: string) => ipcRenderer.invoke('notify:streak', userId),
         thresholdShift: (userId: string) => ipcRenderer.invoke('notify:threshold-shift', userId),
         show: (title: string, body: string) => ipcRenderer.invoke('notify:show', { title, body }),
+        setLanguage: (language: string) => ipcRenderer.invoke('notify:setLanguage', language),
+        sessionActive: (active: boolean) => ipcRenderer.invoke('notify:sessionActive', active),
     },
 
     db: {
@@ -69,7 +73,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
         updateDeck:            (id: string, updates: unknown) => ipcRenderer.invoke('db:updateDeck', id, updates),
         deleteDeck:            (id: string) => ipcRenderer.invoke('db:deleteDeck', id),
         deleteDecks:           (ids: string[]) => ipcRenderer.invoke('db:deleteDecks', ids),
-        fetchDeckStats:        (deckId: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number) => ipcRenderer.invoke('db:fetchDeckStats', deckId, userId, dailyNewLimit, dailyReviewLimit),
+        fetchFsrsGradingNotice: (userId: string) => ipcRenderer.invoke('db:fetchFsrsGradingNotice', userId),
+        clearFsrsGradingNotice: (userId: string) => ipcRenderer.invoke('db:clearFsrsGradingNotice', userId),
+        fetchDeckStats:        (deckId: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number, planScope?: unknown) => ipcRenderer.invoke('db:fetchDeckStats', deckId, userId, dailyNewLimit, dailyReviewLimit, planScope),
         fetchAllDueCardsCount: (userId: string, dailyNewLimit?: number, dailyReviewLimit?: number) => ipcRenderer.invoke('db:fetchAllDueCardsCount', userId, dailyNewLimit, dailyReviewLimit),
         fetchGlobalRetention:  (userId: string, days?: number) => ipcRenderer.invoke('db:fetchGlobalRetention', userId, days),
         fetchDeckRetentionBatch: (deckIds: string[], userId: string, days?: number) => ipcRenderer.invoke('db:fetchDeckRetentionBatch', deckIds, userId, days),
@@ -77,22 +83,31 @@ contextBridge.exposeInMainWorld('electronAPI', {
         fetchTodaySummary:         (userId: string) => ipcRenderer.invoke('db:fetchTodaySummary', userId),
         fetchCardCountsByMaturity: (userId: string, deckId?: string) => ipcRenderer.invoke('db:fetchCardCountsByMaturity', userId, deckId),
         fetchRetentionByMaturity:  (userId: string, days?: number) => ipcRenderer.invoke('db:fetchRetentionByMaturity', userId, days),
+        fetchTrueRetention:        (userId: string, months?: number) => ipcRenderer.invoke('db:fetchTrueRetention', userId, months),
+        fetchDueForecast:          (userId: string, days?: number) => ipcRenderer.invoke('db:fetchDueForecast', userId, days),
+        fetchConfidenceCalibration: (userId: string, days?: number) => ipcRenderer.invoke('db:fetchConfidenceCalibration', userId, days),
+        simulateRetentionWorkload: (userId: string, retentions: number[], opts?: { newPerDay?: number; days?: number; w?: number[] | null }) => ipcRenderer.invoke('db:simulateRetentionWorkload', userId, retentions, opts),
         fetchSessionClassificationBreakdown: (sessionId: string) => ipcRenderer.invoke('db:fetchSessionClassificationBreakdown', sessionId),
         fetchMissedCardStats:      (userId: string, examKey: string, days: number | null) => ipcRenderer.invoke('db:fetchMissedCardStats', userId, examKey, days),
         fetchMissRateTrend:        (userId: string, days: number | null) => ipcRenderer.invoke('db:fetchMissRateTrend', userId, days),
         getIntelligenceSummary:    (userId: string) => ipcRenderer.invoke('db:get-intelligence-summary', userId),
         // Cards
-        fetchDueCards:         (deckId: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number) => ipcRenderer.invoke('db:fetchDueCards', deckId, userId, dailyNewLimit, dailyReviewLimit),
+        fetchDueCards:         (deckId: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number, examKey?: string, planScope?: unknown) => ipcRenderer.invoke('db:fetchDueCards', deckId, userId, dailyNewLimit, dailyReviewLimit, examKey, planScope),
         fetchDueCardsFocused:  (deckId: string, systemKeys: string[], examKey: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number) => ipcRenderer.invoke('db:fetchDueCardsFocused', deckId, systemKeys, examKey, userId, dailyNewLimit, dailyReviewLimit),
         fetchDueCardsCrossDeck: (userId: string, deckIds: string[] | null, dailyNewLimit?: number, dailyReviewLimit?: number, examKey?: string, globalNewLimit?: number) => ipcRenderer.invoke('db:fetchDueCardsCrossDeck', userId, deckIds, dailyNewLimit, dailyReviewLimit, examKey, globalNewLimit),
         fetchDueCardsFocusedCrossDeck: (userId: string, deckIds: string[] | null, systemKeys: string[], examKey: string, dailyNewLimit?: number, dailyReviewLimit?: number) => ipcRenderer.invoke('db:fetchDueCardsFocusedCrossDeck', userId, deckIds, systemKeys, examKey, dailyNewLimit, dailyReviewLimit),
         fetchAllCardsForStudy: (deckId: string, limit?: number) => ipcRenderer.invoke('db:fetchAllCardsForStudy', deckId, limit),
+        fetchCardsByIds:       (userId: string, cardIds: string[]) => ipcRenderer.invoke('db:fetchCardsByIds', userId, cardIds),
+        countDueInWindow:      (userId: string, deckIds: string[] | null, fromISO: string, toISO: string) => ipcRenderer.invoke('db:countDueInWindow', userId, deckIds, fromISO, toISO),
+        updateCardTriage:      (userId: string, cardIds: string[], patch: unknown) => ipcRenderer.invoke('db:updateCardTriage', userId, cardIds, patch),
+        unsuspendDeck:         (userId: string, deckId: string) => ipcRenderer.invoke('db:unsuspendDeck', userId, deckId),
         fetchAllCardsForDeck:  (deckId: string) => ipcRenderer.invoke('db:fetchAllCardsForDeck', deckId),
         updateCardAfterReview: (cardId: string, updates: unknown) => ipcRenderer.invoke('db:updateCardAfterReview', cardId, updates),
         createCard:            (card: unknown) => ipcRenderer.invoke('db:createCard', card),
         fetchCardsByNote:      (noteId: string) => ipcRenderer.invoke('db:fetchCardsByNote', noteId),
         // Notes
         fetchNotesByDeck:      (deckId: string) => ipcRenderer.invoke('db:fetchNotesByDeck', deckId),
+        searchNotes:           (userId: string, query: string, limit?: number) => ipcRenderer.invoke('db:searchNotes', userId, query, limit),
         createNote:            (note: unknown) => ipcRenderer.invoke('db:createNote', note),
         updateNote:            (id: string, updates: unknown) => ipcRenderer.invoke('db:updateNote', id, updates),
         deleteNote:            (id: string) => ipcRenderer.invoke('db:deleteNote', id),
@@ -103,6 +118,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
         createNoteType:        (noteType: unknown) => ipcRenderer.invoke('db:createNoteType', noteType),
         // Reviews
         insertReview:          (params: unknown) => ipcRenderer.invoke('db:insertReview', params),
+        deleteReview:          (reviewId: string, userId: string) => ipcRenderer.invoke('db:deleteReview', reviewId, userId),
+        recordReview:          (cardId: string, updates: unknown, review: unknown) => ipcRenderer.invoke('db:recordReview', cardId, updates, review),
+        undoReview:            (cardId: string, revert: unknown, reviewId: string | null, userId: string) => ipcRenderer.invoke('db:undoReview', cardId, revert, reviewId, userId),
         fetchUserReviewHistory: (userId: string, days?: number) => ipcRenderer.invoke('db:fetchUserReviewHistory', userId, days),
         // Sessions
         createDeckSession:     (userId: string, deckId: string) => ipcRenderer.invoke('db:createDeckSession', userId, deckId),
@@ -119,6 +137,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
         updateDraft:           (id: string, updates: unknown) => ipcRenderer.invoke('db:updateDraft', id, updates),
         deleteDraft:           (id: string) => ipcRenderer.invoke('db:deleteDraft', id),
         clearDrafts:           (userId: string) => ipcRenderer.invoke('db:clearDrafts', userId),
+        saveDrafts:            (userId: string, drafts: unknown) => ipcRenderer.invoke('db:saveDrafts', userId, drafts),
+        deleteDrafts:          (userId: string, ids: string[]) => ipcRenderer.invoke('db:deleteDrafts', userId, ids),
+        acceptDrafts:          (userId: string, ids: string[], deckId: string) => ipcRenderer.invoke('db:acceptDrafts', userId, ids, deckId),
+        createSampleDeck:      (userId: string, sampleId: string, language: string) => ipcRenderer.invoke('db:createSampleDeck', userId, sampleId, language),
+        fetchNoteSource:       (noteId: string) => ipcRenderer.invoke('db:fetchNoteSource', noteId),
         // Export
         exportDeck:            (deckId: string, userId: string) => ipcRenderer.invoke('db:exportDeck', deckId, userId),
         getExportableCardCount: (deckId: string) => ipcRenderer.invoke('db:getExportableCardCount', deckId),
@@ -129,19 +152,36 @@ contextBridge.exposeInMainWorld('electronAPI', {
         saveMediaFile:         (params: { buffer: ArrayBuffer; filename: string; userId: string; mimeType: string }) =>
                                    ipcRenderer.invoke('db:saveMediaFile', params),
         // Time Travel
-        timeTravelPreview:     (daysBack: number) => ipcRenderer.invoke('db:timeTravelPreview', daysBack),
-        timeTravelExecute:     (daysBack: number) => ipcRenderer.invoke('db:timeTravelExecute', daysBack),
+        timeTravelPreview:     (userId: string, daysBack: number) => ipcRenderer.invoke('db:timeTravelPreview', userId, daysBack),
+        timeTravelExecute:     (userId: string, daysBack: number) => ipcRenderer.invoke('db:timeTravelExecute', userId, daysBack),
         // Deletion Log
         getDeletedItems:       () => ipcRenderer.invoke('db:getDeletedItems'),
         // Integrity
         checkIntegrity:        () => ipcRenderer.invoke('db:checkIntegrity'),
     },
 
+    // Question bank (SEKEL-172).
+    questions: {
+        generate:         (payload: unknown) => ipcRenderer.invoke('questions:generate', payload),
+        save:             (userId: string, questions: unknown) => ipcRenderer.invoke('questions:save', userId, questions),
+        list:             (userId: string, status: 'draft' | 'active') => ipcRenderer.invoke('questions:list', userId, status),
+        acceptDrafts:     (userId: string, ids: string[], deckId: string) => ipcRenderer.invoke('questions:acceptDrafts', userId, ids, deckId),
+        delete:           (userId: string, ids: string[]) => ipcRenderer.invoke('questions:delete', userId, ids),
+        setFlag:          (userId: string, id: string, flagged: boolean) => ipcRenderer.invoke('questions:setFlag', userId, id, flagged),
+        buildBlock:       (userId: string, opts: unknown) => ipcRenderer.invoke('questions:buildBlock', userId, opts),
+        recordAttempts:   (userId: string, attempts: unknown) => ipcRenderer.invoke('questions:recordAttempts', userId, attempts),
+        summary:          (userId: string) => ipcRenderer.invoke('questions:summary', userId),
+        history:          (userId: string, days: number | null) => ipcRenderer.invoke('questions:history', userId, days),
+        findRelatedCards: (userId: string, questionId: string) => ipcRenderer.invoke('questions:findRelatedCards', userId, questionId),
+    },
+
     yield: {
         classifyCard:  (cardId: string, examKey: string) =>
             ipcRenderer.invoke('yield:classify-card', cardId, examKey),
-        classifyBatch: (cardIds: string[], examKey: string, force?: boolean) =>
-            ipcRenderer.invoke('yield:classify-batch', cardIds, examKey, force),
+        classifyBatch: (cardIds: string[], examKey: string, force?: boolean, options?: { skipRelevanceCheck?: boolean }) =>
+            ipcRenderer.invoke('yield:classify-batch', cardIds, examKey, force, options),
+        clearDeckClassifications: (deckId: string, examKey: string) =>
+            ipcRenderer.invoke('yield:clear-deck-classifications', deckId, examKey),
         getScores:     (examKey: string, cardIds?: string[]) =>
             ipcRenderer.invoke('yield:get-scores', examKey, cardIds),
         getExplanation: (cardId: string, examKey: string) =>
@@ -157,9 +197,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     backup: {
         list:           () => ipcRenderer.invoke('backup:list'),
         create:         () => ipcRenderer.invoke('backup:create'),
-        restore:        (filePath: string) => ipcRenderer.invoke('backup:restore', filePath),
+        restore:        (filename: string) => ipcRenderer.invoke('backup:restore', filename),
         delete:         (filename: string) => ipcRenderer.invoke('backup:delete', filename),
         getTotalSize:   () => ipcRenderer.invoke('backup:getTotalSize'),
+        restart:        () => ipcRenderer.invoke('backup:restart'),
         onCreated: (cb: (info: unknown) => void) => {
             const listener = (_event: unknown, info: unknown) => cb(info);
             ipcRenderer.on('backup:created', listener);
@@ -185,17 +226,39 @@ contextBridge.exposeInMainWorld('electronAPI', {
         restore:      (snapshotId: string) => ipcRenderer.invoke('cloudBackup:restore', snapshotId) as Promise<{ success: boolean; error?: string; safetyBackup?: string }>,
         restart:      () => ipcRenderer.invoke('cloudBackup:restart'),
     },
+    // Row-level cloud sync (SEKEL-157).
+    sync: {
+        getStatus: () => ipcRenderer.invoke('sync:getStatus'),
+        syncNow:   () => ipcRenderer.invoke('sync:syncNow'),
+        retryFailed: () => ipcRenderer.invoke('sync:retryFailed'),
+        nudge:     () => ipcRenderer.invoke('sync:nudge'),
+        onStatus:  (cb: (status: unknown) => void) => {
+            const listener = (_event: unknown, status: unknown) => cb(status);
+            ipcRenderer.on('sync:status', listener);
+            return () => { ipcRenderer.removeListener('sync:status', listener); };
+        },
+        // Pulled changes from another device were written locally.
+        onApplied: (cb: (tables: string[]) => void) => {
+            const listener = (_event: unknown, tables: string[]) => cb(tables);
+            ipcRenderer.on('sync:applied', listener);
+            return () => { ipcRenderer.removeListener('sync:applied', listener); };
+        },
+    },
+
+    // Personalized FSRS parameters (SEKEL-170).
+    fsrs: {
+        status:   (userId: string) => ipcRenderer.invoke('fsrs:status', userId),
+        optimize: (userId: string) => ipcRenderer.invoke('fsrs:optimize', userId),
+        onProgress: (cb: (progress: unknown) => void) => {
+            const listener = (_event: unknown, progress: unknown) => cb(progress);
+            ipcRenderer.on('fsrs:progress', listener);
+            return () => { ipcRenderer.removeListener('fsrs:progress', listener); };
+        },
+        setActiveWeights: (w: number[] | null) => ipcRenderer.invoke('fsrs:setActiveWeights', w),
+    },
 
     obs: {
         getMetrics: () => ipcRenderer.invoke('obs:getMetrics'),
-        isAdmin:    (email: string) => ipcRenderer.invoke('obs:isAdmin', email),
-    },
-
-    admin: {
-        getOverview:   (email: string) => ipcRenderer.invoke('admin:getOverview', email),
-        getUsers:      (email: string) => ipcRenderer.invoke('admin:getUsers', email),
-        getUserDetail: (email: string, userId: string) => ipcRenderer.invoke('admin:getUserDetail', email, userId),
-        getFeedback:   (email: string) => ipcRenderer.invoke('admin:getFeedback', email),
     },
 
     exam: {
@@ -223,6 +286,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
             const listener = () => cb();
             ipcRenderer.on('tour:replay', listener);
             return () => ipcRenderer.removeListener('tour:replay', listener);
+        },
+    },
+
+    // Focus mode (SEKEL-167): full screen + muted SEKEL notifications.
+    window: {
+        setFocusMode: (active: boolean) => ipcRenderer.invoke('window:setFocusMode', active),
+        onFocusModeEnded: (cb: () => void) => {
+            const listener = () => cb();
+            ipcRenderer.on('window:focusModeEnded', listener);
+            return () => ipcRenderer.removeListener('window:focusModeEnded', listener);
         },
     },
 

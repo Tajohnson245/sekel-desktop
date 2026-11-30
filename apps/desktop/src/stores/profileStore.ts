@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { supabase } from '../lib/supabase';
 import { fetchUserProfile, upsertUserProfile } from '@sekel/db';
 import type { UserProfile } from '@sekel/db';
+import { planCueFor, readStudyPlan } from '../lib/studyPlan';
 
 export type { UserProfile };
 
@@ -18,6 +19,8 @@ interface ProfileState {
     uploadAvatar: (userId: string, file: File) => Promise<string | null>;
     uploadBackground: (userId: string, file: File) => Promise<string | null>;
     removeBackground: (userId: string) => Promise<void>;
+    /** Forget the loaded profile — called when the signed-in account changes. */
+    reset: () => void;
 }
 
 export const useProfileStore = create<ProfileState>((set, get) => ({
@@ -25,6 +28,8 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
     isLoading: false,
     error: null,
     hasAttemptedFetch: false,
+
+    reset: () => set({ profile: null, isLoading: false, error: null, hasAttemptedFetch: false }),
 
     fetchProfile: async (userId: string) => {
         const { isLoading, hasAttemptedFetch, profile } = get();
@@ -46,6 +51,8 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
                     userId,
                     enabled: data.notifications_enabled ?? false,
                     reminderTimes: data.reminder_times ?? [],
+                    // The study plan's cue for the reminder copy (SEKEL-166).
+                    planCue: planCueFor(readStudyPlan(data.ui_state)),
                 });
             }
         } catch (err: unknown) {

@@ -25,7 +25,7 @@ export default function StudySession() {
         : [];
 
     const userId = useAuthStore((s) => s.user?.id ?? '');
-    const { goToDeck } = useAppNavigation();
+    const { goToDeck, goToMissesSession } = useAppNavigation();
     const { data: deck } = useDeck(deckId);
     const { data: examProfile } = useExamProfile();
     const examKey = examProfile?.exam_key;
@@ -38,7 +38,7 @@ export default function StudySession() {
         examKey,
     );
 
-    const { data: cards = [], isLoading, refetch } = focusSystemKeys.length > 0
+    const { data: cards = [], isLoading, isFetching, refetch } = focusSystemKeys.length > 0
         ? focusedCardsResult
         : mode === 'due' ? dueCardsResult : allCardsResult;
 
@@ -52,10 +52,11 @@ export default function StudySession() {
             title={deck?.name ?? ''}
             cards={cards}
             isLoading={isLoading}
-            refetch={() => { void refetch(); }}
+            isFetching={isFetching}
+            refetch={() => refetch()}
             createSession={() => createSession.mutateAsync({ userId, deckId }).then((s) => s.id)}
-            resolveFsrs={() => deck?.algorithm === 'fsrs'}
             onExit={() => goToDeck(deckId)}
+            onReviewMisses={(ids) => goToMissesSession(ids, 'all')}
         />
     );
 }

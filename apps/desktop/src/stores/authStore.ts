@@ -1,14 +1,17 @@
 import * as Sentry from '@sentry/electron/renderer';
 import { create } from 'zustand';
 import { supabase } from '../lib/supabase';
+import { deleteAccountViaEdgeFunction } from '../lib/accountDeletion';
 import { Session, User } from '@supabase/supabase-js';
 import {
     getSession,
     onAuthStateChange,
     signOut as authSignOut,
     updatePassword as authUpdatePassword,
-    deleteAccount as authDeleteAccount,
 } from '@sekel/db';
+import { queryClient } from '../lib/queryClient';
+import { useProfileStore } from './profileStore';
+import { useOnboardingStore } from './onboardingStore';
 
 function syncSentryUser(user: User | null) {
     if (user) {
@@ -36,6 +39,31 @@ function syncCloudBackupSession(session: Session | null) {
           })
         : api.clearSession();
     void Promise.resolve(promise).catch(() => { /* best effort */ });
+}
+
+/** The account the renderer's caches currently belong to (undefined = not yet known). */
+let cachedForUserId: string | null | undefined;
+
+/**
+ * Drop everything cached for the previous account whenever the signed-in
+ * account changes (sign-out, or a different user signing in on this machine).
+ * Many query keys aren't user-scoped and the profile store skipped refetching
+ * once loaded, so the next user briefly saw the previous user's decks, drafts
+ * and profile, studied with their limits, and got their reminder schedule.
+ */
+function handleAccountChange(nextUserId: string | null) {
+    const previous = cachedForUserId;
+    cachedForUserId = nextUserId;
+    if (previous === undefined || previous === nextUserId) return;
+
+    queryClient.clear();
+    useProfileStore.getState().reset();
+    useOnboardingStore.getState().reset();
+    // Stop the previous user's study reminders; the next user's profile load
+    // reconfigures the scheduler with their own settings.
+    void Promise.resolve(
+        window.electronAPI?.notify?.configure({ userId: nextUserId ?? '', enabled: false, reminderTimes: [] }),
+    ).catch(() => { /* best effort */ });
 }
 
 interface AuthState {
@@ -77,11 +105,13 @@ export const useAuthStore = create<AuthState>((set) => ({
         try {
             set({ isLoading: true });
             const { data: { session } } = await getSession(supabase);
+            handleAccountChange(session?.user?.id ?? null);
             set({ session, user: session?.user ?? null });
             syncSentryUser(session?.user ?? null);
             syncCloudBackupSession(session);
 
             onAuthStateChange(supabase, (_event, session) => {
+                handleAccountChange(session?.user?.id ?? null);
                 set({ session, user: session?.user ?? null, isLoading: false });
                 syncSentryUser(session?.user ?? null);
                 syncCloudBackupSession(session);
@@ -101,6 +131,7 @@ export const useAuthStore = create<AuthState>((set) => ({
             }
             const { error } = await authSignOut(supabase);
             if (error) throw error;
+            handleAccountChange(null);
             set({ session: null, user: null, recoveryMode: false });
         } catch (err: unknown) {
             set({ error: err instanceof Error ? err.message : String(err) });
@@ -123,9 +154,21 @@ export const useAuthStore = create<AuthState>((set) => ({
     deleteAccount: async () => {
         set({ isLoading: true, error: null });
         try {
-            const { error } = await authDeleteAccount(supabase);
+            // The delete-account edge function removes Storage objects and
+            // the auth user. It falls back to the delete_own_account RPC only
+            // if the function can't be reached.
+            const { error, usedFallback } = await deleteAccountViaEdgeFunction(supabase);
             if (error) throw error;
+            if (usedFallback) {
+                // The account is gone but Storage objects may be left behind;
+                // flag it so they can be cleaned up.
+                Sentry.captureMessage('delete-account edge function unreachable; used delete_own_account RPC', {
+                    level: 'warning',
+                    tags: { feature: 'account-delete' },
+                });
+            }
             await authSignOut(supabase);
+            handleAccountChange(null);
             set({ session: null, user: null });
         } catch (err: unknown) {
             set({ error: err instanceof Error ? err.message : String(err) });

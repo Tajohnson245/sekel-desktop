@@ -5,12 +5,20 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as dbService from '../main/db/service';
 import type { DateRangeDays } from '@sekel/db';
+import type { PlanNewScope } from '../lib/types';
 import * as timeTravel from '../main/db/timeTravel';
 import { getDb } from '../main/db/index';
 import { readDeletedItems } from '../main/backup/deletionLog';
 import { exportDeckAsApkg, getExportableCardCount } from '../main/export/index';
 import { exportAsSekel } from '../main/export/sekel';
 import { getSekelImportSummary, importSekelFile } from '../main/import/sekel';
+import { updateCardTriage, unsuspendDeck } from '../main/db/cardTriage';
+import { fetchTrueRetention, fetchDueForecast, simulateRetentionWorkload, clearWorkloadCache, fetchConfidenceCalibration } from '../main/db/retentionService';
+import { normalizeWeights } from '../lib/fsrsPersonalization';
+import { sanitizeTriagePatch } from '../lib/cardTriage';
+import { searchNotes } from '../main/db/noteSearch';
+import { saveDrafts, deleteDrafts, acceptDrafts, fetchNoteSource } from '../main/db/draftService';
+import { insertSampleDeck } from '../main/db/sampleDeckService';
 import {
     validate,
     createDeckRules,
@@ -18,7 +26,18 @@ import {
     updateCardAfterReviewRules,
     insertReviewRules,
     createDeckFromMissedCardsRules,
+    sanitizeDraftInserts,
+    assertIdList,
 } from './validation';
+
+/** Accepts only a well-formed { deckIds: string[] | null } from the renderer. */
+function sanitizePlanScope(scope: unknown): PlanNewScope | undefined {
+    if (!scope || typeof scope !== 'object') return undefined;
+    const { deckIds } = scope as { deckIds?: unknown };
+    if (deckIds === null) return { deckIds: null };
+    if (Array.isArray(deckIds) && deckIds.every((id) => typeof id === 'string')) return { deckIds: deckIds as string[] };
+    return undefined;
+}
 
 export function setupDatabaseHandlers(): void {
     // ── Decks ──────────────────────────────────────────────────────────────────
@@ -42,8 +61,14 @@ export function setupDatabaseHandlers(): void {
     instrumentedHandle('db:deleteDecks', (_e, ids: string[]) =>
         dbService.deleteDecks(ids));
 
-    instrumentedHandle('db:fetchDeckStats', (_e, deckId: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number) =>
-        dbService.fetchDeckStats(deckId, userId, dailyNewLimit, dailyReviewLimit));
+    instrumentedHandle('db:fetchFsrsGradingNotice', (_e, userId: string) =>
+        dbService.fetchFsrsGradingNotice(userId));
+
+    instrumentedHandle('db:clearFsrsGradingNotice', (_e, userId: string) =>
+        dbService.clearFsrsGradingNotice(userId));
+
+    instrumentedHandle('db:fetchDeckStats', (_e, deckId: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number, planScope?: PlanNewScope) =>
+        dbService.fetchDeckStats(deckId, userId, dailyNewLimit, dailyReviewLimit, sanitizePlanScope(planScope)));
 
     instrumentedHandle('db:fetchAllDueCardsCount', (_e, userId: string, dailyNewLimit?: number, dailyReviewLimit?: number) =>
         dbService.fetchAllDueCardsCount(userId, dailyNewLimit, dailyReviewLimit));
@@ -64,6 +89,27 @@ export function setupDatabaseHandlers(): void {
     instrumentedHandle('db:fetchRetentionByMaturity', (_e, userId: string, days?: number) =>
         dbService.fetchRetentionByMaturity(userId, days));
 
+    // SEKEL-163: true retention vs target, due forecast, workload preview.
+    instrumentedHandle('db:fetchTrueRetention', (_e, userId: string, months?: number) =>
+        fetchTrueRetention(userId, typeof months === 'number' ? months : 6));
+
+    // SEKEL-168: confidence calibration (Sure vs Unsure accuracy).
+    instrumentedHandle('db:fetchConfidenceCalibration', (_e, userId: string, days?: number) =>
+        fetchConfidenceCalibration(userId, typeof days === 'number' && Number.isFinite(days) ? days : 30));
+
+    instrumentedHandle('db:fetchDueForecast', (_e, userId: string, days?: number) =>
+        fetchDueForecast(userId, typeof days === 'number' ? days : 30));
+
+    instrumentedHandle('db:simulateRetentionWorkload', (_e, userId: string, retentions: unknown, opts?: { newPerDay?: unknown; days?: unknown; w?: unknown }) => {
+        const list = Array.isArray(retentions) ? retentions.filter((r): r is number => typeof r === 'number') : [];
+        return simulateRetentionWorkload(userId, list, {
+            newPerDay: typeof opts?.newPerDay === 'number' ? opts.newPerDay : undefined,
+            days: typeof opts?.days === 'number' ? opts.days : undefined,
+            // Personalized FSRS weights (SEKEL-170); anything malformed → defaults.
+            w: normalizeWeights(opts?.w),
+        });
+    });
+
     instrumentedHandle('db:fetchSessionClassificationBreakdown', (_e, sessionId: string) =>
         dbService.fetchSessionClassificationBreakdown(sessionId));
 
@@ -74,8 +120,8 @@ export function setupDatabaseHandlers(): void {
         dbService.fetchMissRateTrend(userId, days as DateRangeDays));
 
     // ── Cards ──────────────────────────────────────────────────────────────────
-    instrumentedHandle('db:fetchDueCards', (_e, deckId: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number) =>
-        dbService.fetchDueCards(deckId, userId, dailyNewLimit, dailyReviewLimit));
+    instrumentedHandle('db:fetchDueCards', (_e, deckId: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number, examKey?: string, planScope?: PlanNewScope) =>
+        dbService.fetchDueCards(deckId, userId, dailyNewLimit, dailyReviewLimit, examKey || undefined, sanitizePlanScope(planScope)));
 
     instrumentedHandle('db:fetchDueCardsFocused', (_e, deckId: string, systemKeys: string[], examKey: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number) =>
         dbService.fetchDueCardsFocused(deckId, systemKeys, examKey, userId, dailyNewLimit, dailyReviewLimit));
@@ -85,6 +131,41 @@ export function setupDatabaseHandlers(): void {
 
     instrumentedHandle('db:fetchDueCardsFocusedCrossDeck', (_e, userId: string, deckIds: string[] | null, systemKeys: string[], examKey: string, dailyNewLimit?: number, dailyReviewLimit?: number) =>
         dbService.fetchDueCardsFocusedCrossDeck(userId, deckIds, systemKeys, examKey, dailyNewLimit, dailyReviewLimit));
+
+    instrumentedHandle('db:fetchCardsByIds', (_e, userId: string, cardIds: unknown) =>
+        dbService.fetchCardsByIds(userId, Array.isArray(cardIds) ? cardIds.filter((id): id is string => typeof id === 'string') : []));
+
+    instrumentedHandle('db:countDueInWindow', (_e, userId: string, deckIds: unknown, fromISO: string, toISO: string) =>
+        dbService.countDueInWindow(
+            userId,
+            Array.isArray(deckIds) ? deckIds.filter((id): id is string => typeof id === 'string') : null,
+            String(fromISO),
+            String(toISO),
+        ));
+
+    // Card triage (SEKEL-162): suspend / bury / flag / leech. Never a review row.
+    instrumentedHandle('db:updateCardTriage', (_e, userId: unknown, cardIds: unknown, patch: unknown) => {
+        if (typeof userId !== 'string' || !userId) {
+            throw new Error('IPC validation failed (db:updateCardTriage): userId must be a non-empty string');
+        }
+        if (!Array.isArray(cardIds)) {
+            throw new Error('IPC validation failed (db:updateCardTriage): cardIds must be an array');
+        }
+        let clean;
+        try {
+            clean = sanitizeTriagePatch(patch);
+        } catch (err) {
+            throw new Error(`IPC validation failed (db:updateCardTriage): ${(err as Error).message}`);
+        }
+        return updateCardTriage(userId, cardIds.filter((id): id is string => typeof id === 'string'), clean);
+    });
+
+    instrumentedHandle('db:unsuspendDeck', (_e, userId: unknown, deckId: unknown) => {
+        if (typeof userId !== 'string' || !userId || typeof deckId !== 'string' || !deckId) {
+            throw new Error('IPC validation failed (db:unsuspendDeck): userId and deckId must be non-empty strings');
+        }
+        return unsuspendDeck(userId, deckId);
+    });
 
     instrumentedHandle('db:fetchAllCardsForStudy', (_e, deckId: string, limit?: number) =>
         dbService.fetchAllCardsForStudy(deckId, limit));
@@ -109,6 +190,12 @@ export function setupDatabaseHandlers(): void {
     // ── Notes ──────────────────────────────────────────────────────────────────
     instrumentedHandle('db:fetchNotesByDeck', (_e, deckId: string) =>
         dbService.fetchNotesByDeck(deckId));
+
+    // Command palette card-text search (SEKEL-164): capped LIKE over note fields.
+    instrumentedHandle('db:searchNotes', (_e, userId: unknown, query: unknown, limit: unknown) =>
+        typeof userId === 'string' && typeof query === 'string'
+            ? searchNotes(userId, query.slice(0, 200), typeof limit === 'number' ? limit : undefined)
+            : []);
 
     instrumentedHandle('db:createNote', (_e, note) => {
         validate('db:createNote', note, createNoteRules);
@@ -138,6 +225,39 @@ export function setupDatabaseHandlers(): void {
     instrumentedHandle('db:insertReview', (_e, params) => {
         validate('db:insertReview', params, insertReviewRules);
         return dbService.insertReview(params);
+    });
+
+    instrumentedHandle('db:deleteReview', (_e, reviewId: string, userId: string) => {
+        if (typeof reviewId !== 'string' || !reviewId || typeof userId !== 'string' || !userId) {
+            throw new Error('IPC validation failed (db:deleteReview): reviewId and userId must be non-empty strings');
+        }
+        return dbService.deleteReview(reviewId, userId);
+    });
+
+    // A rating, atomically: the card's new schedule + its review row.
+    instrumentedHandle('db:recordReview', (_e, cardId: string, updates, review) => {
+        if (typeof cardId !== 'string' || cardId.length === 0) {
+            throw new Error('IPC validation failed (db:recordReview): cardId must be a non-empty string');
+        }
+        validate('db:recordReview', updates, updateCardAfterReviewRules);
+        validate('db:recordReview', review, insertReviewRules);
+        if ((review as { card_id?: unknown }).card_id !== cardId) {
+            throw new Error('IPC validation failed (db:recordReview): review.card_id must match cardId');
+        }
+        clearWorkloadCache();
+        return dbService.recordReview(cardId, updates, review);
+    });
+
+    // Undo of a rating, atomically: restore the card + delete its review row.
+    instrumentedHandle('db:undoReview', (_e, cardId: string, revert, reviewId: string | null, userId: string) => {
+        if (typeof cardId !== 'string' || !cardId || typeof userId !== 'string' || !userId) {
+            throw new Error('IPC validation failed (db:undoReview): cardId and userId must be non-empty strings');
+        }
+        if (reviewId !== null && (typeof reviewId !== 'string' || !reviewId)) {
+            throw new Error('IPC validation failed (db:undoReview): reviewId must be a non-empty string or null');
+        }
+        validate('db:undoReview', revert, updateCardAfterReviewRules);
+        return dbService.undoReview(cardId, revert, reviewId, userId);
     });
 
     instrumentedHandle('db:fetchUserReviewHistory', (_e, userId: string, days?: number) =>
@@ -173,7 +293,36 @@ export function setupDatabaseHandlers(): void {
         dbService.fetchDrafts(userId));
 
     instrumentedHandle('db:saveDraft', (_e, userId: string, draft) =>
-        dbService.saveDraft(userId, draft));
+        dbService.saveDraft(userId, sanitizeDraftInserts('db:saveDraft', [draft])[0]));
+
+    // Curated drafts review (SEKEL-165): batch save / reject / accept.
+    instrumentedHandle('db:saveDrafts', (_e, userId: unknown, drafts: unknown) => {
+        if (typeof userId !== 'string' || !userId) throw new Error('IPC validation failed (db:saveDrafts): userId must be a non-empty string');
+        return saveDrafts(userId, sanitizeDraftInserts('db:saveDrafts', drafts));
+    });
+
+    instrumentedHandle('db:deleteDrafts', (_e, userId: unknown, ids: unknown) => {
+        if (typeof userId !== 'string' || !userId) throw new Error('IPC validation failed (db:deleteDrafts): userId must be a non-empty string');
+        return deleteDrafts(userId, assertIdList('db:deleteDrafts', ids));
+    });
+
+    instrumentedHandle('db:acceptDrafts', (_e, userId: unknown, ids: unknown, deckId: unknown) => {
+        if (typeof userId !== 'string' || !userId) throw new Error('IPC validation failed (db:acceptDrafts): userId must be a non-empty string');
+        if (typeof deckId !== 'string' || !deckId) throw new Error('IPC validation failed (db:acceptDrafts): deckId must be a non-empty string');
+        return acceptDrafts(userId, assertIdList('db:acceptDrafts', ids), deckId);
+    });
+
+    // Bundled sample deck (SEKEL-166): the renderer names it, main owns the content.
+    instrumentedHandle('db:createSampleDeck', (_e, userId: unknown, sampleId: unknown, language: unknown) => {
+        if (typeof userId !== 'string' || !userId) throw new Error('IPC validation failed (db:createSampleDeck): userId must be a non-empty string');
+        if (typeof sampleId !== 'string' || !sampleId) throw new Error('IPC validation failed (db:createSampleDeck): sampleId must be a non-empty string');
+        return insertSampleDeck(userId, sampleId, typeof language === 'string' ? language : null);
+    });
+
+    instrumentedHandle('db:fetchNoteSource', (_e, noteId: unknown) => {
+        if (typeof noteId !== 'string' || !noteId) return null;
+        return fetchNoteSource(noteId);
+    });
 
     instrumentedHandle('db:updateDraft', (_e, id: string, updates) =>
         dbService.updateDraft(id, updates));
@@ -236,11 +385,15 @@ export function setupDatabaseHandlers(): void {
     });
 
     // ── Time Travel ─────────────────────────────────────────────────────────
-    instrumentedHandle('db:timeTravelPreview', (_e, daysBack: number) =>
-        timeTravel.timeTravelPreview(daysBack));
+    instrumentedHandle('db:timeTravelPreview', (_e, userId: string, daysBack: number) => {
+        if (typeof userId !== 'string' || !userId) throw new Error('IPC validation failed (db:timeTravelPreview): userId must be a non-empty string');
+        return timeTravel.timeTravelPreview(userId, daysBack);
+    });
 
-    instrumentedHandle('db:timeTravelExecute', (_e, daysBack: number) =>
-        timeTravel.timeTravelExecute(daysBack));
+    instrumentedHandle('db:timeTravelExecute', (_e, userId: string, daysBack: number) => {
+        if (typeof userId !== 'string' || !userId) throw new Error('IPC validation failed (db:timeTravelExecute): userId must be a non-empty string');
+        return timeTravel.timeTravelExecute(userId, daysBack);
+    });
 
     // ── Deletion Log ──────────────────────────────────────────────────────
     instrumentedHandle('db:getDeletedItems', () =>

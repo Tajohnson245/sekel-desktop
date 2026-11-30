@@ -9,6 +9,8 @@ interface RatingButtonsProps {
     isLoading: boolean;
     /** Pre-reveal: buttons stay visible (zero layout shift) but are disabled. */
     disabled?: boolean;
+    /** The per-card time limit ran out with the answer showing: pulse and wait for a grade. */
+    timeUp?: boolean;
 }
 
 // Again 1 · Hard 2 · Good 3 · Easy 4 (spec §7.2 / §8). Colors set in CSS by
@@ -20,14 +22,27 @@ const RATINGS: { rating: Rating; key: string }[] = [
     { rating: 'easy', key: '4' },
 ];
 
-export default function RatingButtons({ options, onRate, isLoading, disabled = false }: RatingButtonsProps) {
+/**
+ * Time until the card would be due after this rating. ts-fsrs reports
+ * scheduled_days = 0 for (re)learning steps, so labelling from it showed "0m"
+ * for the 1- and 10-minute steps; the due timestamp is exact.
+ */
+export function intervalDays(update: { due?: string; scheduled_days?: number }, nowMs = Date.now()): number {
+    if (update.due) {
+        const dueMs = new Date(update.due).getTime();
+        if (Number.isFinite(dueMs)) return Math.max(0, (dueMs - nowMs) / 86_400_000);
+    }
+    return update.scheduled_days ?? 0;
+}
+
+export default function RatingButtons({ options, onRate, isLoading, disabled = false, timeUp = false }: RatingButtonsProps) {
     const { t } = useTranslation();
 
     return (
-        <div className="rating-buttons" data-testid="rating-buttons">
+        <div className={`rating-buttons${timeUp ? ' rating-buttons--time-up' : ''}`} data-testid="rating-buttons">
             {RATINGS.map(({ rating, key }) => {
                 const update = options?.[rating];
-                const interval = update ? formatInterval(update.scheduled_days ?? 0) : '';
+                const interval = update ? formatInterval(intervalDays(update)) : '';
                 return (
                     <button
                         key={rating}
@@ -45,6 +60,11 @@ export default function RatingButtons({ options, onRate, isLoading, disabled = f
                     </button>
                 );
             })}
+            {timeUp && (
+                <span className="rating-time-up-hint" role="status" data-testid="time-up-hint">
+                    {t('study.timer.grade_when_ready')}
+                </span>
+            )}
         </div>
     );
 }

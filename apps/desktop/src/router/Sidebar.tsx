@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { LogOut, Settings as SettingsIcon, User as UserIcon, ChevronsLeft } from 'lucide-react';
+import { LogOut, Settings as SettingsIcon, User as UserIcon, ChevronsLeft, Search } from 'lucide-react';
 import sekelLogo from '../../assets/sekel_logo_draft.png';
 import { useAuthStore } from '../stores/authStore';
 import { useProfileStore } from '../stores/profileStore';
@@ -9,6 +9,10 @@ import { useDrafts } from '../hooks/useDrafts';
 import { useDecks } from '../hooks/useDecks';
 import { useDeckDueCounts, deckDueTotal } from '../hooks/useDeckDueCounts';
 import { useIsAdmin } from '../hooks/useIsAdmin';
+import { usePaletteStore } from '../stores/paletteStore';
+import { shortcutKeys } from '../lib/shortcuts';
+import { SyncIndicator } from '../components/Sync/SyncIndicator';
+import '../components/CommandPalette/CommandPalette.css';
 
 interface NavItemDef {
     id: string;
@@ -51,6 +55,8 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
     const { data: decks = [] } = useDecks();
     const { byDeck } = useDeckDueCounts();
     const isAdmin = useIsAdmin();
+    const openPalette = usePaletteStore((s) => s.openPalette);
+    const paletteKeys = useMemo(() => shortcutKeys('palette') ?? [], []);
 
     const navGroups: NavGroup[] = useMemo(() => {
         const groups: NavGroup[] = [
@@ -60,6 +66,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
                 items: [
                     { id: 'dashboard', path: '/', label: t('nav.dashboard') },
                     { id: 'study', path: '/study', label: t('nav.study', { defaultValue: 'Study' }) },
+                    { id: 'questions', path: '/questions', label: t('nav.questions') },
                     { id: 'decks', path: '/decks', label: t('nav.decks') },
                     { id: 'plan', path: '/plan', label: t('nav.plan') },
                 ],
@@ -99,7 +106,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
         <aside className={`sidebar ${collapsed ? 'is-collapsed' : ''}`} data-testid="app-sidebar">
             {/* Logo mark + collapse toggle */}
             <div className="sidebar-brand-row">
-                <button className="sidebar-brand" onClick={() => navigate('/')} aria-label="SEKEL — Dashboard">
+                <button className="sidebar-brand" onClick={() => navigate('/')} aria-label={t('nav.home_aria')}>
                     <img src={sekelLogo} alt="SEKEL" className="sidebar-logo-img" />
                 </button>
                 <button
@@ -112,7 +119,24 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
                 </button>
             </div>
 
-            <nav className="sidebar-nav" aria-label="Primary">
+            {/* Command palette entry for mouse users; teaches the chord (SEKEL-164). */}
+            <button
+                className="sidebar-search-btn"
+                onClick={openPalette}
+                data-testid="sidebar-palette-btn"
+                data-tour-id="sidebar-palette"
+                aria-keyshortcuts={paletteKeys.join('+').replace('⌘', 'Meta').replace('Ctrl', 'Control')}
+                title={t('palette.sidebar_hint')}
+                aria-label={t('palette.sidebar_hint')}
+            >
+                <Search size={14} aria-hidden />
+                <span className="sidebar-search-btn__label">{t('palette.sidebar_label')}</span>
+                <span className="sidebar-search-btn__keys" aria-hidden>
+                    {paletteKeys.map((k) => <span key={k} className="kbd">{k}</span>)}
+                </span>
+            </button>
+
+            <nav className="sidebar-nav" aria-label={t('nav.primary_aria')}>
                 {navGroups.map((group) => (
                     <div key={group.id} className="sidebar-nav-group">
                         {group.label && <div className="sidebar-section-label">{group.label}</div>}
@@ -139,7 +163,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
 
             {/* Contextual DECKS section (spec §5.1.3) */}
             {showDecks && decks.length > 0 && (
-                <div className="sidebar-decks" aria-label="Decks">
+                <div className="sidebar-decks" aria-label={t('nav.decks')}>
                     <div className="sidebar-section-label">{t('nav.decks')}</div>
                     <div className="sidebar-deck-list">
                         {decks.slice(0, 12).map((deck) => {
@@ -192,6 +216,8 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
                         </span>
                         <span className="sidebar-user__email">{user.email}</span>
                     </button>
+                    {/* Quiet cloud-sync status (SEKEL-169) */}
+                    {!collapsed && <SyncIndicator variant="footer" />}
                     <button
                         className="sidebar-icon-btn"
                         onClick={() => navigate('/profile')}

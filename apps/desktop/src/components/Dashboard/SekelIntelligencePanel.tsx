@@ -1,4 +1,5 @@
 import { Sparkles, Eye, EyeOff } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { IntelligenceSummary } from '../../hooks/useSekelIntelligence';
 import './SekelIntelligencePanel.css';
 
@@ -25,6 +26,7 @@ function weightLabel(min: number, max: number): string {
 }
 
 export default function SekelIntelligencePanel({ intelligence, onStartFocused, onHide, onGoToProfile, onGoToDecks }: Props) {
+    const { t } = useTranslation();
     const { daysUntilExam, examLabel, systemBreakdown,
             prioritizedCardCount, hasClassifications } = intelligence;
 
@@ -38,27 +40,26 @@ export default function SekelIntelligencePanel({ intelligence, onStartFocused, o
                             <Sparkles size={13} className="intel-icon--teal" />
                             <span>SEKEL Intelligence</span>
                         </div>
-                        <h3 className="intel-setup-title">AI-powered study insights</h3>
+                        <h3 className="intel-setup-title">{t('intel.setup_title')}</h3>
                         <p className="intel-setup-desc">
-                            Set your exam date to unlock personalized weak-system detection,
-                            blueprint coverage, and focused study sessions.
+                            {t('intel.setup_desc')}
                         </p>
                         <button className="intel-setup-cta" onClick={onGoToProfile}>
-                            Set your exam date →
+                            {t('intel.set_exam_date')} →
                         </button>
                     </div>
                     <ul className="intel-setup-features">
                         <li className="intel-setup-feature">
                             <span className="intel-setup-feature__dot" />
-                            Weak system detection
+                            {t('intel.feature_weak_systems')}
                         </li>
                         <li className="intel-setup-feature">
                             <span className="intel-setup-feature__dot" />
-                            Blueprint weight analysis
+                            {t('intel.feature_blueprint_weights')}
                         </li>
                         <li className="intel-setup-feature">
                             <span className="intel-setup-feature__dot" />
-                            Focused study sessions
+                            {t('intel.feature_focused_sessions')}
                         </li>
                     </ul>
                 </div>
@@ -76,27 +77,26 @@ export default function SekelIntelligencePanel({ intelligence, onStartFocused, o
                             <Sparkles size={13} className="intel-icon--teal" />
                             <span>SEKEL Intelligence</span>
                         </div>
-                        <h3 className="intel-setup-title">One step away from AI insights</h3>
+                        <h3 className="intel-setup-title">{t('intel.classify_title')}</h3>
                         <p className="intel-setup-desc">
-                            Classify your cards to enable personalized weak-system detection
-                            and exam blueprint coverage analysis.
+                            {t('intel.classify_desc')}
                         </p>
                         <button className="intel-setup-cta" onClick={onGoToDecks}>
-                            Classify cards →
+                            {t('intel.classify_cta')} →
                         </button>
                     </div>
                     <ul className="intel-setup-features">
                         <li className="intel-setup-feature">
                             <span className="intel-setup-feature__dot" />
-                            Exam blueprint alignment
+                            {t('intel.feature_blueprint_alignment')}
                         </li>
                         <li className="intel-setup-feature">
                             <span className="intel-setup-feature__dot" />
-                            Weak system detection
+                            {t('intel.feature_weak_systems')}
                         </li>
                         <li className="intel-setup-feature">
                             <span className="intel-setup-feature__dot" />
-                            Focused study sessions
+                            {t('intel.feature_focused_sessions')}
                         </li>
                     </ul>
                 </div>
@@ -136,13 +136,16 @@ export default function SekelIntelligencePanel({ intelligence, onStartFocused, o
                 <div className="intel-panel__header-right">
                     {(daysUntilExam !== null || examLabel) && (
                         <span className="intel-panel__exam-chip">
-                            {examLabel}{daysUntilExam !== null ? ` · ${daysUntilExam}d` : ''}
+                            {examLabel}
+                            {daysUntilExam === null ? ''
+                                : daysUntilExam > 0 ? ` · ${t('intel.days_short', { count: daysUntilExam })}`
+                                : daysUntilExam === 0 ? ` · ${t('intel.exam_today')}` : ` · ${t('intel.exam_passed')}`}
                         </span>
                     )}
                     <button
                         className="intel-panel__hide-btn"
                         onClick={onHide}
-                        title="Hide SEKEL Intelligence"
+                        title={t('intel.hide')}
                     >
                         <EyeOff size={14} />
                     </button>
@@ -152,15 +155,15 @@ export default function SekelIntelligencePanel({ intelligence, onStartFocused, o
             {/* Section label */}
             {allUntested ? (
                 <div className="intel-section-label intel-section-label--neutral">
-                    Awaiting review data
+                    {t('intel.awaiting_data')}
                 </div>
             ) : allOnTrack ? (
                 <div className="intel-section-label intel-section-label--success">
-                    ✓ All tested systems on track
+                    ✓ {t('intel.all_on_track')}
                 </div>
             ) : (
                 <div className="intel-section-label intel-section-label--warn">
-                    {weakSystems.length} {weakSystems.length === 1 ? 'system' : 'systems'} need attention
+                    {t('intel.systems_need_attention', { count: weakSystems.length })}
                 </div>
             )}
 
@@ -186,8 +189,8 @@ export default function SekelIntelligencePanel({ intelligence, onStartFocused, o
                                 {pct(s.accuracy)}
                             </span>
                             <span className="intel-system-row__meta">
-                                Blueprint: {weightLabel(s.blueprintWeightMin, s.blueprintWeightMax)}
-                                {s.dueCardsCount > 0 ? ` · ${s.dueCardsCount} due` : ' · no cards due'}
+                                {t('intel.blueprint_range', { range: weightLabel(s.blueprintWeightMin, s.blueprintWeightMax) })}
+                                {' · '}{s.dueCardsCount > 0 ? t('intel.due_count', { count: s.dueCardsCount }) : t('intel.no_cards_due')}
                             </span>
                         </div>
                     ))}
@@ -199,7 +202,7 @@ export default function SekelIntelligencePanel({ intelligence, onStartFocused, o
             {untestedSystems.length > 0 && (
                 <div className="intel-systems intel-systems--untested">
                     <div className="intel-untested-hint">
-                        Accuracy unlocks after {untestedSystems[0].minReviewsForSignal} reviews per system
+                        {t('intel.accuracy_unlocks', { count: untestedSystems[0].minReviewsForSignal })}
                     </div>
                     {untestedSystems.map(s => {
                         const progress = Math.min(1, s.totalReviewsInWindow / s.minReviewsForSignal);
@@ -216,8 +219,8 @@ export default function SekelIntelligencePanel({ intelligence, onStartFocused, o
                                     {s.totalReviewsInWindow}/{s.minReviewsForSignal}
                                 </span>
                                 <span className="intel-system-row__meta">
-                                    {s.totalReviewsInWindow === 0 ? 'No reviews yet' : 'Reviews to unlock accuracy'}
-                                    {s.dueCardsCount > 0 ? ` · ${s.dueCardsCount} due` : ''}
+                                    {s.totalReviewsInWindow === 0 ? t('intel.no_reviews_yet') : t('intel.reviews_to_unlock')}
+                                    {s.dueCardsCount > 0 ? ` · ${t('intel.due_count', { count: s.dueCardsCount })}` : ''}
                                 </span>
                             </div>
                         );
@@ -228,7 +231,7 @@ export default function SekelIntelligencePanel({ intelligence, onStartFocused, o
             {/* On Track compact row — only when weak systems exist */}
             {!allOnTrack && strongSystems.length > 0 && (
                 <div className="intel-on-track-row">
-                    <span className="intel-on-track-row__check">✓ On Track</span>
+                    <span className="intel-on-track-row__check">✓ {t('intel.on_track')}</span>
                     {strongSystems.map((s, i) => (
                         <span key={s.systemKey} className="intel-on-track-row__item">
                             {i > 0 && '·'} {s.label} <span className="intel-on-track-row__item--pct">{pct(s.accuracy)}</span>
@@ -244,8 +247,8 @@ export default function SekelIntelligencePanel({ intelligence, onStartFocused, o
                 disabled={prioritizedCardCount === 0 && !allOnTrack && !allUntested}
             >
                 {allOnTrack || allUntested
-                    ? 'Start Review Session'
-                    : `Start Focused Session (${prioritizedCardCount} cards) →`}
+                    ? t('intel.start_review')
+                    : `${t('intel.start_focused', { count: prioritizedCardCount })} →`}
             </button>
         </div>
     );
@@ -253,12 +256,13 @@ export default function SekelIntelligencePanel({ intelligence, onStartFocused, o
 
 // Collapsed bar shown when intelligence is toggled off
 export function IntelligenceHiddenBar({ onShow }: { onShow: () => void }) {
+    const { t } = useTranslation();
     return (
         <div className="intel-hidden-bar">
             <Sparkles size={13} className="intel-icon--teal" />
-            <span>SEKEL Intelligence hidden</span>
+            <span>{t('intel.hidden')}</span>
             <button className="intel-panel__cta-link" onClick={onShow}>
-                <Eye size={13} /> Show
+                <Eye size={13} /> {t('intel.show')}
             </button>
         </div>
     );

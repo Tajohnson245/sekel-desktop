@@ -82,3 +82,32 @@
   font-family:   var(--font-mono);
   font-size:     14px;
 }
+
+/* No reviews yet (SEKEL-166) */
+.stats-empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.6rem;
+    margin-top: 2rem;
+    padding: 2.5rem 1.5rem;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-lg, 12px);
+}
+
+.stats-empty-state h3 {
+    margin: 0;
+    font-size: 1.1rem;
+    color: var(--text-primary);
+}
+
+.stats-empty-state p {
+    margin: 0 0 0.5rem;
+    max-width: 44ch;
+    color: var(--text-secondary);
+}
+
+.stats-empty-state__icon {
+    color: var(--teal);
+}

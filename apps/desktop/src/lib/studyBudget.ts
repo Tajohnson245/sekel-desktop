@@ -61,3 +61,25 @@ export function computeReviewAllTotals(
         perDeckActionable,
     };
 }
+
+// ── Time estimates ──────────────────────────────────────────────────────────
+
+/**
+ * Rough per-card pace behind every "~M min" label (Study Hub summary, the
+ * today CTA, the recap's due-tomorrow line). Deliberately conservative; the
+ * real pace varies per user and the session timer tracks the truth.
+ */
+export const SECONDS_PER_CARD = 15;
+
+/** Queue length → whole minutes (at least 1 for a non-empty queue, 0 for none). */
+export function estimateMinutes(cardCount: number): number {
+    if (cardCount <= 0) return 0;
+    return Math.max(1, Math.round((cardCount * SECONDS_PER_CARD) / 60));
+}
+
+/**
+ * "Quick 5" — the minimum viable session (SEKEL-161): about five minutes of the
+ * most urgent due cards at the estimate above. Also the Dashboard's
+ * welcome-back catch-up size.
+ */
+export const QUICK_SESSION_CARDS = 20;

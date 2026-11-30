@@ -1,0 +1,85 @@
+/* The single "today" call to action (SEKEL-161) — Dashboard + Study Hub. */
+
+.today-cta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.85rem 1.25rem;
+    padding: 1rem 1.25rem;
+    background: var(--ink-soft, var(--surface));
+    border: 1px solid var(--teal-border, var(--ink-muted));
+    border-radius: var(--r-md);
+}
+
+.today-cta--done {
+    justify-content: flex-start;
+    background: var(--teal-soft, var(--ink-soft));
+}
+
+.today-cta__done-icon { color: var(--teal); flex-shrink: 0; }
+
+.today-cta__body { min-width: 0; flex: 1 1 220px; }
+
+.today-cta__eyebrow {
+    margin: 0;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--teal);
+}
+
+.today-cta__split {
+    margin: 0.2rem 0 0;
+    font-size: 0.88rem;
+    color: var(--slate, var(--mist));
+}
+
+.today-cta__title {
+    margin: 0;
+    font-weight: 700;
+    color: var(--paper);
+}
+
+.today-cta__desc {
+    margin: 0.15rem 0 0;
+    font-size: 0.85rem;
+    color: var(--slate, var(--mist));
+}
+
+.today-cta__tomorrow { color: var(--paper); }
+
+.today-cta__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-left: auto;
+}
+
+.today-cta__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.7rem 1.1rem;
+    border-radius: var(--r-sm);
+    font-family: var(--font-body, 'Outfit', sans-serif);
+    font-size: 0.92rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.today-cta__btn:hover { filter: brightness(1.08); }
+
+.today-cta__btn--primary {
+    border: none;
+    background: var(--teal);
+    color: var(--ink, #0b0f10);
+}
+
+.today-cta__btn--secondary {
+    background: transparent;
+    color: var(--teal);
+    border: 1px solid var(--teal);
+}

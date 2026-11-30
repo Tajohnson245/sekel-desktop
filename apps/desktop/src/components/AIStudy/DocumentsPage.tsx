@@ -1,9 +1,12 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Loader, FileText, CheckCircle, AlertCircle, RefreshCw, Trash2, Sparkles } from 'lucide-react';
+import { Loader, FileText, CheckCircle, AlertCircle, Trash2, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import DocumentUpload from './DocumentUpload';
-import AICardGenerator, { ALL_CARD_FORMATS } from './AICardGenerator';
+import AICardGenerator, {
+    ALL_CARD_FORMATS, DEFAULT_GENERATION_COUNT, DEFAULT_QUESTION_COUNT, MAX_GENERATION_COUNT, MAX_QUESTION_COUNT,
+} from './AICardGenerator';
+import { GenerationScreen } from './GenerationProgress';
 import { Button, Input, YouTubeIcon, useToast, ErrorBoundary } from '../UI';
 import { useDocsWorkStore } from '../../stores/docsWorkStore';
 import { parseFile, parseYoutube } from '../../lib/documentParser';
@@ -13,7 +16,8 @@ import './DocumentsPage.css';
 
 type CardFormat = AIGenerationOptions['cardFormats'][number];
 
-const DEFAULT_CARD_COUNT = 100;
+// A small high-yield first batch (SEKEL-165); "Generate more" adds the rest.
+const DEFAULT_CARD_COUNT = DEFAULT_GENERATION_COUNT;
 
 interface DocumentsPageProps {
     userId: string;
@@ -48,15 +52,16 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
     const [contextChunks, setContextChunks] = useState<DocumentChunk[]>([]);
     const [sections, setSections] = useState<DocumentSection[]>([]);
     const [estimatedCardCount, setEstimatedCardCount] = useState<number>(20);
-    const [generatedCardCount, setGeneratedCardCount] = useState(0);
 
     // Pre-flight settings: chosen on the upload page before the user clicks
-    // Generate. Default to all six formats + 100 cards (the cap-aware
-    // first-run default). These flow into AICardGenerator as initial state;
-    // the user can still tweak them post-generation via the collapsed
-    // settings panel and regenerate.
+    // Generate. Default to all six formats + a small high-yield batch. These
+    // flow into AICardGenerator as initial state; the user can still tweak
+    // them post-generation via the collapsed settings panel and generate more.
     const [selectedFormats, setSelectedFormats] = useState<Set<CardFormat>>(new Set(ALL_CARD_FORMATS));
     const [cardCount, setCardCount] = useState<number>(DEFAULT_CARD_COUNT);
+    // Question-bank MCQs (SEKEL-172), alongside or instead of cards.
+    const [includeQuestions, setIncludeQuestions] = useState(false);
+    const [questionCount, setQuestionCount] = useState<number>(DEFAULT_QUESTION_COUNT);
 
     const toggleFormat = (fmt: CardFormat) => {
         setSelectedFormats(prev => {
@@ -71,11 +76,17 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
         let hasUnfinished = false;
         if (phase === 'upload' && files.length > 0) hasUnfinished = true;
         if (phase === 'analyzing') hasUnfinished = true;
-        if (phase === 'ready' && generatedCardCount > 0) hasUnfinished = true;
+        // Generated cards are saved as drafts immediately (SEKEL-165), so
+        // leaving the review screen loses nothing.
         setHasUnfinishedWork(hasUnfinished);
-    }, [files.length, phase, generatedCardCount, setHasUnfinishedWork]);
+    }, [files.length, phase, setHasUnfinishedWork]);
 
     const isProcessing = files.some(f => f.status === 'parsing');
+
+    // Bumped by every analyze run and by handleRestart, so an analysis that
+    // finishes after the user pressed Cancel is ignored instead of jumping
+    // straight into generation.
+    const analyzeRunRef = useRef(0);
 
     // One-shot kickoff: after parsing completes, immediately run the analyze
     // step. No user click required — that's the whole point of this rework.
@@ -83,6 +94,7 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
         const completed = parsedFiles.filter(f => f.status === 'success');
         if (completed.length === 0) return;
 
+        const runId = ++analyzeRunRef.current;
         // Transition synchronously so the upload zone locks before any await.
         setPhase('analyzing');
 
@@ -93,6 +105,7 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
             }, {} as Record<string, string>);
 
             const overview = await window.electronAPI.generateSummary(documentsObj, i18n.language);
+            if (runId !== analyzeRunRef.current) return;
 
             setSummaryText(overview.summary);
             setContextChunks(overview.chunks ?? []);
@@ -105,6 +118,7 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
                 t('ai.notify_analyze_done_body'),
             );
         } catch (_error) {
+            if (runId !== analyzeRunRef.current) return;
             showToast(t('ai.error_summary'), 'error');
             // Drop back to upload so the user can retry without losing files.
             setPhase('upload');
@@ -222,20 +236,22 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
 
     const handleGenerateClick = async () => {
         const completed = files.filter(f => f.status === 'success');
-        if (completed.length === 0 || selectedFormats.size === 0 || cardCount <= 0) return;
+        if (completed.length === 0 || (selectedFormats.size === 0 && !includeQuestions) || cardCount <= 0) return;
         await runAnalyze(completed);
     };
 
     const handleRestart = () => {
+        analyzeRunRef.current++;
         setFiles([]);
         setSummaryText('');
         setContextChunks([]);
         setSections([]);
         setEstimatedCardCount(20);
-        setGeneratedCardCount(0);
         setPhase('upload');
         setSelectedFormats(new Set(ALL_CARD_FORMATS));
         setCardCount(DEFAULT_CARD_COUNT);
+        setIncludeQuestions(false);
+        setQuestionCount(DEFAULT_QUESTION_COUNT);
     };
 
     // Restrict to content-classified chapter sections when the chunker
@@ -253,6 +269,21 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
         [contentChunks],
     );
 
+    const errorCount = files.filter(f => f.status === 'error').length;
+    const skippedNote = errorCount > 0 ? t('ai.pipeline_skipped_failed', { count: errorCount }) : undefined;
+
+    // Analysis and the first generation pass show the same full-screen
+    // loading view in the same place, so they read as one continuous screen.
+    if (phase === 'analyzing') {
+        return (
+            <GenerationScreen
+                status={t('ai.progress_chunking')}
+                note={skippedNote}
+                onCancel={handleRestart}
+            />
+        );
+    }
+
     if (phase === 'ready') {
         return (
             <ErrorBoundary variant="inline" onReset={handleRestart}>
@@ -264,17 +295,21 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
                     userId={userId}
                     onComplete={handleRestart}
                     initialDeckId={initialDeckId}
-                    onCardCountChange={setGeneratedCardCount}
+                    sourceChunks={contextChunks}
+                    sourceDocNames={files.filter(f => f.status === 'success').map(f => f.name)}
                     autoStart
                     defaultFormats={Array.from(selectedFormats) as AIGenerationOptions['cardFormats']}
                     initialCardCount={cardCount}
+                    defaultIncludeQuestions={includeQuestions}
+                    initialQuestionCount={questionCount}
+                    onCancel={handleRestart}
+                    loadingNote={skippedNote}
                 />
             </ErrorBoundary>
         );
     }
 
     const completedCount = files.filter(f => f.status === 'success').length;
-    const errorCount = files.filter(f => f.status === 'error').length;
 
     const hasVideos = files.some(f => f.type === 'youtube');
     const hasDocs = files.some(f => f.type === 'file');
@@ -302,11 +337,13 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
                                 type="number"
                                 label={t('ai.cards_to_generate')}
                                 min={1}
-                                max={500}
+                                max={MAX_GENERATION_COUNT}
                                 value={cardCount}
-                                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCardCount(Number(e.target.value))}
+                                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                                    setCardCount(Math.max(1, Math.min(MAX_GENERATION_COUNT, Number(e.target.value) || 1)))}
+                                data-testid="preflight-card-count"
                             />
-                            <p className="preflight-settings__hint">{t('ai.preflight_count_hint')}</p>
+                            <p className="preflight-settings__hint">{t('ai.preflight_count_hint', { count: DEFAULT_GENERATION_COUNT })}</p>
                         </div>
 
                         <div className="preflight-settings__section">
@@ -333,9 +370,35 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
                                         </button>
                                     );
                                 })}
+                                <button
+                                    type="button"
+                                    className={`ai-format-pill ai-format-pill--questions${includeQuestions ? ' ai-format-pill--active' : ''}`}
+                                    onClick={() => setIncludeQuestions((v) => !v)}
+                                    aria-pressed={includeQuestions}
+                                    title={t('questions.format_tip')}
+                                    data-testid="preflight-format-questions"
+                                >
+                                    {t('questions.format_pill')}
+                                </button>
                             </div>
                             <p className="preflight-settings__hint">{t('ai.preflight_formats_hint')}</p>
                         </div>
+
+                        {includeQuestions && (
+                            <div className="preflight-settings__section">
+                                <Input
+                                    type="number"
+                                    label={t('questions.to_generate')}
+                                    min={1}
+                                    max={MAX_QUESTION_COUNT}
+                                    value={questionCount}
+                                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                                        setQuestionCount(Math.max(1, Math.min(MAX_QUESTION_COUNT, Number(e.target.value) || 1)))}
+                                    data-testid="preflight-question-count"
+                                />
+                                <p className="preflight-settings__hint">{t('questions.preflight_hint')}</p>
+                            </div>
+                        )}
                     </aside>
 
                     {/* Right column — upload zone + file list + Generate CTA */}
@@ -393,11 +456,11 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
                             <Button
                                 variant="primary"
                                 onClick={handleGenerateClick}
-                                disabled={isProcessing || completedCount === 0 || selectedFormats.size === 0 || cardCount <= 0}
+                                disabled={isProcessing || completedCount === 0 || (selectedFormats.size === 0 && !includeQuestions) || cardCount <= 0}
                                 icon={<Sparkles size={16} />}
                                 title={
                                     completedCount === 0 ? t('ai.preflight_need_files')
-                                    : selectedFormats.size === 0 ? t('ai.preflight_need_formats')
+                                    : selectedFormats.size === 0 && !includeQuestions ? t('ai.preflight_need_formats')
                                     : undefined
                                 }
                             >
@@ -405,33 +468,6 @@ export default function DocumentsPage({ userId }: DocumentsPageProps) {
                             </Button>
                         </div>
                     </section>
-                </div>
-            )}
-
-            {phase === 'analyzing' && (
-                <div className="pipeline-stepper" role="status" aria-live="polite">
-                    <ol className="pipeline-stepper__steps">
-                        <li className="pipeline-stepper__step is-done">
-                            <span className="pipeline-stepper__marker"><CheckCircle size={18} /></span>
-                            <span className="pipeline-stepper__label">{t('ai.pipeline_parsed', { count: completedCount })}</span>
-                        </li>
-                        <li className="pipeline-stepper__step is-active">
-                            <span className="pipeline-stepper__marker"><Loader className="animate-spin" size={18} /></span>
-                            <span className="pipeline-stepper__label">{t('ai.pipeline_analyzing')}</span>
-                        </li>
-                        <li className="pipeline-stepper__step">
-                            <span className="pipeline-stepper__marker pipeline-stepper__marker--dot" aria-hidden="true" />
-                            <span className="pipeline-stepper__label">{t('ai.pipeline_generating')}</span>
-                        </li>
-                    </ol>
-                    {errorCount > 0 && (
-                        <p className="pipeline-stepper__warn">
-                            {t('ai.pipeline_skipped_failed', { count: errorCount })}
-                        </p>
-                    )}
-                    <Button variant="secondary" onClick={handleRestart} icon={<RefreshCw size={14} />}>
-                        {t('ai.cancel_pipeline')}
-                    </Button>
                 </div>
             )}
         </div>

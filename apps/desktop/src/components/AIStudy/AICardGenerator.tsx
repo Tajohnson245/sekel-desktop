@@ -1,17 +1,34 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { Sparkles, X, Plus, CheckCircle, Inbox, ChevronDown, ChevronUp } from 'lucide-react';
+import { Sparkles, CheckCircle, Inbox, ChevronDown, ChevronUp, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useGenerateCards, type GeneratedCard, type AIGenerationOptions } from '../../hooks/useAI';
 import type { AIProgress } from '../../types/electron';
-import { useSaveDraft, useDrafts, DRAFT_LIMIT } from '../../hooks/useDrafts';
-import { useCreateNote, useNoteTypes, useCreateNoteType } from '../../hooks/useNotes';
+import { useSaveDrafts, useDrafts } from '../../hooks/useDrafts';
 import { useDecks } from '../../hooks/useDecks';
-import { useExamProfile } from '../../hooks/useExamProfile';
-import { DEFAULT_NOTE_TYPES } from '../../lib/types';
 import DeckEditor from '../Deck/DeckEditor';
-import { Button, Input, Select, ImageUpload, useToast } from '../UI';
-import { sanitize } from '../../lib/sanitize';
+import { Button, Input, Select, useToast } from '../UI';
+import { buildCardSource, chunkStarts, type SourceChunk } from '../../lib/sourceLink';
+import { toPlainText } from '../../lib/textTerms';
+import DraftReviewContainer from '../Drafts/DraftReviewContainer';
+import { GenerationScreen, InlineGenerationProgress, stageLabelKey } from './GenerationProgress';
+import { useExamProfile } from '../../hooks/useExamProfile';
+import { useQuestionDrafts, useSaveQuestions } from '../../hooks/useQuestions';
+import { generatedToInserts } from '../../lib/questionDrafts';
+import { chunkText } from '../../lib/textChunker';
+import QuestionDraftReviewContainer from '../Questions/QuestionDraftReviewContainer';
 import './AICardGenerator.css';
+
+/**
+ * A modest default: a small, high-yield set the user actually reviews, with
+ * "Generate more" for the rest (SEKEL-165). Hundreds of cards at once is how
+ * AI decks get "flooded with low-yield cards".
+ */
+export const DEFAULT_GENERATION_COUNT = 20;
+/** Per-run ceiling; more comes from "Generate more", one reviewed batch at a time. */
+export const MAX_GENERATION_COUNT = 100;
+/** Question-bank MCQs (SEKEL-172): a small reviewed batch by default; at most 30 per run. */
+export const DEFAULT_QUESTION_COUNT = 5;
+export const MAX_QUESTION_COUNT = 30;
 
 // All card formats supported by the generation pipeline. Exported so the
 // one-shot pipeline in DocumentsPage can pass the full mix as a default.
@@ -33,61 +50,79 @@ interface AICardGeneratorProps {
     /** Pre-computed chunks from the upload page so we don't re-chunk on Generate. */
     contextChunks?: Array<{ id: number; text: string }>;
     estimatedCardCount?: number;
-    onCardCountChange?: (count: number) => void;
     /** When true, generation fires automatically on first mount. */
     autoStart?: boolean;
     /** Formats to preselect (used with autoStart). Defaults to all 6 when autoStart=true. */
     defaultFormats?: AIGenerationOptions['cardFormats'];
-    /** Initial card count from the upload-page preflight settings. Overrides the estimate-derived default. */
+    /** Initial card count from the upload-page preflight settings. Overrides the default. */
     initialCardCount?: number;
+    /** Shows a Cancel button on the first-generation loading screen. The result of the in-flight run is discarded. */
+    onCancel?: () => void;
+    /** Extra line on the first-generation loading screen (e.g. files that failed to parse). */
+    loadingNote?: string;
+    /**
+     * Every chunk of the uploaded material in document order (before chapter
+     * filtering) — used to name the document each card's chunk belongs to.
+     */
+    sourceChunks?: SourceChunk[];
+    /** Names of the uploaded documents / videos. */
+    sourceDocNames?: string[];
+    /** Also write question-bank MCQs (SEKEL-172). */
+    defaultIncludeQuestions?: boolean;
+    initialQuestionCount?: number;
 }
 
-export default function AICardGenerator({ extractedText, contextSummary, contextChunks, estimatedCardCount, userId, onComplete, initialDeckId, onCardCountChange, autoStart = false, defaultFormats, initialCardCount }: AICardGeneratorProps) {
+export default function AICardGenerator({ extractedText, contextSummary, contextChunks, estimatedCardCount, userId, onComplete, initialDeckId, autoStart = false, defaultFormats, initialCardCount, onCancel, loadingNote, sourceChunks, sourceDocNames, defaultIncludeQuestions = false, initialQuestionCount }: AICardGeneratorProps) {
     const { t, i18n } = useTranslation();
     const { showToast } = useToast();
     // Data hooks
     const { data: decks = [] } = useDecks();
-    const { data: noteTypes = [] } = useNoteTypes(userId);
     const generateCards = useGenerateCards();
-    const createNote = useCreateNote();
+    const saveDrafts = useSaveDrafts();
+    const { data: allDrafts = [], isFetching: draftsFetching } = useDrafts();
     const { data: examProfile } = useExamProfile();
+    const saveQuestions = useSaveQuestions();
+    const { data: allQuestionDrafts = [] } = useQuestionDrafts();
+    const [includeQuestions, setIncludeQuestions] = useState(defaultIncludeQuestions);
+    const [questionCount, setQuestionCount] = useState(() => Math.max(1, Math.min(MAX_QUESTION_COUNT, initialQuestionCount ?? DEFAULT_QUESTION_COUNT)));
+    const [runQuestionIds, setRunQuestionIds] = useState<Set<string>>(new Set());
+    const runQuestions = useMemo(() => allQuestionDrafts.filter((q) => runQuestionIds.has(q.id)), [allQuestionDrafts, runQuestionIds]);
 
-    // Classify freshly-added AI cards against the primary exam so plan coverage
-    // reflects them (AI-generated cards were previously never classified).
-    // Fire-and-forget — never block the add flow on classification.
-    const classifyNewCards = (cardIds: string[]) => {
-        if (!examProfile?.exam_key || cardIds.length === 0) return;
-        void window.electronAPI.yield.classifyBatch(cardIds, examProfile.exam_key)
-            .catch(err => console.error('[ai] classification failed:', err));
-    };
-    const createNoteType = useCreateNoteType();
-    const saveDraft = useSaveDraft();
-    const { data: drafts = [] } = useDrafts();
-
-    // State management
-    const [cards, setCards] = useState<(GeneratedCard & { frontImage?: string; backImage?: string })[]>([]);
+    // Every generated card is saved as a draft right away (SEKEL-165), so a
+    // run survives navigation and is reviewed on this same screen. This run's
+    // drafts are the ones whose ids we saved.
+    const [runDraftIds, setRunDraftIds] = useState<Set<string>>(new Set());
+    const runDrafts = useMemo(() => allDrafts.filter((d) => runDraftIds.has(d.id)), [allDrafts, runDraftIds]);
     const [selectedDeckId, setSelectedDeckId] = useState<string>(initialDeckId || '');
     // initialCardCount comes from the upload-page preflight settings when
-    // present. Otherwise fall back to the estimate, capped at 100 so a
-    // first-run user doesn't fire a 500-card batch by accident.
-    const [cardCount, setCardCount] = useState(initialCardCount ?? Math.min(estimatedCardCount ?? 20, 100));
-    const [successMessage, setSuccessMessage] = useState<string>('');
+    // present; otherwise a small high-yield default.
+    const [cardCount, setCardCount] = useState(() => Math.min(
+        initialCardCount ?? Math.min(estimatedCardCount ?? DEFAULT_GENERATION_COUNT, DEFAULT_GENERATION_COUNT),
+        MAX_GENERATION_COUNT,
+    ));
     const [showDeckEditor, setShowDeckEditor] = useState(false);
-    const [isGen, setIsGen] = useState(false);
     const [hasGenerated, setHasGenerated] = useState(false);
+    const [acceptedCount, setAcceptedCount] = useState(0);
+    const cancelledRef = useRef(false);
     const [generationStats, setGenerationStats] = useState<{ generated: number; kept: number; filtered: number } | null>(null);
     const [progress, setProgress] = useState<AIProgress | null>(null);
-    const [editing, setEditing] = useState<{ index: number; side: 'front' | 'back' } | null>(null);
 
     // Generation options. When autoStart is on, preselect formats so the
     // auto-trigger has a valid set to generate from (canGenerate requires
     // selectedFormats.size > 0).
     const initialFormats = useMemo<Set<AIGenerationOptions['cardFormats'][number]>>(() => {
         if (defaultFormats && defaultFormats.length > 0) return new Set(defaultFormats);
+        // Questions only (SEKEL-172): no card formats were picked on purpose.
+        if (defaultIncludeQuestions) return new Set();
         if (autoStart) return new Set(ALL_CARD_FORMATS);
         return new Set();
-    }, [autoStart, defaultFormats]);
+    }, [autoStart, defaultFormats, defaultIncludeQuestions]);
     const [selectedFormats, setSelectedFormats] = useState<Set<AIGenerationOptions['cardFormats'][number]>>(initialFormats);
+
+    // Start in the generating state when the autoStart effect below is about
+    // to fire (same conditions), so the very first frame is the loading
+    // screen rather than a flash of the settings view.
+    const [isGen, setIsGen] = useState(() => autoStart && !!extractedText && (initialFormats.size > 0 || defaultIncludeQuestions));
     const [difficulty, setDifficulty] = useState<AIGenerationOptions['difficulty']>('detailed');
     const [customInstructions, setCustomInstructions] = useState('');
 
@@ -104,11 +139,6 @@ export default function AICardGenerator({ extractedText, contextSummary, context
             return next;
         });
     };
-
-    // Initial card count update
-    useEffect(() => {
-        onCardCountChange?.(cards.length);
-    }, [cards.length, onCardCountChange]);
 
     // Subscribe to progress events from the main process for the lifetime of
     // this component. Stays mounted across the whole generation flow, so we
@@ -128,41 +158,86 @@ export default function AICardGenerator({ extractedText, contextSummary, context
     const hasAutoStarted = useRef(false);
     useEffect(() => {
         if (!autoStart || hasAutoStarted.current) return;
-        if (!extractedText || selectedFormats.size === 0) return;
+        if (!extractedText || (selectedFormats.size === 0 && !includeQuestions)) return;
         hasAutoStarted.current = true;
         void handleGenerate();
     }, []);
 
     const isGenerating = generateCards.isPending || isGen;
-    const isAdding = createNote.isPending;
-    const draftsFull = drafts.length >= DRAFT_LIMIT;
 
     const deckOptions = useMemo(() => [
         { label: t('ai.create_new_deck'), value: 'new' },
         ...decks.map(d => ({ label: d.name, value: d.id }))
     ], [decks, t]);
 
-    // Build options object from current state
-    const generationOptions: AIGenerationOptions = {
-        cardFormats: Array.from(selectedFormats),
-        difficulty,
-        customInstructions: customInstructions.trim() || undefined,
-    };
+    // Source lookup for this material: chunk text by id + which document each
+    // chunk starts in. A single upload names every card's source directly.
+    const fallbackDocName = sourceDocNames && sourceDocNames.length > 0 ? sourceDocNames.join(', ') : null;
+    const sourceIndex = useMemo(() => {
+        const byId = new Map<number, SourceChunk>();
+        for (const c of contextChunks ?? []) byId.set(c.id, c);
+        for (const c of sourceChunks ?? []) if (!byId.has(c.id)) byId.set(c.id, c);
+        const single = sourceDocNames?.length === 1 ? sourceDocNames[0] : null;
+        return { byId, starts: chunkStarts(sourceChunks ?? contextChunks ?? [], single) };
+    }, [contextChunks, sourceChunks, sourceDocNames]);
 
     // Generation requires at least one format selected.
-    const canGenerate = !isGenerating && !!extractedText && selectedFormats.size > 0;
+    const canGenerate = !isGenerating && !!extractedText && (selectedFormats.size > 0 || includeQuestions);
 
-    // Trigger AI generation
-    const handleGenerate = async () => {
+    /**
+     * Question-bank MCQs for this material (SEKEL-172), saved as question
+     * drafts for the curated review. Returns how many were saved.
+     */
+    const generateQuestionDrafts = async (more: boolean): Promise<number> => {
+        const chunks = contextChunks && contextChunks.length > 0 ? contextChunks : chunkText(extractedText);
+        const avoid = more ? runQuestions.slice(0, 40).map((q) => q.stem.slice(0, 200)) : [];
+        const examKey = examProfile?.exam_key ?? null;
+        const res = await window.electronAPI.questions.generate({
+            chunks: chunks.map((c) => ({ id: c.id, text: c.text })),
+            count: questionCount,
+            locale: i18n.language,
+            depth: difficulty,
+            examKey,
+            avoid,
+        });
+        if (cancelledRef.current) return 0;
+        if (!res.ok) {
+            showToast(t(`questions.gen_error_${res.code}`), 'error');
+            return 0;
+        }
+        const inserts = generatedToInserts(res.questions, sourceIndex.byId, sourceIndex.starts, fallbackDocName, examKey);
+        const saved = inserts.length > 0 ? await saveQuestions.mutateAsync(inserts) : [];
+        setRunQuestionIds((prev) => new Set([...prev, ...saved.map((q) => q.id)]));
+        return saved.length;
+    };
+
+    // Trigger AI generation. `more` asks for another batch that avoids what
+    // this run already produced.
+    const handleGenerate = async (more = false) => {
         try {
-            setSuccessMessage('');
             setProgress(null);
             setIsGen(true);
 
+            const avoid = more
+                ? runDrafts.slice(0, 40).map((d) => `- ${toPlainText(d.front).slice(0, 140)}`).join('\n')
+                : '';
+            const instructions = [
+                customInstructions.trim(),
+                avoid ? `Do not repeat these questions, already generated for this material:\n${avoid}` : '',
+            ].filter(Boolean).join('\n\n');
+            const generationOptions: AIGenerationOptions = {
+                cardFormats: Array.from(selectedFormats),
+                difficulty,
+                customInstructions: instructions || undefined,
+            };
+
             let result: GeneratedCard[] = [];
             let statsResult: { generated: number; kept: number; filtered: number } | null = null;
+            const questionsPromise = includeQuestions ? generateQuestionDrafts(more) : Promise.resolve(0);
 
-            if (contextSummary) {
+            if (selectedFormats.size === 0) {
+                // Questions only.
+            } else if (contextSummary) {
                 const response = await window.electronAPI.generateCardsFromContext(
                     contextSummary,
                     extractedText,
@@ -182,160 +257,85 @@ export default function AICardGenerator({ extractedText, contextSummary, context
                 });
             }
 
-            setCards(result);
+            // Cancelled from the loading screen: drop the result silently.
+            if (cancelledRef.current) return;
+
+            const inserts = result
+                .filter((c) => (c.front ?? '').trim() && (c.back ?? '').trim())
+                .map((c) => ({
+                    front: c.front,
+                    back: c.back,
+                    format: c.format ?? null,
+                    source: contextSummary ?? null,
+                    ...buildCardSource(c, sourceIndex.byId, sourceIndex.starts, fallbackDocName),
+                }));
+            const saved = inserts.length > 0 ? await saveDrafts.mutateAsync(inserts) : [];
+            const savedQuestions = await questionsPromise.catch(() => {
+                if (!cancelledRef.current) showToast(t('questions.gen_error_error'), 'error');
+                return 0;
+            });
+            if (cancelledRef.current) return;
+
+            setRunDraftIds((prev) => new Set([...prev, ...saved.map((d) => d.id)]));
             setGenerationStats(statsResult);
             setHasGenerated(true);
 
-            if (result.length > 0) {
+            if (saved.length + savedQuestions > 0) {
                 window.electronAPI?.notify?.show?.(
                     t('ai.notify_generate_done_title'),
-                    t('ai.notify_generate_done_body', { count: result.length }),
+                    t('ai.notify_generate_done_body', { count: saved.length + savedQuestions }),
                 );
             }
         } catch (_error) {
-            showToast(t('errors.generate_cards'), 'error');
+            if (!cancelledRef.current) showToast(t('errors.generate_cards'), 'error');
         } finally {
             setIsGen(false);
             setProgress(null);
         }
     };
 
-    const handleRemoveCard = (index: number) => {
-        setCards(cards.filter((_, i) => i !== index));
-    };
+    // "Generate N more": the batch size of what this run makes (questions only: the question count).
+    const moreCount = selectedFormats.size > 0 ? cardCount : questionCount;
 
-    const handleEditCard = (index: number, field: 'front' | 'back', value: string) => {
-        const updated = [...cards];
-        updated[index] = { ...updated[index], [field]: value };
-        setCards(updated);
-    };
-
-    const handleImageUpdate = (index: number, field: 'front' | 'back', url: string | null) => {
-        const updated = [...cards];
-        const card = updated[index];
-        if (field === 'front') card.frontImage = url || undefined;
-        else card.backImage = url || undefined;
-        setCards(updated);
-    };
-
-    // Helper to ensure "Basic" note type availability
-    const getDefaultNoteTypeId = async (): Promise<string> => {
-        const basicType = noteTypes.find(nt => nt.name === 'Basic');
-        if (basicType) return basicType.id;
-
-        const defaultType = DEFAULT_NOTE_TYPES[0];
-        const created = await createNoteType.mutateAsync({
-            user_id: userId,
-            name: defaultType.name,
-            fields: defaultType.fields,
-            card_templates: defaultType.card_templates,
-        });
-        return created.id;
-    };
-
-    // Save a single card to the deck and remove it from the list
-    const handleAddCard = async (index: number) => {
-        if (!selectedDeckId) return;
-
-        const card = cards[index];
-        const noteTypeId = await getDefaultNoteTypeId();
-
-        const frontContent = card.front + (card.frontImage ? `<br><img src="${card.frontImage}" />` : '');
-        const backContent = card.back + (card.backImage ? `<br><img src="${card.backImage}" />` : '');
-
-        try {
-            const result = await createNote.mutateAsync({
-                note: {
-                    user_id: userId,
-                    deck_id: selectedDeckId,
-                    note_type_id: noteTypeId,
-                    fields: { Front: frontContent, Back: backContent },
-                    tags: ['ai-generated'],
-                    format: card.format ?? null,
-                },
-                templateCount: 1,
-            });
-            setCards(prev => prev.filter((_, i) => i !== index));
-            classifyNewCards(result?.cards?.map(c => c.id) ?? []);
-        } catch (_error) {
-            showToast(t('errors.add_card'), 'error');
-        }
-    };
-
-    // Bulk save all cards to deck, then clear the list
-    const handleAddAll = async () => {
-        if (!selectedDeckId) return;
-
-        const noteTypeId = await getDefaultNoteTypeId();
-        let addedCount = 0;
-        const addedCardIds: string[] = [];
-
-        for (const card of cards) {
-            const frontContent = card.front + (card.frontImage ? `<br><img src="${card.frontImage}" />` : '');
-            const backContent = card.back + (card.backImage ? `<br><img src="${card.backImage}" />` : '');
-
-            try {
-                const result = await createNote.mutateAsync({
-                    note: {
-                        user_id: userId,
-                        deck_id: selectedDeckId,
-                        note_type_id: noteTypeId,
-                        fields: { Front: frontContent, Back: backContent },
-                        tags: ['ai-generated'],
-                        format: card.format ?? null,
-                    },
-                    templateCount: 1,
-                });
-                addedCardIds.push(...(result?.cards?.map(c => c.id) ?? []));
-                addedCount++;
-            } catch (_error) {
-                showToast(t('errors.add_card'), 'error');
-            }
-        }
-
-        setCards([]);
-        if (addedCount > 0) {
-            setSuccessMessage(t('ai.added_success', { count: addedCount }));
-            classifyNewCards(addedCardIds);
-        }
-    };
-
+    const generateMoreButton = (
+        <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void handleGenerate(true)}
+            disabled={!canGenerate}
+            isLoading={isGenerating}
+            icon={!isGenerating && <Plus size={14} />}
+            title={t('ai.generate_more_tip', { count: moreCount })}
+            data-testid="generate-more"
+        >
+            {t('ai.generate_more', { count: moreCount })}
+        </Button>
+    );
 
     // One-shot autostart loading view: shown only on the FIRST generation
-    // pass kicked off by autoStart, before any cards exist. Subsequent
-    // regenerations from the settings panel keep the cards in view while
-    // the new batch is generated.
-    if (autoStart && isGenerating && cards.length === 0 && !hasGenerated) {
+    // pass kicked off by autoStart, before any drafts exist. It's the same
+    // screen DocumentsPage shows while analyzing, so the two read as one.
+    // "Generate more" keeps the review in view while the new batch is made.
+    if (autoStart && isGenerating && !hasGenerated) {
+        const handleCancel = onCancel && (() => {
+            cancelledRef.current = true;
+            onCancel();
+        });
         return (
-            <div className="ai-generator">
-                <div className="ai-auto-generating">
-                    <div className="ai-auto-generating__icon" aria-hidden="true">
-                        <Sparkles size={28} />
-                    </div>
-                    <h2 className="ai-auto-generating__title">{t('ai.auto_generating_title')}</h2>
-                    <p className="ai-auto-generating__subtitle text-muted">
-                        {t('ai.auto_generating_subtitle')}
-                    </p>
-                    <GenerationProgressBar progress={progress} />
-                </div>
-            </div>
+            <GenerationScreen
+                status={t(stageLabelKey(progress))}
+                note={loadingNote}
+                onCancel={handleCancel}
+            />
         );
     }
 
     return (
         <div className="ai-generator">
-            {/* Success Message */}
-            {successMessage && (
-                <div className="success-banner">
-                    <CheckCircle size={18} />
-                    {successMessage}
-                </div>
-            )}
-
             {/* Generation settings — collapsible. Header is always visible so
                 users can expand to tweak formats / difficulty / count and
-                regenerate. Collapsed-by-default after autoStart so the cards
-                are the primary visual on the one-shot landing. */}
+                generate more. Collapsed-by-default after autoStart so the
+                review is the primary visual on the one-shot landing. */}
             <div className={`ai-settings-section${settingsExpanded ? ' is-expanded' : ' is-collapsed'}`}>
                 <button
                     type="button"
@@ -367,28 +367,45 @@ export default function AICardGenerator({ extractedText, contextSummary, context
                                 placeholder={t('ai.select_deck')}
                             />
 
-                            <Input
-                                type="number"
-                                label={t('ai.cards_to_generate')}
-                                min={1}
-                                max={500}
-                                value={cardCount}
-                                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCardCount(Number(e.target.value))}
-                            />
+                            <div>
+                                <Input
+                                    type="number"
+                                    label={t('ai.cards_per_batch')}
+                                    min={1}
+                                    max={MAX_GENERATION_COUNT}
+                                    value={cardCount}
+                                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                                        setCardCount(Math.max(1, Math.min(MAX_GENERATION_COUNT, Number(e.target.value) || 1)))}
+                                />
+                                <p className="ai-count-hint">{t('ai.count_default_hint', { count: DEFAULT_GENERATION_COUNT })}</p>
+                            </div>
 
                             <Button
                                 variant="primary"
-                                onClick={handleGenerate}
+                                onClick={() => void handleGenerate(hasGenerated)}
                                 disabled={!canGenerate}
                                 isLoading={isGenerating}
                                 icon={!isGenerating && <Sparkles size={16} />}
                                 style={{ marginTop: 'auto' }}
                             >
-                                {hasGenerated ? t('ai.regenerate_button') : t('ai.generate_button')}
+                                {hasGenerated ? t('ai.generate_more', { count: moreCount }) : t('ai.generate_button')}
                             </Button>
 
+                            {includeQuestions && (
+                                <Input
+                                    type="number"
+                                    label={t('questions.per_batch')}
+                                    min={1}
+                                    max={MAX_QUESTION_COUNT}
+                                    value={questionCount}
+                                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                                        setQuestionCount(Math.max(1, Math.min(MAX_QUESTION_COUNT, Number(e.target.value) || 1)))}
+                                    data-testid="question-count"
+                                />
+                            )}
+
                             {isGenerating && (
-                                <GenerationProgressBar progress={progress} />
+                                <InlineGenerationProgress progress={progress} />
                             )}
                         </div>
 
@@ -418,6 +435,16 @@ export default function AICardGenerator({ extractedText, contextSummary, context
                                             </button>
                                         );
                                     })}
+                                    <button
+                                        type="button"
+                                        className={`ai-format-pill ai-format-pill--questions${includeQuestions ? ' ai-format-pill--active' : ''}`}
+                                        onClick={() => setIncludeQuestions((v) => !v)}
+                                        aria-pressed={includeQuestions}
+                                        title={t('questions.format_tip')}
+                                        data-testid="format-questions"
+                                    >
+                                        {t('questions.format_pill')}
+                                    </button>
                                 </div>
                             </div>
 
@@ -444,192 +471,81 @@ export default function AICardGenerator({ extractedText, contextSummary, context
                 )}
             </div>
 
-            {/* Empty State after processing */}
-            {hasGenerated && cards.length === 0 && (
+            {/* This run's drafts, reviewed in place (SEKEL-165). */}
+            {hasGenerated && runDrafts.length > 0 && (
+                <div className="ai-cards-preview">
+                    <div className="ai-cards-header">
+                        <div>
+                            <h3>{t('ai.review_drafts_title', { count: runDrafts.length })}</h3>
+                            <p className="ai-generation-stats">
+                                {t('ai.review_drafts_hint')}
+                                {generationStats && generationStats.filtered > 0 && (
+                                    <> {t('ai.generation_stats', { generated: generationStats.generated, filtered: generationStats.filtered })}</>
+                                )}
+                            </p>
+                        </div>
+                    </div>
+                    <DraftReviewContainer
+                        key={selectedDeckId}
+                        userId={userId}
+                        drafts={runDrafts}
+                        initialDeckId={selectedDeckId || undefined}
+                        toolbarExtra={generateMoreButton}
+                        onAccepted={(n) => setAcceptedCount((c) => c + n)}
+                    />
+                </div>
+            )}
+
+            {/* This run's question drafts (SEKEL-172), reviewed in place too. */}
+            {hasGenerated && runQuestions.length > 0 && (
+                <div className="ai-cards-preview" data-testid="run-question-drafts">
+                    <div className="ai-cards-header">
+                        <div>
+                            <h3>{t('questions.review_run_title', { count: runQuestions.length })}</h3>
+                            <p className="ai-generation-stats">{t('questions.review_run_hint')}</p>
+                        </div>
+                    </div>
+                    <QuestionDraftReviewContainer
+                        key={`q-${selectedDeckId}`}
+                        userId={userId}
+                        drafts={runQuestions}
+                        initialDeckId={selectedDeckId || undefined}
+                        toolbarExtra={runDrafts.length === 0 ? generateMoreButton : undefined}
+                    />
+                </div>
+            )}
+
+            {/* Empty state once this run's drafts are all handled */}
+            {hasGenerated && runDrafts.length === 0 && runQuestions.length === 0 && !isGenerating && !draftsFetching && (
                 <div className="ai-empty-state">
                     <CheckCircle size={40} className="empty-state__icon" />
                     <h3>{t('ai.all_processed')}</h3>
                     <p className="text-muted">
-                        {t('ai.all_processed_desc')}
+                        {acceptedCount > 0 ? t('ai.added_success', { count: acceptedCount }) : t('ai.all_processed_desc')}
                     </p>
-                    <Button
-                        variant="secondary"
-                        onClick={onComplete}
-                        icon={<Inbox size={16} />}
-                    >
-                        {t('ai.start_new')}
-                    </Button>
-                </div>
-            )
-            }
-
-            {/* Generated Cards Preview */}
-            {
-                cards.length > 0 && (
-                    <div className="ai-cards-preview">
-                        <div className="ai-cards-header">
-                            <div>
-                                <h3>{t('ai.generated_cards', { count: cards.length })}</h3>
-                                {generationStats && generationStats.filtered > 0 && (
-                                    <p className="ai-generation-stats">
-                                        {t('ai.generation_stats', { generated: generationStats.generated, filtered: generationStats.filtered })}
-                                    </p>
-                                )}
-                            </div>
-                            <Button
-                                variant="primary"
-                                onClick={handleAddAll}
-                                disabled={!selectedDeckId || isAdding}
-                                icon={<Plus size={16} />}
-                            >
-                                {t('ai.add_all')}
-                            </Button>
-                        </div>
-
-                        <div className="ai-cards-list">
-                            {cards.map((card, index) => (
-                                <div key={index} className="ai-card-item">
-                                    <div className="ai-card-content">
-                                        {(['front', 'back'] as const).map((side) => {
-                                            const isEditing = editing?.index === index && editing?.side === side;
-                                            const value = side === 'front' ? card.front : card.back;
-                                            const labelKey = side === 'front' ? 'modals.front' : 'modals.back';
-                                            const currentImage = side === 'front' ? card.frontImage : card.backImage;
-                                            return (
-                                                <div key={side} className="ai-card-field" style={{ position: 'relative', marginTop: side === 'back' ? '0.5rem' : 0 }}>
-                                                    {isEditing ? (
-                                                        <Input
-                                                            label={t(labelKey)}
-                                                            multiline
-                                                            autoFocus
-                                                            value={value}
-                                                            onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => handleEditCard(index, side, e.target.value)}
-                                                            onBlur={() => setEditing(null)}
-                                                            rows={4}
-                                                        />
-                                                    ) : (
-                                                        <>
-                                                            <label className="ai-card-field-label">{t(labelKey)}</label>
-                                                            <div
-                                                                className="ai-card-field-preview"
-                                                                data-card-format={card.format ?? undefined}
-                                                                role="textbox"
-                                                                tabIndex={0}
-                                                                onClick={() => setEditing({ index, side })}
-                                                                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setEditing({ index, side }); } }}
-                                                                dangerouslySetInnerHTML={{ __html: sanitize(value || '') }}
-                                                            />
-                                                        </>
-                                                    )}
-                                                    <div style={{ position: 'absolute', right: 10, top: 32 }}>
-                                                        <ImageUpload
-                                                            userId={userId}
-                                                            onUpload={(url: string) => handleImageUpdate(index, side, url)}
-                                                            currentImage={currentImage}
-                                                            onRemove={() => handleImageUpdate(index, side, null)}
-                                                            label={t('ai.add_image')}
-                                                        />
-                                                    </div>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                    <div className="ai-card-actions">
-                                        <Button
-                                            variant="primary"
-                                            size="sm"
-                                            className={!selectedDeckId ? 'disabled-with-tooltip' : ''}
-                                            onClick={() => handleAddCard(index)}
-                                            disabled={!selectedDeckId || isAdding}
-                                            title={!selectedDeckId ? t('modals.select_deck_tooltip') : t('modals.add_to_deck_tooltip')}
-                                            isLoading={isAdding}
-                                            icon={!isAdding && <Plus size={14} />}
-                                        >
-                                            {t('ai.action_add')}
-                                        </Button>
-                                        <Button
-                                            variant="secondary"
-                                            size="sm"
-                                            onClick={async () => {
-                                                await saveDraft.mutateAsync({ front: card.front, back: card.back, source: contextSummary ?? undefined });
-                                                setCards(prev => prev.filter((_, i) => i !== index));
-                                            }}
-                                            disabled={draftsFull || saveDraft.isPending}
-                                            title={draftsFull ? t('ai.draft_full', { count: drafts.length, limit: DRAFT_LIMIT }) : t('ai.save_draft')}
-                                            icon={<Inbox size={14} />}
-                                        >
-                                            {t('ai.action_draft')}
-                                        </Button>
-                                        <Button
-                                            variant="danger"
-                                            size="sm"
-                                            onClick={() => handleRemoveCard(index)}
-                                            title={t('modals.remove_tooltip')}
-                                            icon={<X size={14} />}
-                                        >
-                                            {t('ai.action_delete')}
-                                        </Button>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
+                    <div className="ai-empty-state__actions">
+                        {generateMoreButton}
+                        <Button
+                            variant="secondary"
+                            onClick={onComplete}
+                            icon={<Inbox size={16} />}
+                        >
+                            {t('ai.start_new')}
+                        </Button>
                     </div>
-                )
-            }
-
-
-            {
-                showDeckEditor && (
-                    <DeckEditor
-                        userId={userId}
-                        onClose={() => setShowDeckEditor(false)}
-                        onSuccess={(newDeck) => {
-                            setSelectedDeckId(newDeck.id);
-                            setShowDeckEditor(false);
-                        }}
-                    />
-                )
-            }
-        </div >
-    );
-}
-
-// ── Progress bar ─────────────────────────────────────────────────────────────
-// Shows a determinate bar driven by `ai-progress` events. When no event has
-// arrived yet (cold start) or when the legacy non-streaming generator is in
-// use, falls back to an indeterminate animated bar with a generic label.
-
-const PHASE_LABELS: Record<AIProgress['phase'], string> = {
-    chunking:   'Analyzing your document…',
-    generating: 'Generating cards',
-    refining:   'Refining cards…',
-    done:       'Finishing up…',
-};
-
-function GenerationProgressBar({ progress }: { progress: AIProgress | null }) {
-    if (!progress) {
-        return (
-            <div className="ai-progress" aria-live="polite">
-                <div className="ai-progress__label">Working on it…</div>
-                <div className="ai-progress__track">
-                    <div className="ai-progress__fill ai-progress__fill--indeterminate" />
                 </div>
-            </div>
-        );
-    }
+            )}
 
-    const pct = progress.total > 0
-        ? Math.min(100, Math.round((progress.current / progress.total) * 100))
-        : 0;
-
-    return (
-        <div className="ai-progress" aria-live="polite">
-            <div className="ai-progress__label">
-                {PHASE_LABELS[progress.phase]}
-            </div>
-            <div className="ai-progress__track">
-                <div className="ai-progress__fill" style={{ width: `${pct}%` }} />
-            </div>
+            {showDeckEditor && (
+                <DeckEditor
+                    userId={userId}
+                    onClose={() => setShowDeckEditor(false)}
+                    onSuccess={(newDeck) => {
+                        setSelectedDeckId(newDeck.id);
+                        setShowDeckEditor(false);
+                    }}
+                />
+            )}
         </div>
     );
 }

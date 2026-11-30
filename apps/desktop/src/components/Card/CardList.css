@@ -176,3 +176,109 @@
     color: var(--slate);
     flex-shrink: 0;
 }
+
+/* ── Triage: filters, selection, bulk actions, badges (SEKEL-162) ── */
+.card-triage-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.75rem;
+}
+
+.card-triage-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+}
+
+.card-triage-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.3rem 0.7rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--muted);
+    font-size: 0.8125rem;
+    cursor: pointer;
+}
+
+.card-triage-filter:hover {
+    color: var(--text, var(--paper));
+}
+
+.card-triage-filter.is-active {
+    border-color: var(--teal, var(--primary));
+    color: var(--teal, var(--primary));
+    background: var(--teal-tint, transparent);
+}
+
+.card-triage-filter__count {
+    font-variant-numeric: tabular-nums;
+    opacity: 0.75;
+}
+
+.card-bulk-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    min-height: 2.25rem;
+    margin-bottom: 0.75rem;
+    padding: 0.25rem 0.75rem;
+    border-radius: var(--radius);
+    border: 1px dashed transparent;
+}
+
+.card-bulk-bar.is-active {
+    border-color: var(--border);
+    background: var(--bg);
+}
+
+.card-bulk-bar__select {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.8125rem;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.card-bulk-bar__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+}
+
+.card-item-select {
+    display: flex;
+    align-items: center;
+    padding-left: 0.875rem;
+    cursor: pointer;
+}
+
+.card-item-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.card-item-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    padding: 0.75rem 2rem 0;
+}
+
+.card-item.is-suspended .card-item-content {
+    opacity: 0.55;
+}
+
+.card-item.is-selected {
+    border-color: var(--teal, var(--primary));
+}

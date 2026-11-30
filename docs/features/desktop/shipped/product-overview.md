@@ -33,21 +33,22 @@ packages/components/ — Shared UI kit
 ## All Features
 
 ### Study
-- FSRS-5 spaced repetition with 4 ratings (Again / Hard / Good / Easy)
-- SM-2 algorithm available as an alternative, toggled per deck
+- FSRS-5 spaced repetition with 4 ratings (Again / Hard / Good / Easy) on every deck, scheduled for a 90% recall target
+- Keyboard: Space reveals the answer; by default a second Space grades Good (Anki parity, can be turned off in Settings → Study); 1–4 grade, U undoes
 - Session modes: **Auto** (system-ranked by yield), **Mixed** (standard order with yield badge), **Triage** (highest urgency first, 2.5× multiplier)
-- Optional timer with configurable max seconds and auto-advance on timeout
+- Optional timer with configurable max seconds and auto-flip on timeout (reveals the answer; never grades for you)
 - Yield badge on each card showing Low / Med / High / Exam-Critical exam relevance
 - Urgency chip showing T-minus tier as exam date approaches (T-365, T-180, T-90, T-30, T-14, T-7)
-- Post-session analytics: cards reviewed, ratings distribution, retention rate, time spent
+- Post-session analytics: cards reviewed, ratings distribution, session accuracy (share not rated Again; not long-term retention), time spent
 
 ### AI Card Generation
-- Upload **PDF, DOCX, PPTX, XLSX/CSV, TXT, Markdown, images**, or paste a **YouTube URL**
+- Upload **PDF, DOCX, PPTX, XLSX/CSV, TXT, Markdown**, or paste a **YouTube URL** (images are not a document source here; make cards from an image with **Visual Cards** / image occlusion)
 - 4-stage pipeline: chunk text → generate cards → evaluate quality → backfill if below target count
 - Card types: **Basic** (Q&A), **Cloze** (fill-in-the-blank), **Reversed**
-- Customizable card count, difficulty (essential / detailed), output language, free-text instructions
+- Customizable card count (default **20 per batch**, max 100, with **Generate more**), difficulty (essential / detailed), output language, free-text instructions
 - YouTube guardrails: 2-hour max duration, 50K character transcript cap
-- Generated cards go to the **Drafts** tray for review before being added to a deck
+- Generated cards are saved as **Drafts** and reviewed before being added to a deck: batch accept / reject, keyboard flow, quality flags (long answer, list, duplicate, answer leak, not found in source), split-into-cloze
+- **Source-linked cards**: each AI card keeps its document name and the source excerpt it came from; the study session shows it after reveal (**O**)
 
 ### Image Occlusion
 - Upload any image and draw **rectangles, ellipses, or polygons** over areas to memorize
@@ -128,7 +129,7 @@ v1.8.0
 
 1. **Local-first by design** — all flashcard data stays on the user's machine. No cloud sync for cards means the app works fully offline and users own their data completely.
 
-2. **FSRS-5 over SM-2 by default** — FSRS is the state of the art in spaced repetition research. SM-2 is retained as a per-deck option for users migrating from Anki who prefer the familiar algorithm.
+2. **FSRS-5 for every deck** — FSRS is the state of the art in spaced repetition research. There is no SM-2 mode: an earlier per-deck "SM-2" toggle only showed a single Next button that rated every card Good through FSRS, so it was removed in SEKEL-159 and those decks were converted to FSRS (card state kept).
 
 3. **Drafts as quality gate** — AI-generated cards go to a pending tray rather than directly into decks. This preserves user trust: the AI assists but doesn't automatically change the study library.
 

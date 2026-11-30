@@ -10,6 +10,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 >
 > **Format guideline (read me, this matters).** Until every user has installed v1.0.9 or later, the auto-update modal in their installed version uses the old `parseBullets()` renderer — it splits on newlines and treats each non-empty line as a `<li>` without parsing markdown. Anything fancier than a flat list shows `###` and `**` markers literally to those users. Write each release as a **flat bullet list with a bold lead-in**, no Keep-a-Changelog `### Added/Changed/Fixed` subheadings, no nested lists. Example: `- **Cleaner update notifications.** When a new version is ready…`. Old modals show `**Cleaner update notifications.** When a new version is ready…` (stray asterisks but readable); new modals render the bold properly. See `docs/features/desktop/in-progress/update-notes-format.md` for the full background.
 
+## [2.1.0] - 2026-11-30
+
+- **Your memory is measured honestly now.** Every deck uses the four Again / Hard / Good / Easy buttons, so the scheduler learns what you actually forgot (the old one-button "SM-2" option quietly marked every card as remembered). The timer no longer grades a card for you, and same-session scores are labelled "session accuracy" instead of "retention".
+- **Space grades Good after the answer is shown**, just like Anki. You can turn this off in Settings → Study.
+- **Start studying in one click.** The Dashboard and Study page share one "Review N cards · ~M min" button, plus a "Quick 5" session of your 20 most urgent cards for busy days.
+- **Every session ends with a recap**: what you reviewed, your weakest area, what's due tomorrow, and a one-click pass over the cards you missed.
+- **Fix bad cards without leaving the session.** Press E to edit, S to suspend, B to bury until tomorrow and F to flag, with Undo for each. Cards you keep forgetting are spotted and you're offered to rewrite, split or suspend them.
+- **Choose your memory target.** A slider in Settings → Study (80–95%) shows how many reviews a day each target costs. Statistics now compares your true retention with that target and shows a 30-day forecast that includes overdue cards.
+- **Scheduling that learns from you.** After about 400 reviews, Sekel can fit the FSRS scheduler to your own review history and shows how much better it predicts your recall.
+- **"Why?" after a miss.** When you press Again, ask for a hint, then a short explanation, then the passage your card came from. Explanations say clearly when they go beyond your own material.
+- **New question bank.** Generate exam-style multiple-choice questions from your documents and practise them in Tutor mode (instant explanations), Timed mode or as a Pretest before you study. A missed question can become a card in one click.
+- **AI cards you can trust.** Generated cards show where they came from (press O while studying), get flagged when they're too long, duplicated or not found in your source, and wait for your review in a faster drafts screen with batch accept.
+- **Press Ctrl+K (⌘K on Mac) for a command palette** that opens any page, deck, setting or card. Press ? for every keyboard shortcut.
+- **Gentler streaks and reminders.** Streak freezes cover the odd missed day, a week view shows your progress, and Sekel never shows you a lost streak. Reminders vary their wording, pause during study and send fewer if you're ignoring them.
+- **Focus tools.** Set a goal for today's session, get an optional break reminder every 25 minutes of active study, and press Z for distraction-free full-screen focus mode.
+- **Sure or unsure?** Optionally tell Sekel how confident you are before revealing an answer. Confident mistakes get a closer look and a quick re-check, and Statistics shows how well your confidence matches your recall.
+- **A friendlier start.** New users pick when and where they'll study, get a 3-step tour, and can start right away from a sample deck, an Anki import or their own documents.
+- **Cloud sync between your computers.** Your decks, cards and reviews sync across devices. A quiet indicator in the sidebar shows whether you're synced, offline or need to retry. This is turning on gradually.
+- **Fully translated** into German, Spanish, French and Chinese, including the Dashboard.
+- **More reliable studying.** Learning cards now graduate properly, Undo really removes the last review, a session can't double-count a rating, countdowns follow your local calendar day, and Anki imports keep their correct schedule.
+- **Security improvements.** AI features now run through Sekel's servers, so no keys ship inside the app. Sign-in links are harder to hijack, file imports are confined to safe locations, and two people sharing a computer no longer see each other's data.
+
 ## [2.0.0] - 2026-07-11
 
 - **Your study plan's numbers now reflect reality.** Coverage, weekly workload, days-until-exam, and peak study time update as things change — move your exam date and the plan updates on its own, no rebuilding needed. Projected workload also eases off over time instead of climbing to unrealistic numbers.

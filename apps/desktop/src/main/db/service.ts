@@ -2,6 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { getDb } from './index';
 import { logDeckDeletion, logNoteDeletion, logAllNotesInDeckDeletion, logAllDecksDeletion } from '../backup/deletionLog';
 import { getRetrievability } from '../../lib/fsrs';
+import { computeRetentionByMaturity, type RetentionReviewRow } from '../../lib/retentionStats';
+import { daysUntilExamLocal } from '../../lib/planMath';
+import { localDateKey, localWeekKey } from '../../lib/localDate';
+import { prunePlanDeckScopes } from './planDeckScope';
+import { CARD_AVAILABLE } from './cardTriage';
 import type {
     Deck, DeckInsert, DeckUpdate,
     Note, NoteInsert, NoteUpdate,
@@ -19,6 +24,7 @@ import type { DeckStats, TodaySummary, CardCountsByMaturity, RetentionByMaturity
 import type { MissedSystemBreakdown, MissedTopicRow, MissedCardStats, MissRateTrendPoint, DateRangeDays } from '@sekel/db';
 import type { CardWithNote } from '@sekel/db';
 import type { InsertReviewParams, ReviewDayCount } from '@sekel/db';
+import type { PlanNewScope } from '../../lib/types';
 
 // ── JSON helpers ──────────────────────────────────────────────────────────────
 
@@ -82,8 +88,22 @@ export function createDeck(deck: DeckInsert): Deck {
     getDb().prepare(`
         INSERT INTO decks (id, user_id, name, description, algorithm, parent_id, anki_id, anki_meta, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, deck.user_id, deck.name, deck.description ?? null, deck.algorithm ?? 'fsrs', deck.parent_id ?? null, deck.anki_id ?? null, deck.anki_meta ?? null, now, now);
+    `).run(id, deck.user_id, deck.name, deck.description ?? null, 'fsrs', deck.parent_id ?? null, deck.anki_id ?? null, deck.anki_meta ?? null, now, now);
     return fetchDeck(id)!;
+}
+
+/**
+ * Whether this user had a deck converted from the retired SM-2 mode to FSRS
+ * and hasn't acknowledged the one-time notice yet (set by the SEKEL-159
+ * migration).
+ */
+export function fetchFsrsGradingNotice(userId: string): boolean {
+    const row = getDb().prepare('SELECT 1 FROM sync_metadata WHERE key = ?').get(`fsrs_grading_notice:${userId}`);
+    return row != null;
+}
+
+export function clearFsrsGradingNotice(userId: string): void {
+    getDb().prepare('DELETE FROM sync_metadata WHERE key = ?').run(`fsrs_grading_notice:${userId}`);
 }
 
 export function updateDeck(id: string, updates: DeckUpdate): Deck {
@@ -93,7 +113,9 @@ export function updateDeck(id: string, updates: DeckUpdate): Deck {
 
     if (updates.name !== undefined) { sets.push('name = ?'); values.push(updates.name); }
     if (updates.description !== undefined) { sets.push('description = ?'); values.push(updates.description); }
-    if (updates.algorithm !== undefined) { sets.push('algorithm = ?'); values.push(updates.algorithm); }
+    // Every deck is scheduled by FSRS (SEKEL-159 retired the fake SM-2 mode);
+    // a legacy 'sm2' value is normalised rather than stored.
+    if (updates.algorithm !== undefined) { sets.push('algorithm = ?'); values.push('fsrs'); }
     if (updates.parent_id !== undefined) { sets.push('parent_id = ?'); values.push(updates.parent_id); }
     if (updates.anki_id !== undefined) { sets.push('anki_id = ?'); values.push(updates.anki_id); }
 
@@ -103,32 +125,15 @@ export function updateDeck(id: string, updates: DeckUpdate): Deck {
 }
 
 /**
- * Prune deleted deck UUIDs from every plan's deck_filter JSON column.
+ * Prune deleted deck UUIDs from every plan's deck_filter JSON column, archiving
+ * an active plan whose last scoped deck was deleted (see prunePlanDeckScopes).
  * Must run inside the same transaction as the deck DELETE so plans never
  * observe a stale filter pointing at a missing deck. Caller passes the open db.
  */
 function prunePlanDeckFilters(db: ReturnType<typeof getDb>, removedDeckIds: string[]): void {
     if (removedDeckIds.length === 0) return;
     const removed = new Set(removedDeckIds);
-    const rows = db.prepare(
-        `SELECT id, deck_filter FROM plans WHERE deck_filter IS NOT NULL`
-    ).all() as { id: string; deck_filter: string }[];
-
-    const update = db.prepare(
-        `UPDATE plans SET deck_filter = ?, updated_at = ? WHERE id = ?`
-    );
-    const now = new Date().toISOString();
-
-    for (const row of rows) {
-        let filter: string[];
-        try { filter = JSON.parse(row.deck_filter) as string[]; }
-        catch { continue; }
-        if (!Array.isArray(filter)) continue;
-        const pruned = filter.filter(id => !removed.has(id));
-        if (pruned.length !== filter.length) {
-            update.run(JSON.stringify(pruned), now, row.id);
-        }
-    }
+    prunePlanDeckScopes(db, id => !removed.has(id));
 }
 
 export function deleteDeck(id: string): void {
@@ -225,6 +230,15 @@ function countStudiedToday(deckId: string, userId: string): { newStudied: number
  * countStudiedToday). Mirrors getPlanProgress.studiedToday so the study cap and the
  * plan's progress card reconcile.
  */
+/**
+ * New cards already studied today that count against `deckId`'s new-card cap:
+ * the whole plan pool when a plan governs the deck, else just this deck.
+ */
+function newStudiedTodayForCap(deckId: string, userId: string, planScope?: PlanNewScope): number {
+    if (planScope) return countNewStudiedTodayAcrossScope(userId, resolveScopeDeckIds(userId, planScope.deckIds));
+    return countStudiedToday(deckId, userId).newStudied;
+}
+
 function countNewStudiedTodayAcrossScope(userId: string, deckIds: string[]): number {
     if (deckIds.length === 0) return 0;
     const ph = deckIds.map(() => '?').join(',');
@@ -240,13 +254,16 @@ export function fetchDeckStats(
     userId?: string,
     dailyNewLimit?: number,
     dailyReviewLimit?: number,
+    planScope?: PlanNewScope,
 ): DeckStats {
     const now = new Date().toISOString();
     const db = getDb();
 
-    type StatRow = { state: string; due: string };
+    // Suspended / buried cards (SEKEL-162) count toward the deck's total but
+    // never as new, learning or due.
+    type StatRow = { state: string; due: string; available: number; suspended: number; is_leech: number };
     const cards = db.prepare(`
-        SELECT c.state, c.due
+        SELECT c.state, c.due, ${CARD_AVAILABLE} AS available, c.suspended, c.is_leech
         FROM cards c
         JOIN notes n ON c.note_id = n.id
         WHERE n.deck_id = ?
@@ -255,7 +272,13 @@ export function fetchDeckStats(
     let newTotal = 0;
     let learningCount = 0;
     let reviewCount = 0;
+    let suspendedCount = 0;
+    let buriedCount = 0;
+    let leechCount = 0;
     for (const card of cards) {
+        if (card.is_leech) leechCount++;
+        if (card.suspended) { suspendedCount++; continue; }
+        if (!card.available) { buriedCount++; continue; }
         if (card.state === 'new') newTotal++;
         else if (card.state === 'learning' || card.state === 'relearning') learningCount++;
         else if (card.state === 'review' && card.due <= now) reviewCount++;
@@ -266,11 +289,15 @@ export function fetchDeckStats(
     let newCount = newTotal;
     if (userId && dailyNewLimit != null && dailyReviewLimit != null) {
         const studied = countStudiedToday(deckId, userId);
-        newCount = Math.min(newTotal, Math.max(0, dailyNewLimit - studied.newStudied));
+        const newStudied = planScope ? newStudiedTodayForCap(deckId, userId, planScope) : studied.newStudied;
+        newCount = Math.min(newTotal, Math.max(0, dailyNewLimit - newStudied));
         reviewCount = Math.min(reviewCount, Math.max(0, dailyReviewLimit - studied.reviewStudied));
     }
 
-    return { deckId, newCount, newTotal, learningCount, reviewCount, totalCount: cards.length };
+    return {
+        deckId, newCount, newTotal, learningCount, reviewCount, totalCount: cards.length,
+        suspendedCount, buriedCount, leechCount,
+    };
 }
 
 export function fetchAllDueCardsCount(
@@ -291,6 +318,7 @@ export function fetchAllDueCardsCount(
             WHERE d.user_id = ?
               AND (c.state IN ('new', 'learning', 'relearning')
                    OR (c.state = 'review' AND c.due <= ?))
+              AND ${CARD_AVAILABLE}
         `).get(userId, now) as { cnt: number };
         return row.cnt;
     }
@@ -305,6 +333,7 @@ export function fetchAllDueCardsCount(
         WHERE d.user_id = ?
           AND (c.state IN ('new', 'learning', 'relearning')
                OR (c.state = 'review' AND c.due <= ?))
+          AND ${CARD_AVAILABLE}
         GROUP BY n.deck_id, c.state
     `).all(userId, now) as DeckCategoryRow[];
 
@@ -505,31 +534,37 @@ export function fetchCardCountsByMaturity(userId: string, deckId?: string): Card
     };
 }
 
+/**
+ * True retention by maturity (last `days` days), counted the Anki way through
+ * lib/retentionStats — the same implementation the true-retention-vs-target
+ * card uses (SEKEL-163): review-state cards only, first review per card per
+ * local day, pass = anything but Again.
+ */
 export function fetchRetentionByMaturity(userId: string, days = 30): RetentionByMaturity {
     const since = new Date();
     since.setDate(since.getDate() - days);
 
-    type Row = { rating: string; scheduled_days: number };
+    // Young / mature is the interval going INTO the review (the previous
+    // review's scheduled_days): a failed review sets scheduled_days to 0, and
+    // splitting on that moved every mature lapse into "young".
+    const sinceIso = since.toISOString();
     const rows = getDb().prepare(`
-        SELECT r.rating, r.scheduled_days
-        FROM reviews r
-        WHERE r.user_id = ? AND r.review_time >= ? AND r.state_before = 'review'
-    `).all(userId, since.toISOString()) as Row[];
+        WITH card_reviews AS (
+            SELECT r.card_id, r.review_time, r.rating, r.state_before, r.scheduled_days,
+                   LAG(r.scheduled_days) OVER (PARTITION BY r.card_id ORDER BY r.review_time) AS prev_ivl
+            FROM reviews r
+            WHERE r.user_id = ? AND r.card_id IN (
+                SELECT card_id FROM reviews
+                WHERE user_id = ? AND review_time >= ? AND state_before = 'review'
+            )
+        )
+        SELECT card_id, review_time, rating, state_before,
+               COALESCE(prev_ivl, scheduled_days) AS interval_days
+        FROM card_reviews
+        WHERE review_time >= ? AND state_before = 'review'
+    `).all(userId, userId, sinceIso, sinceIso) as RetentionReviewRow[];
 
-    const young = rows.filter(r => r.scheduled_days < 21);
-    const mature = rows.filter(r => r.scheduled_days >= 21);
-
-    const calcRetention = (list: Row[]): number | null => {
-        if (list.length === 0) return null;
-        const pass = list.filter(r => r.rating !== 'again').length;
-        return Math.round((pass / list.length) * 100);
-    };
-
-    return {
-        youngRetention: calcRetention(young),
-        matureRetention: calcRetention(mature),
-        overallRetention: calcRetention(rows),
-    };
+    return computeRetentionByMaturity(rows);
 }
 
 // ── Cards ─────────────────────────────────────────────────────────────────────
@@ -581,6 +616,11 @@ export function buildCardWithNote(row: CardWithNoteRow): CardWithNote {
         reps: row.reps as number,
         lapses: row.lapses as number,
         last_review: row.last_review as string | null,
+        learning_steps: (row.learning_steps as number | null | undefined) ?? 0,
+        suspended: (row.suspended as number | null | undefined) ?? 0,
+        buried_until: (row.buried_until as string | null | undefined) ?? null,
+        flag: (row.flag as number | null | undefined) ?? 0,
+        is_leech: (row.is_leech as number | null | undefined) ?? 0,
         created_at: row.created_at as string,
         updated_at: row.updated_at as string,
         note,
@@ -592,7 +632,8 @@ export const CARD_WITH_NOTE_SQL = `
         c.id, c.user_id, c.note_id, c.template_index,
         c.state, c.due, c.stability, c.difficulty,
         c.elapsed_days, c.scheduled_days, c.reps, c.lapses,
-        c.last_review, c.created_at, c.updated_at,
+        c.last_review, c.learning_steps, c.created_at, c.updated_at,
+        c.suspended, c.buried_until, c.flag, c.is_leech,
         c.anki_meta    AS card_anki_meta,
         n.id       AS note_id,
         n.deck_id  AS deck_id,
@@ -622,6 +663,7 @@ export function fetchDueCards(
     dailyNewLimit?: number,
     dailyReviewLimit?: number,
     examKey = 'step1',
+    planScope?: PlanNewScope,
 ): CardWithNote[] {
     const now = new Date().toISOString();
     const db = getDb();
@@ -633,19 +675,21 @@ export function fetchDueCards(
             WHERE n.deck_id = ?
               AND (c.state IN ('new', 'learning', 'relearning')
                    OR (c.state = 'review' AND c.due <= ?))
+              AND ${CARD_AVAILABLE}
             ORDER BY c.due ASC
         `).all(deckId, now) as CardWithNoteRow[];
         return rows.map(buildCardWithNote);
     }
 
     const studied = countStudiedToday(deckId, userId);
-    const remainingNew = Math.max(0, dailyNewLimit - studied.newStudied);
+    const newStudied = planScope ? newStudiedTodayForCap(deckId, userId, planScope) : studied.newStudied;
+    const remainingNew = Math.max(0, dailyNewLimit - newStudied);
     const remainingReview = Math.max(0, dailyReviewLimit - studied.reviewStudied);
 
     // Learning/relearning: always shown (no limit), ordered by due date
     const learningRows = db.prepare(`
         ${CARD_WITH_NOTE_SQL}
-        WHERE n.deck_id = ? AND c.state IN ('learning', 'relearning')
+        WHERE n.deck_id = ? AND c.state IN ('learning', 'relearning') AND ${CARD_AVAILABLE}
         ORDER BY c.due ASC
     `).all(deckId) as CardWithNoteRow[];
 
@@ -668,13 +712,15 @@ export function fetchDueCards(
                 c.id, c.user_id, c.note_id, c.template_index,
                 c.state, c.due, c.stability, c.difficulty,
                 c.elapsed_days, c.scheduled_days, c.reps, c.lapses,
-                c.last_review, c.created_at, c.updated_at,
+                c.last_review, c.learning_steps, c.created_at, c.updated_at,
+        c.suspended, c.buried_until, c.flag, c.is_leech,
                 c.anki_meta    AS card_anki_meta,
                 n.id       AS note_id,
                 n.deck_id  AS deck_id,
                 n.note_type_id,
                 n.fields   AS note_fields,
                 n.tags     AS note_tags,
+                n.format   AS note_format,
                 n.anki_meta AS note_anki_meta,
                 n.created_at AS note_created_at,
                 n.updated_at AS note_updated_at,
@@ -690,7 +736,7 @@ export function fetchDueCards(
             JOIN notes n  ON c.note_id = n.id
             JOIN note_types nt ON n.note_type_id = nt.id
             LEFT JOIN yield_proxy yp ON yp.card_id = c.id
-            WHERE n.deck_id = ? AND c.state = 'new'
+            WHERE n.deck_id = ? AND c.state = 'new' AND ${CARD_AVAILABLE}
             ORDER BY
                 CASE WHEN yp.proxy IS NULL THEN 1 ELSE 0 END ASC,
                 yp.proxy DESC,
@@ -703,7 +749,7 @@ export function fetchDueCards(
     const reviewRows = remainingReview > 0
         ? db.prepare(`
             ${CARD_WITH_NOTE_SQL}
-            WHERE n.deck_id = ? AND c.state = 'review' AND c.due <= ?
+            WHERE n.deck_id = ? AND c.state = 'review' AND c.due <= ? AND ${CARD_AVAILABLE}
             ORDER BY c.due ASC
             LIMIT ?
         `).all(deckId, now, remainingReview) as CardWithNoteRow[]
@@ -741,6 +787,7 @@ export function fetchDueCardsFocused(
             WHERE n.deck_id = ?
               AND (c.state IN ('new', 'learning', 'relearning')
                    OR (c.state = 'review' AND c.due <= ?))
+              AND ${CARD_AVAILABLE}
               AND ${systemFilter}
             ORDER BY c.due ASC
         `).all(deckId, now, examKey, ...systemKeys) as CardWithNoteRow[];
@@ -753,7 +800,7 @@ export function fetchDueCardsFocused(
 
     const learningRows = db.prepare(`
         ${CARD_WITH_NOTE_SQL}
-        WHERE n.deck_id = ? AND c.state IN ('learning', 'relearning')
+        WHERE n.deck_id = ? AND c.state IN ('learning', 'relearning') AND ${CARD_AVAILABLE}
           AND ${systemFilter}
         ORDER BY c.due ASC
     `).all(deckId, examKey, ...systemKeys) as CardWithNoteRow[];
@@ -776,13 +823,15 @@ export function fetchDueCardsFocused(
                 c.id, c.user_id, c.note_id, c.template_index,
                 c.state, c.due, c.stability, c.difficulty,
                 c.elapsed_days, c.scheduled_days, c.reps, c.lapses,
-                c.last_review, c.created_at, c.updated_at,
+                c.last_review, c.learning_steps, c.created_at, c.updated_at,
+        c.suspended, c.buried_until, c.flag, c.is_leech,
                 c.anki_meta    AS card_anki_meta,
                 n.id       AS note_id,
                 n.deck_id  AS deck_id,
                 n.note_type_id,
                 n.fields   AS note_fields,
                 n.tags     AS note_tags,
+                n.format   AS note_format,
                 n.anki_meta AS note_anki_meta,
                 n.created_at AS note_created_at,
                 n.updated_at AS note_updated_at,
@@ -798,7 +847,7 @@ export function fetchDueCardsFocused(
             JOIN notes n  ON c.note_id = n.id
             JOIN note_types nt ON n.note_type_id = nt.id
             LEFT JOIN yield_proxy yp ON yp.card_id = c.id
-            WHERE n.deck_id = ? AND c.state = 'new'
+            WHERE n.deck_id = ? AND c.state = 'new' AND ${CARD_AVAILABLE}
               AND ${systemFilter}
             ORDER BY
                 CASE WHEN yp.proxy IS NULL THEN 1 ELSE 0 END ASC,
@@ -811,7 +860,7 @@ export function fetchDueCardsFocused(
     const reviewRows = remainingReview > 0
         ? db.prepare(`
             ${CARD_WITH_NOTE_SQL}
-            WHERE n.deck_id = ? AND c.state = 'review' AND c.due <= ?
+            WHERE n.deck_id = ? AND c.state = 'review' AND c.due <= ? AND ${CARD_AVAILABLE}
               AND ${systemFilter}
             ORDER BY c.due ASC
             LIMIT ?
@@ -823,9 +872,13 @@ export function fetchDueCardsFocused(
 
 // ── Cross-deck study (SEKEL-137) ────────────────────────────────────────────
 
-/** Deck IDs owned by the user, narrowed to a scope set when one is supplied. */
+/**
+ * Deck IDs owned by the user, narrowed to a scope set when one is supplied.
+ * null = every owned deck; an EMPTY array is an empty scope (a plan whose scoped
+ * decks were all deleted) and stays empty rather than widening to every deck.
+ */
 function resolveScopeDeckIds(userId: string, deckIds: string[] | null): string[] {
-    if (deckIds && deckIds.length > 0) return deckIds;
+    if (deckIds) return deckIds;
     const rows = getDb().prepare('SELECT id FROM decks WHERE user_id = ?').all(userId) as { id: string }[];
     return rows.map(r => r.id);
 }
@@ -866,13 +919,15 @@ function fetchScopeNewCards(userId: string, deckIds: string[], examKey: string, 
             c.id, c.user_id, c.note_id, c.template_index,
             c.state, c.due, c.stability, c.difficulty,
             c.elapsed_days, c.scheduled_days, c.reps, c.lapses,
-            c.last_review, c.created_at, c.updated_at,
+            c.last_review, c.learning_steps, c.created_at, c.updated_at,
+        c.suspended, c.buried_until, c.flag, c.is_leech,
             c.anki_meta    AS card_anki_meta,
             n.id       AS note_id,
             n.deck_id  AS deck_id,
             n.note_type_id,
             n.fields   AS note_fields,
             n.tags     AS note_tags,
+            n.format   AS note_format,
             n.anki_meta AS note_anki_meta,
             n.created_at AS note_created_at,
             n.updated_at AS note_updated_at,
@@ -888,7 +943,7 @@ function fetchScopeNewCards(userId: string, deckIds: string[], examKey: string, 
         JOIN notes n  ON c.note_id = n.id
         JOIN note_types nt ON n.note_type_id = nt.id
         LEFT JOIN yield_proxy yp ON yp.card_id = c.id
-        WHERE n.deck_id IN (${ph}) AND c.state = 'new' AND c.user_id = ?
+        WHERE n.deck_id IN (${ph}) AND c.state = 'new' AND c.user_id = ? AND ${CARD_AVAILABLE}
         ORDER BY
             CASE WHEN yp.proxy IS NULL THEN 1 ELSE 0 END ASC,
             yp.proxy DESC,
@@ -955,13 +1010,57 @@ export function fetchDueCardsFocusedCrossDeck(
     return interleaveCrossDeckCards(pooled);
 }
 
+/**
+ * Specific cards (with their notes) by id, restricted to the user's own cards,
+ * in the order the ids were given. Backs the recap's "review your misses" pass
+ * (SEKEL-161), which needs the cards' CURRENT scheduling state — after the
+ * Again rating that made them misses. Unknown / foreign ids are dropped.
+ */
+export function fetchCardsByIds(userId: string, cardIds: string[]): CardWithNote[] {
+    const ids = Array.from(new Set(cardIds.filter((id) => typeof id === 'string' && id.length > 0))).slice(0, 500);
+    if (!userId || ids.length === 0) return [];
+    const ph = ids.map(() => '?').join(',');
+    const rows = getDb().prepare(`
+        ${CARD_WITH_NOTE_SQL}
+        WHERE c.id IN (${ph}) AND c.user_id = ? AND ${CARD_AVAILABLE}
+    `).all(...ids, userId) as CardWithNoteRow[];
+    const byId = new Map(rows.map((r) => [r.id as string, r]));
+    return ids.flatMap((id) => {
+        const row = byId.get(id);
+        return row ? [buildCardWithNote(row)] : [];
+    });
+}
+
+/**
+ * Already-introduced cards (learning / relearning / review) in a scope that come
+ * due inside [fromISO, toISO) — the recap's "due tomorrow" forecast. deckIds=null
+ * → every deck the user owns. New cards are excluded: how many of those a day
+ * introduces is the plan / daily-limit budget, not a schedule.
+ */
+export function countDueInWindow(userId: string, deckIds: string[] | null, fromISO: string, toISO: string): number {
+    const ids = resolveScopeDeckIds(userId, deckIds);
+    if (ids.length === 0) return 0;
+    const ph = ids.map(() => '?').join(',');
+    const row = getDb().prepare(`
+        SELECT COUNT(*) AS cnt
+        FROM cards c
+        JOIN notes n ON c.note_id = n.id
+        WHERE n.deck_id IN (${ph})
+          AND c.user_id = ?
+          AND c.state IN ('learning', 'relearning', 'review')
+          AND c.suspended = 0
+          AND c.due >= ? AND c.due < ?
+    `).get(...ids, userId, fromISO, toISO) as { cnt: number };
+    return row.cnt;
+}
+
 export function fetchAllCardsForStudy(deckId: string, limit?: number): CardWithNote[] {
     // "Review All" (mode=all) passes no limit → study every card in the deck, in
     // least-recently-reviewed-first order. A caller may still cap the sample by
     // passing an explicit limit.
     const stmt = getDb().prepare(`
         ${CARD_WITH_NOTE_SQL}
-        WHERE n.deck_id = ?
+        WHERE n.deck_id = ? AND ${CARD_AVAILABLE}
         ORDER BY c.last_review ASC NULLS FIRST
         ${typeof limit === 'number' ? 'LIMIT ?' : ''}
     `);
@@ -987,7 +1086,10 @@ export function updateCardAfterReview(cardId: string, updates: Partial<Card>): C
 
     const allowed: (keyof Card)[] = [
         'state', 'due', 'stability', 'difficulty',
-        'elapsed_days', 'scheduled_days', 'reps', 'lapses', 'last_review',
+        'elapsed_days', 'scheduled_days', 'reps', 'lapses', 'last_review', 'learning_steps',
+        // A grade that crosses the leech threshold marks the card (SEKEL-162);
+        // its Undo writes the old value back.
+        'is_leech',
     ];
     for (const key of allowed) {
         if (key in updates) {
@@ -1039,9 +1141,11 @@ export function createNote(note: NoteInsert): Note {
     const now = new Date().toISOString();
     const id = randomUUID();
     getDb().prepare(`
-        INSERT INTO notes (id, user_id, deck_id, note_type_id, fields, tags, format, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, note.user_id, note.deck_id, note.note_type_id, s(note.fields), s(note.tags), note.format ?? null, now, now);
+        INSERT INTO notes (id, user_id, deck_id, note_type_id, fields, tags, format,
+                           source_doc_name, source_ref, source_excerpt, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, note.user_id, note.deck_id, note.note_type_id, s(note.fields), s(note.tags), note.format ?? null,
+        note.source_doc_name ?? null, note.source_ref ?? null, note.source_excerpt ?? null, now, now);
     return fetchNoteById(id)!;
 }
 
@@ -1146,8 +1250,8 @@ export function insertReview(params: InsertReviewParams): Review {
             state_before, stability_before, difficulty_before,
             state_after, stability_after, difficulty_after,
             scheduled_days, session_id, deck_id, review_index,
-            interval_before, ease_factor_after, review_type, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            interval_before, ease_factor_after, review_type, confidence, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
         id, params.user_id, params.card_id, params.rating, now,
         params.review_duration_ms ?? null,
@@ -1155,9 +1259,47 @@ export function insertReview(params: InsertReviewParams): Review {
         params.state_after, params.stability_after, params.difficulty_after,
         params.scheduled_days, params.session_id, params.deck_id, params.review_index,
         params.interval_before ?? null, params.ease_factor_after ?? null, params.review_type ?? null,
+        params.confidence ?? null,
         now,
     );
     return getDb().prepare('SELECT * FROM reviews WHERE id = ?').get(id) as Review;
+}
+
+/**
+ * Removes a review row written moments ago — used by the study session's
+ * Undo so an undone rating doesn't linger in retention, lapse and plan stats.
+ * Scoped to the owner; returns whether a row was deleted.
+ */
+export function deleteReview(reviewId: string, userId: string): boolean {
+    const result = getDb().prepare('DELETE FROM reviews WHERE id = ? AND user_id = ?').run(reviewId, userId);
+    return result.changes > 0;
+}
+
+/**
+ * Records one rating atomically: the card's new schedule and its review row
+ * land together or not at all. Two separate writes could leave a rescheduled
+ * card with no review (crash or IPC failure in between), which skews stats
+ * and, once synced, every other device.
+ */
+export function recordReview(cardId: string, updates: Partial<Card>, review: InsertReviewParams): { card: Card; review: Review } {
+    if (review.card_id !== cardId) throw new Error('recordReview: review.card_id must match cardId');
+    return getDb().transaction(() => {
+        const card = updateCardAfterReview(cardId, updates);
+        if (!card) throw new Error(`recordReview: card ${cardId} not found`);
+        return { card, review: insertReview(review) };
+    })();
+}
+
+/**
+ * Reverts a rating atomically (study-session Undo): restores the card's
+ * pre-review schedule and removes the review row in one transaction.
+ */
+export function undoReview(cardId: string, revert: Partial<Card>, reviewId: string | null, userId: string): Card {
+    return getDb().transaction(() => {
+        const card = updateCardAfterReview(cardId, revert);
+        if (reviewId) deleteReview(reviewId, userId);
+        return card;
+    })();
 }
 
 export function fetchUserReviewHistory(userId: string, days = 365): ReviewDayCount[] {
@@ -1186,9 +1328,9 @@ export function createDeckSession(userId: string, deckId: string): DeckSession {
     const now = new Date().toISOString();
     const id = randomUUID();
     getDb().prepare(`
-        INSERT INTO deck_sessions (id, user_id, deck_id, status, started_at, completed_at, created_at)
-        VALUES (?, ?, ?, 'in_progress', ?, NULL, ?)
-    `).run(id, userId, deckId, now, now);
+        INSERT INTO deck_sessions (id, user_id, deck_id, status, started_at, completed_at, created_at, updated_at)
+        VALUES (?, ?, ?, 'in_progress', ?, NULL, ?, ?)
+    `).run(id, userId, deckId, now, now, now);
     return getDb().prepare('SELECT * FROM deck_sessions WHERE id = ?').get(id) as DeckSession;
 }
 
@@ -1209,12 +1351,12 @@ export function createStudySession(
     const id = randomUUID();
     getDb().prepare(`
         INSERT INTO deck_sessions
-            (id, user_id, deck_id, status, kind, scope, system_keys, started_at, completed_at, created_at)
-        VALUES (?, ?, ?, 'in_progress', ?, ?, ?, ?, NULL, ?)
+            (id, user_id, deck_id, status, kind, scope, system_keys, started_at, completed_at, created_at, updated_at)
+        VALUES (?, ?, ?, 'in_progress', ?, ?, ?, ?, NULL, ?, ?)
     `).run(
         id, userId, representativeDeckId, kind, scope,
         systemKeys && systemKeys.length > 0 ? JSON.stringify(systemKeys) : null,
-        now, now,
+        now, now, now,
     );
     return getDb().prepare('SELECT * FROM deck_sessions WHERE id = ?').get(id) as DeckSession;
 }
@@ -1222,8 +1364,8 @@ export function createStudySession(
 export function completeDeckSession(sessionId: string): DeckSession {
     const now = new Date().toISOString();
     getDb().prepare(`
-        UPDATE deck_sessions SET status = 'completed', completed_at = ? WHERE id = ?
-    `).run(now, sessionId);
+        UPDATE deck_sessions SET status = 'completed', completed_at = ?, updated_at = ? WHERE id = ?
+    `).run(now, now, sessionId);
     return getDb().prepare('SELECT * FROM deck_sessions WHERE id = ?').get(sessionId) as DeckSession;
 }
 
@@ -1231,16 +1373,16 @@ export function abandonOpenSessions(userId: string): void {
     const now = new Date().toISOString();
     getDb().prepare(`
         UPDATE deck_sessions
-        SET status = 'abandoned', completed_at = ?
+        SET status = 'abandoned', completed_at = ?, updated_at = ?
         WHERE user_id = ? AND status = 'in_progress'
-    `).run(now, userId);
+    `).run(now, now, userId);
 }
 
 export function abandonAllOpenSessions(): void {
     const now = new Date().toISOString();
     getDb().prepare(`
-        UPDATE deck_sessions SET status = 'abandoned', completed_at = ? WHERE status = 'in_progress'
-    `).run(now);
+        UPDATE deck_sessions SET status = 'abandoned', completed_at = ?, updated_at = ? WHERE status = 'in_progress'
+    `).run(now, now);
 }
 
 export function fetchSessionAnalytics(sessionId: string): SessionAnalytics | null {
@@ -1458,11 +1600,14 @@ export function fetchDrafts(userId: string): DraftCard[] {
 
 export function saveDraft(userId: string, draft: DraftCardInsert): DraftCard {
     const now = new Date().toISOString();
-    const id = randomUUID();
+    const id = draft.id ?? randomUUID();
     getDb().prepare(`
-        INSERT INTO card_drafts (id, user_id, front, back, source, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-    `).run(id, userId, draft.front, draft.back, draft.source ?? null, now);
+        INSERT INTO card_drafts (id, user_id, front, back, source, format,
+                                 source_doc_name, source_ref, source_excerpt, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, userId, draft.front, draft.back, draft.source ?? null, draft.format ?? null,
+        draft.source_doc_name ?? null, draft.source_ref ?? null, draft.source_excerpt ?? null,
+        draft.created_at ?? now, now);
     return getDb().prepare('SELECT * FROM card_drafts WHERE id = ?').get(id) as DraftCard;
 }
 
@@ -1472,6 +1617,8 @@ export function updateDraft(id: string, updates: Partial<Pick<DraftCard, 'front'
     if (updates.front !== undefined) { sets.push('front = ?'); values.push(updates.front); }
     if (updates.back !== undefined) { sets.push('back = ?'); values.push(updates.back); }
     if (sets.length === 0) return getDb().prepare('SELECT * FROM card_drafts WHERE id = ?').get(id) as DraftCard;
+    sets.push('updated_at = ?');
+    values.push(new Date().toISOString());
     values.push(id);
     getDb().prepare(`UPDATE card_drafts SET ${sets.join(', ')} WHERE id = ?`).run(...values);
     return getDb().prepare('SELECT * FROM card_drafts WHERE id = ?').get(id) as DraftCard;
@@ -1854,34 +2001,36 @@ export function fetchMissRateTrend(userId: string, days: DateRangeDays): MissRat
     const dateFilter = sinceISO ? `AND review_time >= ?` : '';
     const params = sinceISO ? [userId, sinceISO] : [userId];
 
-    // Use daily buckets for bounded ranges, weekly for all-time
-    const dateBucket = days == null
-        ? `strftime('%Y-W%W', review_time)`
-        : `DATE(review_time)`;
-
-    type TrendRow = {
-        review_date: string;
-        total_reviews: number;
-        miss_count: number;
-    };
+    // Daily buckets for bounded ranges, weekly ('YYYY-Www', same numbering as
+    // strftime('%Y-W%W')) for all-time — both by the user's LOCAL calendar. Bucketed
+    // in JS because SQLite's DATE()/strftime() use UTC, which files a west-of-UTC
+    // user's evening reviews under the next day.
+    const bucketOf = days == null ? localWeekKey : localDateKey;
 
     const rows = db.prepare(`
-        SELECT ${dateBucket}                                          AS review_date,
-               COUNT(*)                                              AS total_reviews,
-               SUM(CASE WHEN rating = 'again' THEN 1 ELSE 0 END)    AS miss_count
+        SELECT review_time, rating
         FROM reviews
         WHERE user_id = ?
         ${dateFilter}
-        GROUP BY ${dateBucket}
-        ORDER BY review_date ASC
-    `).all(...params) as TrendRow[];
+    `).all(...params) as { review_time: string; rating: string }[];
 
-    return rows.map(r => ({
-        date: r.review_date,
-        totalReviews: r.total_reviews,
-        missCount: r.miss_count,
-        missRate: r.total_reviews > 0 ? (r.miss_count / r.total_reviews) * 100 : 0,
-    }));
+    const buckets = new Map<string, { total: number; misses: number }>();
+    for (const r of rows) {
+        const key = bucketOf(new Date(r.review_time));
+        const b = buckets.get(key) ?? { total: 0, misses: 0 };
+        b.total++;
+        if (r.rating === 'again') b.misses++;
+        buckets.set(key, b);
+    }
+
+    return [...buckets.entries()]
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([date, b]) => ({
+            date,
+            totalReviews: b.total,
+            missCount: b.misses,
+            missRate: b.total > 0 ? (b.misses / b.total) * 100 : 0,
+        }));
 }
 
 // ── SEKEL Intelligence ────────────────────────────────────────────────────────
@@ -1950,9 +2099,11 @@ export function getIntelligenceSummary(userId: string): IntelligenceSummary {
         LIMIT 1
     `).get(userId) as ExamRow | undefined;
 
+    // Whole LOCAL calendar days: 0 on exam day, negative once it has passed (the UI
+    // renders those as "exam day" / "exam passed" rather than a count).
     const SENTINEL = '9999-12-31';
     const daysUntilExam = examRow && examRow.exam_date !== SENTINEL
-        ? Math.max(0, Math.floor((new Date(examRow.exam_date).getTime() - Date.now()) / 86_400_000))
+        ? daysUntilExamLocal(examRow.exam_date)
         : null;
 
     if (!examRow) {
@@ -2014,6 +2165,7 @@ export function getIntelligenceSummary(userId: string): IntelligenceSummary {
               c.state IN ('new', 'learning', 'relearning')
               OR (c.state = 'review' AND c.due <= ?)
           )
+          AND ${CARD_AVAILABLE}
         GROUP BY cc.system_id
     `).all(examRow.exam_id, userId, now) as DueRow[];
 
@@ -2030,17 +2182,22 @@ export function getIntelligenceSummary(userId: string): IntelligenceSummary {
               c.state IN ('new', 'learning', 'relearning')
               OR (c.state = 'review' AND c.due <= ?)
           )
+          AND ${CARD_AVAILABLE}
     `).get(userId, now) as { cnt: number };
     const totalDueCount = totalDueRow.cnt;
 
-    // ── Check if any classifications exist ───────────────────────────
+    // ── Check if this user has any classifications ───────────────────
+    // Scoped to the user: another account on this machine classifying its
+    // cards must not unlock this user's Intelligence panel.
     const classifiedRow = db.prepare(`
-        SELECT COUNT(*) AS cnt
-        FROM card_classifications cc
-        JOIN blueprint_exams be ON be.id = cc.exam_id
-        WHERE be.exam_key = ?
-        LIMIT 1
-    `).get(examRow.exam_key) as { cnt: number };
+        SELECT EXISTS (
+            SELECT 1
+            FROM card_classifications cc
+            JOIN cards c ON c.id = cc.card_id
+            JOIN blueprint_exams be ON be.id = cc.exam_id
+            WHERE be.exam_key = ? AND c.user_id = ?
+        ) AS cnt
+    `).get(examRow.exam_key, userId) as { cnt: number };
     const hasClassifications = classifiedRow.cnt > 0;
 
     // ── Assemble systemBreakdown ─────────────────────────────────────
@@ -2098,6 +2255,7 @@ export function getIntelligenceSummary(userId: string): IntelligenceSummary {
                   c.state IN ('new', 'learning', 'relearning')
                   OR (c.state = 'review' AND c.due <= ?)
               )
+              AND ${CARD_AVAILABLE}
             GROUP BY n.deck_id
             ORDER BY cnt DESC
             LIMIT 1
@@ -2120,6 +2278,7 @@ export function getIntelligenceSummary(userId: string): IntelligenceSummary {
                   c.state IN ('new', 'learning', 'relearning')
                   OR (c.state = 'review' AND c.due <= ?)
               )
+              AND ${CARD_AVAILABLE}
         `).get(examRow.exam_id, ...weakSystemKeysArray, suggestedDeckId, now) as { cnt: number };
         prioritizedCardCount = prioritizedRow.cnt;
     }

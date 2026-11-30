@@ -1,5 +1,3 @@
-import type { CardWithNote } from '../../lib/queries';
-
 /**
  * What a study session is drawing from. The single-deck player (`StudySession`)
  * and the cross-deck player both feed the shared `StudyPlayer` engine via this
@@ -22,6 +20,3 @@ export function sourceKey(source: StudySource): string {
 export function isFocusedSource(source: StudySource): boolean {
     return source.systemKeys.length > 0;
 }
-
-/** Per-card algorithm resolver type — lets a cross-deck queue mix FSRS and SM-2 decks. */
-export type ResolveFsrs = (card: CardWithNote) => boolean;

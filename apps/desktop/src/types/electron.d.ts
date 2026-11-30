@@ -5,12 +5,20 @@ import type {
     Card, CardInsert, CardWithNote,
     Review,
     DeckSession, SessionAnalytics,
-    DraftCard, DraftCardInsert,
+    DraftCard, DraftCardInsert, NoteSource,
+    Question, QuestionInsert, QuestionAttempt, QuestionAttemptInsert,
     InsertReviewParams, ReviewDayCount,
     TodaySummary, CardCountsByMaturity, RetentionByMaturity,
     MissedSystemBreakdown, MissedCardStats, MissRateTrendPoint, DateRangeDays,
 } from '@sekel/db';
 import type { TimeTravelPreview, TimeTravelResult } from '../main/db/timeTravel';
+import type { PlanNewScope } from '../lib/types';
+import type { TrueRetentionSummary } from '../lib/retentionStats';
+import type { DueForecast } from '../main/db/retentionService';
+import type { WorkloadResult } from '../lib/workloadSim';
+import type { CalibrationSummary } from '../lib/confidence';
+
+export type { TrueRetentionSummary, DueForecast, WorkloadResult, CalibrationSummary };
 
 export type AnkiFormat = 'legacy2' | 'legacy1';
 
@@ -151,6 +159,8 @@ export interface GeneratedCard {
     /** Carries the source format so the persistence layer can store it on the
      *  note, and renderers can apply format-specific styling. */
     format?: CardFormat;
+    /** Id of the chunk the card was generated from (SEKEL-165 source links). */
+    chunkId?: number;
 }
 
 export interface GenerationResult {
@@ -181,6 +191,117 @@ export interface RegenerateCardPayload {
     difficulty?: 'essential' | 'detailed';
     language?: string;
     customInstructions?: string;
+}
+
+/** "Why?" after a miss (SEKEL-171). Main adds the note's stored source excerpt itself. */
+export interface ExplainCardPayload {
+    noteId: string;
+    /** The card's question as the learner saw it (plain text). */
+    question: string;
+    /** The correct answer (plain text). */
+    answer: string;
+    /** UI language; the explanation is written in it. */
+    locale: string;
+    /** Skip the local cache and ask again. */
+    regenerate?: boolean;
+}
+
+export interface CardExplanation {
+    hint: string;
+    explanation: string;
+    /** The source excerpt supports the answer (only ever true when the card has one). */
+    grounded: boolean;
+    unsupported_reason: string | null;
+    /** The card had a source excerpt, and the AI was told to stick to it. */
+    has_source: boolean;
+}
+
+export type ExplainErrorCode = 'offline' | 'sign_in' | 'daily_limit' | 'needs_update' | 'unavailable' | 'no_text' | 'error';
+
+export type ExplainCardOutcome =
+    | { ok: true; result: CardExplanation; cached: boolean }
+    | { ok: false; code: ExplainErrorCode };
+
+/** Question bank (SEKEL-172). */
+export interface GeneratedQuestion {
+    stem: string;
+    choices: string[];
+    correct_index: number;
+    explanation: string;
+    rationales: string[];
+    difficulty: 'easy' | 'medium' | 'hard';
+    chunk_id: number | null;
+    system: string | null;
+    concept: string | null;
+}
+
+export interface GenerateQuestionsPayload {
+    chunks: Array<{ id: number; text: string }>;
+    count: number;
+    locale: string;
+    depth?: 'essential' | 'detailed';
+    /** The primary exam: generated questions may be tagged with one of its systems. */
+    examKey?: string | null;
+    /** Stems already generated for this material ("Generate more"). */
+    avoid?: string[];
+}
+
+export type GenerateQuestionsOutcome =
+    | { ok: true; questions: GeneratedQuestion[]; dropped: number }
+    | { ok: false; code: ExplainErrorCode };
+
+export type QuestionPool = 'all' | 'unseen' | 'incorrect' | 'flagged';
+
+export interface BuildBlockOptions {
+    deckIds?: string[] | null;
+    systemKeys?: string[] | null;
+    pool?: QuestionPool;
+    limit: number;
+}
+
+export interface QuestionBankSummary {
+    active: number;
+    drafts: number;
+    seen: number;
+    flagged: number;
+    byDeck: Array<{ deckId: string; deckName: string; total: number; unseen: number; incorrect: number }>;
+    bySystem: Array<{ systemKey: string; label: string; total: number; unseen: number }>;
+}
+
+export interface QuestionAttemptHistoryRow {
+    questionId: string;
+    correct: boolean;
+    mode: 'tutor' | 'exam' | 'pretest';
+    timeMs: number | null;
+    createdAt: string;
+    deckId: string | null;
+    deckName: string | null;
+    systemKey: string | null;
+    systemLabel: string | null;
+}
+
+export interface RelatedCardHit {
+    noteId: string;
+    deckId: string;
+    deckName: string;
+    snippet: string;
+    cardIds: string[];
+    suspendedCardIds: string[];
+    score: number;
+}
+
+interface ElectronQuestions {
+    generate: (payload: GenerateQuestionsPayload) => Promise<GenerateQuestionsOutcome>;
+    save: (userId: string, questions: QuestionInsert[]) => Promise<Question[]>;
+    list: (userId: string, status: 'draft' | 'active') => Promise<Question[]>;
+    acceptDrafts: (userId: string, ids: string[], deckId: string) => Promise<number>;
+    delete: (userId: string, ids: string[]) => Promise<number>;
+    setFlag: (userId: string, id: string, flagged: boolean) => Promise<boolean>;
+    buildBlock: (userId: string, opts: BuildBlockOptions) => Promise<Question[]>;
+    recordAttempts: (userId: string, attempts: QuestionAttemptInsert[]) => Promise<QuestionAttempt[]>;
+    summary: (userId: string) => Promise<QuestionBankSummary>;
+    history: (userId: string, days: number | null) => Promise<QuestionAttemptHistoryRow[]>;
+    findRelatedCards: (userId: string, questionId: string) => Promise<RelatedCardHit[]>;
 }
 
 export interface AIProgress {
@@ -234,7 +355,10 @@ interface ElectronDB {
     updateDeck:            (id: string, updates: DeckUpdate) => Promise<Deck>;
     deleteDeck:            (id: string) => Promise<void>;
     deleteDecks:           (ids: string[]) => Promise<void>;
-    fetchDeckStats:        (deckId: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number) => Promise<DeckStats>;
+    /** True when a deck of this user was converted from the retired SM-2 mode and the notice wasn't dismissed. */
+    fetchFsrsGradingNotice: (userId: string) => Promise<boolean>;
+    clearFsrsGradingNotice: (userId: string) => Promise<void>;
+    fetchDeckStats:        (deckId: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number, planScope?: PlanNewScope) => Promise<DeckStats>;
     fetchAllDueCardsCount: (userId: string, dailyNewLimit?: number, dailyReviewLimit?: number) => Promise<number>;
     fetchGlobalRetention:  (userId: string, days?: number) => Promise<number | null>;
     fetchDeckRetentionBatch: (deckIds: string[], userId: string, days?: number) => Promise<DeckRetentionRow[]>;
@@ -242,22 +366,34 @@ interface ElectronDB {
     fetchTodaySummary:                    (userId: string) => Promise<TodaySummary>;
     fetchCardCountsByMaturity:            (userId: string, deckId?: string) => Promise<CardCountsByMaturity>;
     fetchRetentionByMaturity:             (userId: string, days?: number) => Promise<RetentionByMaturity>;
+    fetchTrueRetention:                  (userId: string, months?: number) => Promise<TrueRetentionSummary>;
+    fetchDueForecast:                    (userId: string, days?: number) => Promise<DueForecast>;
+    fetchConfidenceCalibration:          (userId: string, days?: number) => Promise<CalibrationSummary>;
+    simulateRetentionWorkload:           (userId: string, retentions: number[], opts?: { newPerDay?: number; days?: number; w?: number[] | null }) => Promise<WorkloadResult[]>;
     fetchSessionClassificationBreakdown: (sessionId: string) => Promise<MissedSystemBreakdown[]>;
     fetchMissedCardStats:                (userId: string, examKey: string, days: DateRangeDays) => Promise<MissedCardStats>;
     fetchMissRateTrend:                  (userId: string, days: DateRangeDays) => Promise<MissRateTrendPoint[]>;
     getIntelligenceSummary:              (userId: string) => Promise<IntelligenceSummary>;
     // Cards
-    fetchDueCards:         (deckId: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number) => Promise<CardWithNote[]>;
+    fetchDueCards:         (deckId: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number, examKey?: string, planScope?: PlanNewScope) => Promise<CardWithNote[]>;
     fetchDueCardsFocused:  (deckId: string, systemKeys: string[], examKey: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number) => Promise<CardWithNote[]>;
     fetchDueCardsCrossDeck: (userId: string, deckIds: string[] | null, dailyNewLimit?: number, dailyReviewLimit?: number, examKey?: string, globalNewLimit?: number) => Promise<CardWithNote[]>;
     fetchDueCardsFocusedCrossDeck: (userId: string, deckIds: string[] | null, systemKeys: string[], examKey: string, dailyNewLimit?: number, dailyReviewLimit?: number) => Promise<CardWithNote[]>;
     fetchAllCardsForStudy: (deckId: string, limit?: number) => Promise<CardWithNote[]>;
+    fetchCardsByIds:       (userId: string, cardIds: string[]) => Promise<CardWithNote[]>;
+    countDueInWindow:      (userId: string, deckIds: string[] | null, fromISO: string, toISO: string) => Promise<number>;
+    /** Suspend / bury / flag / leech the user's cards (SEKEL-162). Writes no review rows. Resolves to the number changed. */
+    updateCardTriage:      (userId: string, cardIds: string[], patch: import('../lib/cardTriage').CardTriagePatch) => Promise<number>;
+    /** Unsuspends every suspended card in a deck. Resolves to the number changed. */
+    unsuspendDeck:         (userId: string, deckId: string) => Promise<number>;
     fetchAllCardsForDeck:  (deckId: string) => Promise<CardWithNote[]>;
     updateCardAfterReview: (cardId: string, updates: Partial<Card>) => Promise<Card>;
     createCard:            (card: CardInsert) => Promise<Card>;
     fetchCardsByNote:      (noteId: string) => Promise<Card[]>;
     // Notes
     fetchNotesByDeck:      (deckId: string) => Promise<Note[]>;
+    /** Card-text search for the command palette (≤ 20 hits, newest edits first). */
+    searchNotes:           (userId: string, query: string, limit?: number) => Promise<import('../main/db/noteSearch').NoteSearchHit[]>;
     createNote:            (note: NoteInsert) => Promise<Note>;
     updateNote:            (id: string, updates: NoteUpdate) => Promise<Note>;
     deleteNote:            (id: string) => Promise<void>;
@@ -268,6 +404,11 @@ interface ElectronDB {
     createNoteType:        (noteType: NoteTypeInsert) => Promise<NoteType>;
     // Reviews
     insertReview:          (params: InsertReviewParams) => Promise<Review>;
+    deleteReview:          (reviewId: string, userId: string) => Promise<boolean>;
+    /** One rating, atomically: the card's new schedule and its review row. */
+    recordReview:          (cardId: string, updates: Partial<Card>, review: InsertReviewParams) => Promise<{ card: Card; review: Review }>;
+    /** Undo of one rating, atomically: restores the card and deletes the review. */
+    undoReview:            (cardId: string, revert: Partial<Card>, reviewId: string | null, userId: string) => Promise<Card>;
     fetchUserReviewHistory: (userId: string, days?: number) => Promise<ReviewDayCount[]>;
     // Sessions
     createDeckSession:     (userId: string, deckId: string) => Promise<DeckSession>;
@@ -283,6 +424,15 @@ interface ElectronDB {
     updateDraft:           (id: string, updates: Partial<Pick<DraftCard, 'front' | 'back'>>) => Promise<DraftCard>;
     deleteDraft:           (id: string) => Promise<void>;
     clearDrafts:           (userId: string) => Promise<void>;
+    /** Saves a whole generation run (or restores rejected drafts) in one transaction. */
+    saveDrafts:            (userId: string, drafts: DraftCardInsert[]) => Promise<DraftCard[]>;
+    deleteDrafts:          (userId: string, ids: string[]) => Promise<number>;
+    /** Accepts drafts into a deck as notes (format + source carried over) and deletes them. */
+    acceptDrafts:          (userId: string, ids: string[], deckId: string) => Promise<{ cardIds: string[]; accepted: number }>;
+    /** Insert a bundled sample deck (SEKEL-166) in the given UI language. */
+    createSampleDeck:      (userId: string, sampleId: string, language: string) => Promise<{ deckId: string; deckName: string; cardCount: number }>;
+    /** A note's source link (SEKEL-165), or null when it has none. */
+    fetchNoteSource:       (noteId: string) => Promise<NoteSource | null>;
     // Export
     exportDeck:            (deckId: string, userId: string) => Promise<string | null>;
     getExportableCardCount: (deckId: string) => Promise<{ ankiCards: number; sekelCards: number }>;
@@ -292,8 +442,8 @@ interface ElectronDB {
     // Media
     saveMediaFile:         (params: { buffer: ArrayBuffer; filename: string; userId: string; mimeType: string }) => Promise<string>;
     // Time Travel
-    timeTravelPreview:     (daysBack: number) => Promise<TimeTravelPreview>;
-    timeTravelExecute:     (daysBack: number) => Promise<TimeTravelResult>;
+    timeTravelPreview:     (userId: string, daysBack: number) => Promise<TimeTravelPreview>;
+    timeTravelExecute:     (userId: string, daysBack: number) => Promise<TimeTravelResult>;
     // Deletion Log
     getDeletedItems:       () => Promise<DeletedItem[]>;
     // Integrity
@@ -307,10 +457,15 @@ export interface ThresholdShiftResult {
 }
 
 interface ElectronNotify {
-    configure: (config: { userId: string; enabled: boolean; reminderTimes: string[] }) => Promise<void>;
+    /** `planCue` (SEKEL-166): the study plan's cue for the reminder copy; omit to keep the last one, null to clear. */
+    configure: (config: { userId: string; enabled: boolean; reminderTimes: string[]; planCue?: { cue: string | null; cueText: string | null } | null }) => Promise<void>;
     streak: (userId: string) => Promise<number>;
     thresholdShift: (userId: string) => Promise<ThresholdShiftResult>;
     show: (title: string, body: string) => Promise<void>;
+    /** Tell main which UI language to render notification copy in. */
+    setLanguage: (language: string) => Promise<string>;
+    /** A study session opened (true) / closed (false) — reminders pause meanwhile. */
+    sessionActive: (active: boolean) => Promise<void>;
 }
 
 export interface DeletedItem {
@@ -341,6 +496,8 @@ export interface SekelImportResult {
     reviewsInserted: number;
     sessionsInserted: number;
     mediaExtracted: number;
+    /** Non-fatal problems (e.g. media files that were skipped). */
+    warnings: string[];
 }
 
 export interface BackupInfo {
@@ -348,20 +505,27 @@ export interface BackupInfo {
     filePath: string;
     timestamp: string;
     sizeBytes: number;
+    /** 'manual' = user-created (never pruned); 'auto' = app restore point (newest 10 kept). */
+    kind: 'manual' | 'auto';
 }
 
 export interface RestoreResult {
     success: boolean;
     safetyBackup?: BackupInfo;
     error?: string;
+    /** True when the restore failed after the swap and the previous data was put back. */
+    rolledBack?: boolean;
 }
 
 interface ElectronBackup {
     list:           () => Promise<BackupInfo[]>;
     create:         () => Promise<BackupInfo | null>;
-    restore:        (filePath: string) => Promise<RestoreResult>;
+    /** Restores the backup with this filename (from list()); paths are rejected. */
+    restore:        (filename: string) => Promise<RestoreResult>;
     delete:         (filename: string) => Promise<boolean>;
     getTotalSize:   () => Promise<number>;
+    /** Relaunch the app (used right after a successful restore). */
+    restart:        () => Promise<void>;
     onCreated:      (cb: (info: BackupInfo) => void) => () => void;
     onOpenRestore:  (cb: () => void) => () => void;
 }
@@ -403,6 +567,33 @@ interface ElectronCloudBackup {
     restart:      () => Promise<void>;
 }
 
+/** Row-level cloud sync (main/sync). */
+export type { SyncStatus } from '../main/sync/types';
+
+interface ElectronSync {
+    getStatus: () => Promise<import('../main/sync/types').SyncStatus>;
+    /** Full cycle now (upload, then download); also retries parked rows. */
+    syncNow:   () => Promise<import('../main/sync/types').SyncStatus>;
+    /** Puts rows the server rejected back in the queue and syncs now. */
+    retryFailed: () => Promise<import('../main/sync/types').SyncStatus>;
+    /** The network came back: pull / push soon, skipping any backoff. */
+    nudge:     () => Promise<void>;
+    onStatus:  (cb: (status: import('../main/sync/types').SyncStatus) => void) => () => void;
+    /** Changes pulled from another device were written locally (tables touched). */
+    onApplied: (cb: (tables: string[]) => void) => () => void;
+}
+
+/** Personalized FSRS parameters (SEKEL-170). */
+interface ElectronFsrs {
+    /** How much usable review history there is and what's still missing. */
+    status: (userId: string) => Promise<import('../lib/fsrsPersonalization').Eligibility>;
+    /** Fits parameters in a utility process; the renderer saves an adopted result. */
+    optimize: (userId: string) => Promise<import('../main/fsrs/optimizerCore').OptimizeOutcome>;
+    onProgress: (cb: (progress: import('../main/fsrs/optimizerCore').OptimizeProgress) => void) => () => void;
+    /** The weights main-process retrievability math uses (null = defaults). */
+    setActiveWeights: (w: number[] | null) => Promise<boolean>;
+}
+
 export interface YieldScoreRow {
     cardId: string;
     yieldScore: number | null;
@@ -437,35 +628,49 @@ export interface SessionQueueCard extends CardWithNote {
 }
 
 interface ElectronYield {
-    classifyCard:      (cardId: string, examKey: string) => Promise<ClassificationResult>;
-    classifyBatch:     (cardIds: string[], examKey: string, force?: boolean) => Promise<BatchClassifyResult>;
+    classifyCard:      (cardId: string, examKey: string) => Promise<BatchClassifyResult>;
+    classifyBatch:     (cardIds: string[], examKey: string, force?: boolean, options?: { skipRelevanceCheck?: boolean }) => Promise<BatchClassifyResult>;
+    clearDeckClassifications: (deckId: string, examKey: string) => Promise<{ clearedCards: number }>;
     getScores:         (examKey: string, cardIds?: string[]) => Promise<YieldScoreRow[]>;
     getExplanation:    (cardId: string, examKey: string) => Promise<string>;
     buildSessionQueue: (userId: string, examKey: string, limit?: number) => Promise<SessionQueueCard[]>;
-    getDeckClassificationCount: (deckId: string, examKey: string) => Promise<{ classified: number; total: number }>;
+    getDeckClassificationCount: (deckId: string, examKey: string) => Promise<DeckClassificationCount>;
     getDeckYieldMix: (deckIds: string[], examKey: string) => Promise<DeckYieldMix[]>;
 }
 
-export interface ClassificationResult {
-    exam_key: string;
-    system_key: string;
-    topic_key: string;
-    confidence: number;
-    reasoning: string;
-    multi_system?: true;
-    classifications?: Array<{
-        system_key: string;
-        topic_key: string;
-        confidence: number;
-        split_weight: number;
-        reasoning: string;
-    }>;
+export interface DeckClassificationCount {
+    /** Cards mapped to the exam blueprint with enough confidence to get a yield level. */
+    classified: number;
+    /** Cards that were checked but aren't exam material. */
+    notRelated: number;
+    total: number;
+}
+
+/** A deck whose sampled cards mostly weren't exam material, so it wasn't classified. */
+export interface SkippedDeck {
+    deckId: string;
+    deckName: string;
+    /** Cards from this deck in the request that were left unclassified. */
+    cardCount: number;
+    /** Sampled cards the AI judged. */
+    sampled: number;
+    /** Of those, how many were exam material. */
+    relevant: number;
+    /** What the AI thinks the deck is about, e.g. "C# programming". */
+    subject: string | null;
 }
 
 export interface BatchClassifyResult {
+    /** Cards mapped to the blueprint. */
     classified: number;
+    /** Cards checked and found not to be exam material. */
+    notRelated: number;
+    /** Cards already classified (not re-run unless forced). */
     skipped: number;
     errors: number;
+    skippedDecks: SkippedDeck[];
+    /** Stopped because the user is signed out or out of today's AI allowance. */
+    stoppedEarly: boolean;
 }
 
 export interface BlueprintExam {
@@ -498,14 +703,6 @@ interface ElectronExam {
 
 interface ElectronObs {
     getMetrics: () => Promise<import('@sekel/observability').MetricSnapshot>;
-    isAdmin:    (email: string) => Promise<boolean>;
-}
-
-interface ElectronAdmin {
-    getOverview:   (email: string) => Promise<import('../ipc/admin').AdminOverview>;
-    getUsers:      (email: string) => Promise<import('../ipc/admin').AdminUserRow[]>;
-    getUserDetail: (email: string, userId: string) => Promise<import('../ipc/admin').AdminUserDetail>;
-    getFeedback:   (email: string) => Promise<(import('@sekel/db').Feedback & { user_email: string })[]>;
 }
 
 // ── Plan Mode ─────────────────────────────────────────────────────────────────
@@ -557,7 +754,8 @@ export interface PlanResult {
      *  review durations (falls back to model defaults). */
     minutesPerNewCard: number;
     minutesPerReview: number;
-    /** Deck IDs this plan was scoped to; null = all decks. */
+    /** Deck IDs this plan was scoped to; null = all decks, [] = no decks (every
+     *  scoped deck deleted — never treated as "all"). */
     deckFilter: string[] | null;
     generatedAt: string;
 }
@@ -568,6 +766,9 @@ export interface RebalanceDelta {
     daysMissed: number;
     availableDaysRemaining: number;
     canExtendTimeline: boolean;
+    /** Start of the evaluation window (ISO): when the current rate took effect.
+     *  daysMissed only counts days after this, so it resets when a rate is accepted. */
+    evaluatedSince: string;
 }
 
 export interface Plan {
@@ -581,7 +782,7 @@ export interface Plan {
     suggestedPerDay: number;
     /** Full PlanResult snapshot at commit time. */
     snapshot: PlanResult;
-    /** Deck IDs this plan was scoped to; null = all decks. */
+    /** Deck IDs this plan was scoped to; null = all decks, [] = no decks. */
     deckFilter: string[] | null;
     status: 'active' | 'archived';
     activatedAt: string;
@@ -663,6 +864,18 @@ interface ElectronTour {
     onReplay: (cb: () => void) => () => void;
 }
 
+/** Focus mode (SEKEL-167): the study window goes full screen; SEKEL notifications are held back. */
+interface ElectronWindow {
+    /** Resolves to the window state after the change (null if no window). */
+    setFocusMode: (active: boolean) => Promise<{
+        active: boolean;
+        fullScreen: boolean;
+        bounds: { x: number; y: number; width: number; height: number };
+    } | null>;
+    /** The window left full screen by other means (OS shortcut): focus mode ended. */
+    onFocusModeEnded: (cb: () => void) => () => void;
+}
+
 interface ElectronAPI {
     /** Static. NodeJS.Platform value resolved at preload load. */
     platform: NodeJS.Platform;
@@ -671,6 +884,8 @@ interface ElectronAPI {
     generateCardsFromContext: (summary: string, content: string, count: number, language?: string, options?: AIGenerationOptions, chunks?: DocumentChunk[]) => Promise<GenerationResult>;
     /** Regenerate a single existing card from its own front/back + format. Returns one fresh card. */
     regenerateCard: (payload: RegenerateCardPayload) => Promise<GeneratedCard>;
+    /** "Why?" after a miss (SEKEL-171): from the local cache or the ai-proxy. Resolves with an error code instead of rejecting. */
+    explainCard: (payload: ExplainCardPayload) => Promise<ExplainCardOutcome>;
     onAIProgress: (cb: (progress: AIProgress) => void) => () => void;
     parseDocument: (file: { name: string, buffer?: ArrayBuffer, url?: string, type: string, language?: string }) => Promise<{ filename: string; content: string }>;
     generateSummary: (documents: Record<string, string>, language?: string) => Promise<DocumentOverview>;
@@ -679,14 +894,17 @@ interface ElectronAPI {
     import: ElectronImport;
     db: ElectronDB;
     obs: ElectronObs;
-    admin: ElectronAdmin;
     yield: ElectronYield;
+    questions: ElectronQuestions;
     backup: ElectronBackup;
     cloudBackup: ElectronCloudBackup;
+    sync: ElectronSync;
+    fsrs: ElectronFsrs;
     exam: ElectronExam;
     plan: ElectronPlan;
     update: ElectronUpdate;
     tour: ElectronTour;
+    window: ElectronWindow;
 }
 
 declare global {

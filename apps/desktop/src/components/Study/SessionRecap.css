@@ -1,0 +1,214 @@
+/* Session-end recap (SEKEL-161). */
+
+.session-recap {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 2rem 1rem 2.5rem;
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+}
+
+.session-recap__head {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+}
+
+.session-recap__icon { color: var(--teal); flex-shrink: 0; }
+
+.session-recap__title {
+    margin: 0;
+    font-size: 1.5rem;
+    color: var(--paper);
+}
+
+.session-recap__subtitle {
+    margin: 0.15rem 0 0;
+    color: var(--slate, var(--mist));
+    font-size: 0.9rem;
+}
+
+.session-recap__note {
+    margin: 0;
+    padding: 0.6rem 0.85rem;
+    border-radius: var(--r-sm);
+    background: var(--ink-soft, var(--surface));
+    color: var(--slate, var(--mist));
+    font-size: 0.85rem;
+}
+
+.session-recap__stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.6rem;
+}
+
+@media (max-width: 560px) {
+    .session-recap__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.session-recap__stat {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--border, var(--ink-muted));
+    border-radius: var(--r-md);
+    background: var(--ink-soft, var(--surface));
+}
+
+.session-recap__stat-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--paper);
+}
+
+.session-recap__stat-value.is-again { color: var(--danger); }
+
+.session-recap__stat-label {
+    font-size: 0.78rem;
+    color: var(--slate, var(--mist));
+}
+
+.session-recap__next {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.session-recap__item {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.92rem;
+    color: var(--paper);
+}
+
+.session-recap__item strong { font-weight: 700; }
+
+.session-recap__item-icon { color: var(--teal); flex-shrink: 0; }
+
+.session-recap__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.session-recap__reflect {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--border, var(--ink-muted));
+}
+
+.session-recap__previous {
+    margin: 0;
+    font-size: 0.85rem;
+    font-style: italic;
+    color: var(--slate, var(--mist));
+}
+
+.session-recap__reflect-label {
+    font-size: 0.88rem;
+    color: var(--paper);
+}
+
+.session-recap__reflect-row {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.session-recap__reflect-input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.55rem 0.75rem;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--border, var(--ink-muted));
+    background: var(--ink, transparent);
+    color: var(--paper);
+    font: inherit;
+}
+
+.session-recap__saved {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--teal);
+}
+
+.session-recap__details-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--slate, var(--mist));
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.session-recap__details-toggle:hover { color: var(--paper); }
+
+/* Session goal (SEKEL-167): calm, one gentle settle — no confetti. */
+.session-recap__goal {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 0.95rem;
+    border-radius: var(--r-panel, var(--r-sm));
+    border: 1px solid var(--stroke);
+    background: var(--panel);
+}
+
+.session-recap__goal.is-met {
+    border-color: var(--teal-border, var(--teal));
+    background: var(--teal-tint, var(--panel));
+    animation: recap-goal-settle 420ms ease-out both;
+}
+
+.session-recap__goal-badge {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    color: var(--mist);
+    background: color-mix(in srgb, var(--slate) 18%, transparent);
+}
+
+.session-recap__goal.is-met .session-recap__goal-badge {
+    color: var(--teal);
+    background: color-mix(in srgb, var(--teal) 18%, transparent);
+}
+
+.session-recap__goal-title {
+    margin: 0;
+    color: var(--paper);
+    font-weight: 600;
+}
+
+.session-recap__goal-body {
+    margin: 0.1rem 0 0;
+    color: var(--fog, var(--mist));
+    font-size: 0.875rem;
+}
+
+@keyframes recap-goal-settle {
+    from { opacity: 0; transform: scale(0.98); }
+    to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .session-recap__goal.is-met { animation: none; }
+}

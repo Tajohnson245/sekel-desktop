@@ -9,10 +9,12 @@ import { useAuthStore } from '../../stores/authStore';
 import { useExamProfile } from '../../hooks/useExamProfile';
 import CardList from '../Card/CardList';
 import NoteEditor from '../Card/NoteEditor';
+import { useCommandIntent } from '../../lib/commandPalette/intents';
 import DeckEditor from './DeckEditor';
 import SessionModeBriefing, { getTierKey } from './SessionModeBriefing';
 import { Button, useToast } from '../UI';
 import { DEFAULT_NOTE_TYPES } from '../../lib/types';
+import { getUiValue, readLocal } from '../../lib/uiState';
 import './DeckDetail.css';
 
 export default function DeckDetail() {
@@ -80,6 +82,9 @@ export default function DeckDetail() {
         setShowNoteEditor(true);
     };
 
+    // Command palette "New card in <deck>" (SEKEL-164).
+    useCommandIntent((i) => i.type === 'new-card' && i.deckId === id, handleAddNote);
+
     if (deckLoading) {
         return <div className="loading">{t('decks.loading')}</div>;
     }
@@ -90,7 +95,6 @@ export default function DeckDetail() {
 
     const totalCards = stats?.totalCount ?? 0;
     const dueCards = (stats?.newCount ?? 0) + (stats?.learningCount ?? 0) + (stats?.reviewCount ?? 0);
-    const fsrsEnabled = deck.algorithm === 'fsrs';
 
     // Demo deck name/description translation (when DB has English seed values)
     const displayDeckName = deck.name === 'Testing Deck' ? t('decks.demo_deck_name') : deck.name;
@@ -141,47 +145,33 @@ export default function DeckDetail() {
                         </Button>
                     )}
 
-                    {fsrsEnabled ? (
-                        <>
-                            <Button
-                                variant="secondary"
-                                onClick={() => goToStudy(id, 'all')}
-                                disabled={totalCards === 0}
-                                data-testid="review-all-btn"
-                                icon={<Zap size={18} />}
-                            >
-                                {t('decks.review_all')}
-                            </Button>
-                            <Button
-                                variant="primary"
-                                onClick={() => {
-                                    const tierKey = getTierKey(examProfile);
-                                    const dismissed = localStorage.getItem(`sekel_briefing_v1_${tierKey}`);
-                                    if (dismissed) {
-                                        goToStudy(id, 'due');
-                                    } else {
-                                        setShowModeBriefing(true);
-                                    }
-                                }}
-                                disabled={totalCards === 0 || dueCards === 0}
-                                data-testid="study-btn"
-                                icon={<BookOpen size={18} />}
-                            >
-                                {t('decks.study_now')} ({t('decks.due_count', { count: dueCards })})
-                            </Button>
-                        </>
-                    ) : (
-                        <Button
-                            variant="primary"
-                            className="study-all-btn-flashcards"
-                            onClick={() => goToStudy(id, 'all')}
-                            disabled={totalCards === 0}
-                            data-testid="study-all-btn"
-                            icon={<Zap size={18} />}
-                        >
-                            {t('decks.study_now')} ({t('decks.mode_flashcard')})
-                        </Button>
-                    )}
+                    <Button
+                        variant="secondary"
+                        onClick={() => goToStudy(id, 'all')}
+                        disabled={totalCards === 0}
+                        data-testid="review-all-btn"
+                        icon={<Zap size={18} />}
+                    >
+                        {t('decks.review_all')}
+                    </Button>
+                    <Button
+                        variant="primary"
+                        onClick={() => {
+                            const tierKey = getTierKey(examProfile);
+                            const dismissed = getUiValue('briefings_seen', tierKey) === true
+                                || readLocal(`sekel_briefing_v1_${tierKey}`) !== null;
+                            if (dismissed) {
+                                goToStudy(id, 'due');
+                            } else {
+                                setShowModeBriefing(true);
+                            }
+                        }}
+                        disabled={totalCards === 0 || dueCards === 0}
+                        data-testid="study-btn"
+                        icon={<BookOpen size={18} />}
+                    >
+                        {t('decks.study_now')} ({t('decks.due_count', { count: dueCards })})
+                    </Button>
 
                     <Button
                         variant="secondary"
@@ -211,6 +201,18 @@ export default function DeckDetail() {
                     <span className="stat-pill-value">{totalCards}</span>
                     <span className="stat-pill-label">{t('decks.stats.total')}</span>
                 </div>
+                {(stats?.suspendedCount ?? 0) > 0 && (
+                    <div className="stat-pill" data-testid="stat-suspended">
+                        <span className="stat-pill-value">{stats?.suspendedCount}</span>
+                        <span className="stat-pill-label">{t('decks.stats.suspended', { defaultValue: 'Suspended' })}</span>
+                    </div>
+                )}
+                {(stats?.leechCount ?? 0) > 0 && (
+                    <div className="stat-pill" data-testid="stat-leeches">
+                        <span className="stat-pill-value">{stats?.leechCount}</span>
+                        <span className="stat-pill-label">{t('decks.stats.leeches', { defaultValue: 'Leeches' })}</span>
+                    </div>
+                )}
             </div>
 
             <CardList

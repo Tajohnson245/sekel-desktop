@@ -121,3 +121,23 @@
 .deck-footer__shortcuts .kbd {
     margin-left: 8px;
 }
+
+/* Empty state: the blank-deck fallback under the get-started actions (SEKEL-166) */
+.deck-empty-blank {
+    text-align: center;
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+}
+
+.deck-empty-blank__link {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--teal);
+    font: inherit;
+    cursor: pointer;
+}
+
+.deck-empty-blank__link:hover {
+    text-decoration: underline;
+}

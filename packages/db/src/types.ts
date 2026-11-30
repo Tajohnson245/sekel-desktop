@@ -88,11 +88,25 @@ export interface Note {
     anki_id: number | null;
     anki_guid: string | null;
     anki_meta: string | null;
+    // Source link (SEKEL-165). Optional on the type: older rows/payloads lack them.
+    /** Name of the document / video an AI card was generated from. */
+    source_doc_name?: string | null;
+    /** JSON locator: { page?, slide?, chunk?, start?, end? } (offsets into the chunk). */
+    source_ref?: string | null;
+    /** ≤600-char excerpt of the source the card was generated from. */
+    source_excerpt?: string | null;
     created_at: string;
     updated_at: string;
 }
 
 export type NoteInsert = Omit<Note, 'id' | 'created_at' | 'updated_at' | 'anki_id' | 'anki_guid' | 'anki_meta' | 'format'> & { anki_id?: number | null; anki_guid?: string | null; anki_meta?: string | null; format?: CardFormat | null };
+
+/** The source columns of a note or draft (SEKEL-165). */
+export interface NoteSource {
+    source_doc_name: string | null;
+    source_ref: string | null;
+    source_excerpt: string | null;
+}
 export type NoteUpdate = Partial<Omit<Note, 'id' | 'user_id' | 'created_at' | 'updated_at'>>;
 
 // ─────────────────────────────────────────────────────────────────
@@ -117,6 +131,18 @@ export interface Card {
     reps: number;
     lapses: number;
     last_review: string | null;
+    /** ts-fsrs (re)learning step index. Local SQLite only; absent on older rows/types. */
+    learning_steps?: number;
+
+    // Triage (SEKEL-162). Optional on the type: older rows/payloads lack them.
+    /** 1 = suspended: out of every study queue and due count until unsuspended. */
+    suspended?: number;
+    /** UTC ISO instant the card is buried until (next local day start); null = not buried. */
+    buried_until?: string | null;
+    /** 0 = no flag, 1–7 = Anki flag colour (red, orange, green, blue, pink, turquoise, purple). */
+    flag?: number;
+    /** 1 = leech: lapsed LEECH_LAPSE_THRESHOLD+ times. */
+    is_leech?: number;
 
     created_at: string;
     updated_at: string;
@@ -196,6 +222,13 @@ export interface Review {
     interval_before: number | null;
     ease_factor_after: number | null;
     review_type: number | null;
+
+    /**
+     * Pre-reveal confidence (SEKEL-168): 1 = sure, 0 = unsure, null = not
+     * asked. A tag for calibration feedback only; FSRS never reads it.
+     * Optional on the type: older rows/payloads lack it.
+     */
+    confidence?: number | null;
 
     created_at: string;
 }
@@ -349,10 +382,87 @@ export interface DraftCard {
     front: string;
     back: string;
     source: string | null;
+    /** Card format the draft was generated as (SEKEL-165); null = basic. */
+    format?: CardFormat | null;
+    source_doc_name?: string | null;
+    source_ref?: string | null;
+    source_excerpt?: string | null;
+    created_at: string;
+    updated_at?: string | null;
+}
+
+export type DraftCardInsert = Pick<DraftCard, 'front' | 'back'> & {
+    source?: string | null;
+    format?: CardFormat | null;
+    source_doc_name?: string | null;
+    source_ref?: string | null;
+    source_excerpt?: string | null;
+    /** Restoring a rejected draft (undo) keeps its id and creation time. */
+    id?: string;
+    created_at?: string;
+};
+
+// ─────────────────────────────────────────────────────────────────
+// Question bank (SEKEL-172): multiple-choice questions + attempts
+// ─────────────────────────────────────────────────────────────────
+export type QuestionStatus = 'draft' | 'active';
+export type QuestionDifficulty = 'easy' | 'medium' | 'hard';
+/** tutor: feedback after each answer; exam: timed, feedback at the end; pretest: guess first, then feedback. */
+export type QuestionMode = 'tutor' | 'exam' | 'pretest';
+
+export interface Question {
+    id: string;
+    user_id: string;
+    /** Null while the question is a draft awaiting review. */
+    deck_id: string | null;
+    status: QuestionStatus;
+    stem: string;
+    /** 4–5 options, plain text. */
+    choices: string[];
+    correct_index: number;
+    explanation: string | null;
+    /** One line per choice: why it is right / wrong (same length as choices). */
+    rationales: string[] | null;
+    difficulty: QuestionDifficulty | null;
+    /** The tested idea in a few words; "Make this a card" uses it. */
+    concept: string | null;
+    exam_key: string | null;
+    system_key: string | null;
+    tags: string[];
+    flagged: boolean;
+    source_doc_name: string | null;
+    source_ref: string | null;
+    source_excerpt: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
+export type QuestionInsert = Pick<Question, 'stem' | 'choices' | 'correct_index'> & Partial<Pick<Question,
+    'deck_id' | 'status' | 'explanation' | 'rationales' | 'difficulty' | 'concept' | 'exam_key' | 'system_key'
+    | 'tags' | 'source_doc_name' | 'source_ref' | 'source_excerpt'>> & {
+    /** Restoring a rejected draft (undo) keeps its id and creation time. */
+    id?: string;
+    created_at?: string;
+};
+
+export interface QuestionAttempt {
+    id: string;
+    user_id: string;
+    question_id: string;
+    /** Null: left unanswered when a timed block ran out. */
+    chosen_index: number | null;
+    correct: boolean;
+    time_ms: number | null;
+    mode: QuestionMode;
+    block_id: string | null;
     created_at: string;
 }
 
-export type DraftCardInsert = Pick<DraftCard, 'front' | 'back'> & { source?: string | null };
+export type QuestionAttemptInsert = Pick<QuestionAttempt, 'question_id' | 'chosen_index' | 'mode'> & {
+    time_ms?: number | null;
+    block_id?: string | null;
+    created_at?: string;
+};
 
 // ─────────────────────────────────────────────────────────────────
 // User Profile
@@ -384,6 +494,12 @@ export interface UserProfile {
     auto_advance_on_timeout: boolean;
     intelligence_enabled: boolean;
     onboarded_at: string | null;
+    /**
+     * Small per-user UI state that follows the user between computers
+     * (SEKEL-157; see apps/desktop/src/lib/uiState.ts). Optional: absent on
+     * servers without the column yet.
+     */
+    ui_state?: Record<string, unknown> | null;
     created_at: string;
     updated_at: string;
 }

@@ -180,6 +180,16 @@ export const updateCardAfterReviewRules: Rule[] = [
         check: (v) => v === undefined || v === null || isNonEmptyString(v),
         message: "field 'last_review' must be a string (ISO date) or null",
     },
+    {
+        field: 'learning_steps',
+        check: (v) => v === undefined || (Number.isInteger(v) && (v as number) >= 0),
+        message: "field 'learning_steps' must be a non-negative integer",
+    },
+    {
+        field: 'is_leech',
+        check: (v) => v === undefined || v === 0 || v === 1,
+        message: "field 'is_leech' must be 0 or 1",
+    },
 ];
 
 // ── Schema: insertReview ────────────────────────────────────────────
@@ -255,6 +265,12 @@ export const insertReviewRules: Rule[] = [
         check: (v) => v === undefined || v === null || (isFiniteNumber(v) && v >= 0),
         message: "field 'review_duration_ms' must be a non-negative number or null",
     },
+    {
+        // Pre-reveal confidence (SEKEL-168): 1 sure, 0 unsure, absent / null not asked.
+        field: 'confidence',
+        check: (v) => v === undefined || v === null || v === 0 || v === 1,
+        message: "field 'confidence' must be 0, 1 or null",
+    },
 ];
 
 // ── Schema: createDeckFromMissedCards ───────────────────────────────
@@ -276,3 +292,70 @@ export const createDeckFromMissedCardsRules: Rule[] = [
         message: "field 'cardIds' must be a non-empty array of strings",
     },
 ];
+
+// ── Drafts (SEKEL-165) ──────────────────────────────────────────────
+
+const MAX_DRAFTS_PER_CALL = 1000;
+const MAX_DRAFT_FIELD_CHARS = 100_000;
+const MAX_SOURCE_EXCERPT_CHARS = 600;
+
+function optionalText(v: unknown, field: string, max: number): string | null {
+    if (v === undefined || v === null) return null;
+    if (typeof v !== 'string') throw new Error(`field '${field}' must be a string or null`);
+    return v.length > max ? v.slice(0, max) : v;
+}
+
+/**
+ * Validates and normalizes a batch of draft inserts from the renderer. Unknown
+ * keys are dropped, source_ref must be JSON, the excerpt is capped at 600 chars.
+ */
+export function sanitizeDraftInserts(channel: string, raw: unknown): Array<{
+    front: string; back: string; source: string | null; format: (typeof CARD_FORMATS)[number] | null;
+    source_doc_name: string | null; source_ref: string | null; source_excerpt: string | null;
+    id?: string; created_at?: string;
+}> {
+    const fail = (msg: string): never => { throw new Error(`IPC validation failed (${channel}): ${msg}`); };
+    if (!Array.isArray(raw)) fail('drafts must be an array');
+    const list = raw as unknown[];
+    if (list.length > MAX_DRAFTS_PER_CALL) fail(`at most ${MAX_DRAFTS_PER_CALL} drafts per call`);
+    return list.map((d, i) => {
+        if (!isObject(d)) return fail(`drafts[${i}] must be an object`);
+        if (!isString(d.front) || !isString(d.back)) fail(`drafts[${i}] needs string front and back`);
+        if ((d.front as string).length > MAX_DRAFT_FIELD_CHARS || (d.back as string).length > MAX_DRAFT_FIELD_CHARS) {
+            fail(`drafts[${i}] is too long`);
+        }
+        if (d.format !== undefined && d.format !== null && !isOneOf(d.format, CARD_FORMATS)) fail(`drafts[${i}].format is invalid`);
+        let ref: string | null = null;
+        try {
+            ref = optionalText(d.source_ref, 'source_ref', 2_000);
+            if (ref !== null) JSON.parse(ref);
+        } catch {
+            fail(`drafts[${i}].source_ref must be JSON`);
+        }
+        try {
+            return {
+                front: d.front as string,
+                back: d.back as string,
+                source: optionalText(d.source, 'source', MAX_DRAFT_FIELD_CHARS),
+                format: (d.format ?? null) as (typeof CARD_FORMATS)[number] | null,
+                source_doc_name: optionalText(d.source_doc_name, 'source_doc_name', 500),
+                source_ref: ref,
+                source_excerpt: optionalText(d.source_excerpt, 'source_excerpt', MAX_SOURCE_EXCERPT_CHARS),
+                ...(isNonEmptyString(d.id) ? { id: d.id } : {}),
+                ...(isNonEmptyString(d.created_at) && !Number.isNaN(Date.parse(d.created_at)) ? { created_at: d.created_at } : {}),
+            };
+        } catch (err) {
+            return fail(`drafts[${i}]: ${(err as Error).message}`);
+        }
+    });
+}
+
+export function assertIdList(channel: string, ids: unknown): string[] {
+    if (!Array.isArray(ids) || !ids.every(isNonEmptyString)) {
+        throw new Error(`IPC validation failed (${channel}): ids must be an array of non-empty strings`);
+    }
+    if (ids.length > MAX_DRAFTS_PER_CALL) {
+        throw new Error(`IPC validation failed (${channel}): at most ${MAX_DRAFTS_PER_CALL} ids per call`);
+    }
+    return ids as string[];
+}

@@ -10,6 +10,7 @@ import { useAppNavigation } from '../../hooks/useAppNavigation';
 import { useDeckEditor } from '../../contexts/DeckEditorContext';
 import { Button, Loader, Modal, useToast } from '../UI';
 import ImportAnkiButton from './ImportAnkiButton';
+import GetStartedEmptyState from '../Onboarding/GetStartedEmptyState';
 import { useAuthStore } from '../../stores/authStore';
 import type { Deck } from '../../lib/types';
 import type { DeckStats } from '../../lib/queries';
@@ -211,6 +212,12 @@ export default function DeckList() {
         (aggregate.childrenOf.get(deckId) ?? []).forEach((c) => { acc += subtreeClassified(c.id); });
         return acc;
     };
+    // Cards checked and found not to be exam material (shown as a tooltip).
+    const subtreeNotRelated = (deckId: string): number => {
+        let acc = classifiedByDeck.get(deckId)?.notRelated ?? 0;
+        (aggregate.childrenOf.get(deckId) ?? []).forEach((c) => { acc += subtreeNotRelated(c.id); });
+        return acc;
+    };
 
     // Retention/yield aggregate the same way. Retention sums raw numerators and
     // denominators over the subtree so the parent % is a true weighted average.
@@ -240,6 +247,9 @@ export default function DeckList() {
         const classified = !hasExam
             ? null
             : (depth === 0 ? subtreeClassified(deck.id) : (classifiedByDeck.get(deck.id)?.classified ?? 0));
+        const notRelated = !hasExam
+            ? 0
+            : (depth === 0 ? subtreeNotRelated(deck.id) : (classifiedByDeck.get(deck.id)?.notRelated ?? 0));
         const retention = depth === 0 ? subtreeRetention(deck.id) : (retentionByDeck.get(deck.id) ?? { nonAgain: 0, total: 0 });
         const retentionPct = retention.total > 0 ? Math.round((retention.nonAgain / retention.total) * 100) : null;
         const yieldMix = depth === 0 ? subtreeYield(deck.id) : (yieldByDeck.get(deck.id) ?? { high: 0, medium: 0, low: 0 });
@@ -281,7 +291,10 @@ export default function DeckList() {
                 <div className="deck-col num"><CountCell value={stats.newTotal} tone="new" /></div>
                 <div className="deck-col num"><CountCell value={stats.learningCount} tone="learning" /></div>
                 <div className="deck-col num"><CountCell value={stats.reviewCount} tone="due" /></div>
-                <div className={`deck-col num mono ${classified == null || classified === 0 ? 'deck-muted' : ''}`}>
+                <div
+                    className={`deck-col num mono ${classified == null || classified === 0 ? 'deck-muted' : ''}`}
+                    title={notRelated > 0 ? t('classify.not_related_tooltip', { count: notRelated }) : undefined}
+                >
                     {classified == null ? '—' : classified}
                 </div>
                 <div
@@ -340,7 +353,7 @@ export default function DeckList() {
                         })}
                     </p>
                 </div>
-                <div className="header-actions">
+                <div className="header-actions" data-tour-id="decks-create-actions">
                     {!isDeleteMode ? (
                         <>
                             {decks.length > 0 && (
@@ -348,7 +361,7 @@ export default function DeckList() {
                                     {t('decks.delete_decks')}
                                 </Button>
                             )}
-                            <ImportAnkiButton onSuccess={handleImportSuccess} />
+                            <ImportAnkiButton onSuccess={handleImportSuccess} listenForCommand />
                             <Button variant="primary" onClick={openDeckEditor} data-testid="create-deck-btn" icon={<Plus size={16} />}>
                                 {t('decks.new_deck')}
                             </Button>
@@ -373,11 +386,15 @@ export default function DeckList() {
             </div>
 
             {decks.length === 0 ? (
-                <div className="empty-v2" data-testid="empty-decks">
-                    <p className="empty-v2__line">{t('decks.no_decks')}</p>
-                    <Button variant="primary" size="lg" onClick={openDeckEditor} icon={<Plus size={16} />}>
-                        {t('decks.create_deck')}
-                    </Button>
+                <div data-testid="empty-decks">
+                    {/* Three ways to a first review (SEKEL-166), plus the blank deck. */}
+                    <GetStartedEmptyState surface="decks" />
+                    <p className="deck-empty-blank">
+                        {t('getStarted.blank_deck_prefix')}{' '}
+                        <button type="button" className="deck-empty-blank__link" onClick={openDeckEditor}>
+                            {t('decks.create_deck')}
+                        </button>
+                    </p>
                 </div>
             ) : (
                 <>
@@ -411,7 +428,7 @@ export default function DeckList() {
                             <div className="ink-col-label num">{t('decks.col_learning', { defaultValue: 'Learning' })}</div>
                             <div className="ink-col-label num">{t('decks.col_due', { defaultValue: 'Due' })}</div>
                             <div className="ink-col-label num">{t('decks.col_classified', { defaultValue: 'Classified' })}</div>
-                            <div className="ink-col-label num">{t('decks.col_retention', { defaultValue: 'Retention' })}</div>
+                            <div className="ink-col-label num" title={t('decks.col_accuracy_tooltip')}>{t('decks.col_accuracy', { defaultValue: 'Accuracy' })}</div>
                             <div className="ink-col-label">{t('decks.col_yield', { defaultValue: 'Yield mix' })}</div>
                             <div className="ink-col-label">{t('decks.col_last', { defaultValue: 'Last studied' })}</div>
                             <div className="ink-col-label" />

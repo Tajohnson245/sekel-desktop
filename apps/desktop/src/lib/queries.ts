@@ -11,6 +11,7 @@ import type {
     InsertReviewParams,
     DateRangeDays,
 } from '@sekel/db';
+import type { PlanNewScope } from './types';
 
 // ── Re-export types (consumed by hooks and components) ──────────────────────
 export type {
@@ -36,17 +37,21 @@ export const createDeck = (deck: DeckInsert) => db().createDeck(deck);
 export const updateDeck = (id: string, updates: DeckUpdate) => db().updateDeck(id, updates);
 export const deleteDeck = (id: string) => db().deleteDeck(id);
 export const deleteDecks = (ids: string[]) => db().deleteDecks(ids);
-export const fetchDeckStats = (deckId: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number) => db().fetchDeckStats(deckId, userId, dailyNewLimit, dailyReviewLimit);
+export const fetchDeckStats = (deckId: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number, planScope?: PlanNewScope) => db().fetchDeckStats(deckId, userId, dailyNewLimit, dailyReviewLimit, planScope);
 export const fetchAllDueCardsCount = (userId: string, dailyNewLimit?: number, dailyReviewLimit?: number) => db().fetchAllDueCardsCount(userId, dailyNewLimit, dailyReviewLimit);
 export const fetchGlobalRetention = (userId: string, days?: number) => db().fetchGlobalRetention(userId, days);
 export const fetchDeckRetentionBatch = (deckIds: string[], userId: string, days?: number) => db().fetchDeckRetentionBatch(deckIds, userId, days);
 
 // ── Cards ────────────────────────────────────────────────────────────────────
-export const fetchDueCards = (deckId: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number) => db().fetchDueCards(deckId, userId, dailyNewLimit, dailyReviewLimit);
+export const fetchDueCards = (deckId: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number, examKey?: string, planScope?: PlanNewScope) => db().fetchDueCards(deckId, userId, dailyNewLimit, dailyReviewLimit, examKey, planScope);
 export const fetchDueCardsFocused = (deckId: string, systemKeys: string[], examKey: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number) => db().fetchDueCardsFocused(deckId, systemKeys, examKey, userId, dailyNewLimit, dailyReviewLimit);
 export const fetchDueCardsCrossDeck = (userId: string, deckIds: string[] | null, dailyNewLimit?: number, dailyReviewLimit?: number, examKey?: string, globalNewLimit?: number) => db().fetchDueCardsCrossDeck(userId, deckIds, dailyNewLimit, dailyReviewLimit, examKey, globalNewLimit);
 export const fetchDueCardsFocusedCrossDeck = (userId: string, deckIds: string[] | null, systemKeys: string[], examKey: string, dailyNewLimit?: number, dailyReviewLimit?: number) => db().fetchDueCardsFocusedCrossDeck(userId, deckIds, systemKeys, examKey, dailyNewLimit, dailyReviewLimit);
 export const fetchAllCardsForStudy = (deckId: string, limit?: number) => db().fetchAllCardsForStudy(deckId, limit);
+export const fetchCardsByIds = (userId: string, cardIds: string[]) => db().fetchCardsByIds(userId, cardIds);
+export const countDueInWindow = (userId: string, deckIds: string[] | null, fromISO: string, toISO: string) => db().countDueInWindow(userId, deckIds, fromISO, toISO);
+export const updateCardTriage = (userId: string, cardIds: string[], patch: import('./cardTriage').CardTriagePatch) => db().updateCardTriage(userId, cardIds, patch);
+export const unsuspendDeck = (userId: string, deckId: string) => db().unsuspendDeck(userId, deckId);
 export const fetchAllCardsForDeck = (deckId: string) => db().fetchAllCardsForDeck(deckId);
 export const updateCardAfterReview = (cardId: string, updates: Partial<Card>) => db().updateCardAfterReview(cardId, updates);
 export const createCard = (card: CardInsert) => db().createCard(card);
@@ -54,6 +59,7 @@ export const fetchCardsByNote = (noteId: string) => db().fetchCardsByNote(noteId
 
 // ── Notes ────────────────────────────────────────────────────────────────────
 export const fetchNotesByDeck = (deckId: string) => db().fetchNotesByDeck(deckId);
+export const searchNotes = (userId: string, query: string, limit?: number) => db().searchNotes(userId, query, limit);
 export const createNote = (note: NoteInsert) => db().createNote(note);
 export const updateNote = (id: string, updates: NoteUpdate) => db().updateNote(id, updates);
 export const deleteNote = (id: string) => db().deleteNote(id);
@@ -74,12 +80,22 @@ export const createDeckFromMissedCards = (userId: string, deckName: string, card
 
 // ── Reviews ───────────────────────────────────────────────────────────────────
 export const insertReview = (params: InsertReviewParams) => db().insertReview(params);
+export const deleteReview = (reviewId: string, userId: string) => db().deleteReview(reviewId, userId);
+export const recordReview = (cardId: string, updates: Partial<Card>, review: InsertReviewParams) =>
+    db().recordReview(cardId, updates, review);
+export const undoReview = (cardId: string, revert: Partial<Card>, reviewId: string | null, userId: string) =>
+    db().undoReview(cardId, revert, reviewId, userId);
 export const fetchUserReviewHistory = (userId: string, days?: number) => db().fetchUserReviewHistory(userId, days);
 
 // ── Statistics ────────────────────────────────────────────────────────────────
 export const fetchTodaySummary = (userId: string) => db().fetchTodaySummary(userId);
 export const fetchCardCountsByMaturity = (userId: string, deckId?: string) => db().fetchCardCountsByMaturity(userId, deckId);
 export const fetchRetentionByMaturity = (userId: string, days?: number) => db().fetchRetentionByMaturity(userId, days);
+export const fetchTrueRetention = (userId: string, months?: number) => db().fetchTrueRetention(userId, months);
+export const fetchDueForecast = (userId: string, days?: number) => db().fetchDueForecast(userId, days);
+export const fetchConfidenceCalibration = (userId: string, days?: number) => db().fetchConfidenceCalibration(userId, days);
+export const simulateRetentionWorkload = (userId: string, retentions: number[], opts?: { newPerDay?: number; days?: number; w?: number[] | null }) =>
+    db().simulateRetentionWorkload(userId, retentions, opts);
 export const fetchSessionClassificationBreakdown = (sessionId: string) => db().fetchSessionClassificationBreakdown(sessionId);
 export const fetchMissedCardStats = (userId: string, examKey: string, days: DateRangeDays) => db().fetchMissedCardStats(userId, examKey, days);
 export const fetchMissRateTrend = (userId: string, days: DateRangeDays) => db().fetchMissRateTrend(userId, days);

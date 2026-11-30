@@ -7,6 +7,9 @@ import { useDecks } from '../../hooks/useDecks';
 import { fetchAllCardsForDeck } from '../../lib/queries';
 import { useAppNavigation } from '../../hooks/useAppNavigation';
 import { useAuthStore } from '../../stores/authStore';
+import { useStudyPlan } from '../../hooks/useStudyPlan';
+import { validateStudyPlan, type StudyPlan } from '../../lib/studyPlan';
+import StudyPlanForm from '../StudyPlan/StudyPlanForm';
 import './ExamOnboardingModal.css';
 
 interface ExamOnboardingModalProps {
@@ -25,10 +28,16 @@ export function ExamOnboardingModal({ isOpen, onClose, onComplete }: ExamOnboard
     const upsertProfile = useUpsertExamProfile();
     const { goToDecks } = useAppNavigation();
 
-    const [step, setStep] = useState<'select-exam' | 'select-deck' | 'pick-date'>('select-exam');
+    const studyPlan = useStudyPlan();
+
+    const [step, setStep] = useState<'select-exam' | 'select-deck' | 'pick-date' | 'study-plan'>('select-exam');
     const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
     const [selectedDeckIds, setSelectedDeckIds] = useState<string[]>([]);
     const [examDate, setExamDate] = useState('');
+    const [skipDate, setSkipDate] = useState(false);
+    // Implementation intention (SEKEL-166): "When and where will you study?"
+    const [planDraft, setPlanDraft] = useState<StudyPlan>(() => studyPlan.plan ?? studyPlan.defaults);
+    const [planRemind, setPlanRemind] = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const selectedExam = exams.find(e => e.id === selectedExamId);
@@ -44,6 +53,9 @@ export function ExamOnboardingModal({ isOpen, onClose, onComplete }: ExamOnboard
         setSelectedExamId(null);
         setSelectedDeckIds([]);
         setExamDate('');
+        setSkipDate(false);
+        setPlanDraft(studyPlan.plan ?? studyPlan.defaults);
+        setPlanRemind(true);
         setIsSubmitting(false);
     };
 
@@ -60,8 +72,16 @@ export function ExamOnboardingModal({ isOpen, onClose, onComplete }: ExamOnboard
 
     const noDecks = !decksLoading && decks.length === 0;
 
-    const handleSubmit = async (skipDate: boolean) => {
+    /** Leaves the date step: on to the study-plan step. */
+    const goToPlanStep = (skip: boolean) => {
+        setSkipDate(skip);
+        setStep('study-plan');
+    };
+
+    /** `withPlan` false = the study-plan step was skipped. */
+    const handleSubmit = async (withPlan: boolean) => {
         if (!userId || !selectedExamId || !selectedExam || selectedDeckIds.length === 0) return;
+        if (withPlan && validateStudyPlan(planDraft)) return;
         setIsSubmitting(true);
 
         try {
@@ -78,11 +98,20 @@ export function ExamOnboardingModal({ isOpen, onClose, onComplete }: ExamOnboard
             );
             const cardIds = cardIdLists.flat();
             if (cardIds.length > 0) {
-                // Fire-and-forget, but guard the rejection so a failed start (e.g. a
-                // missing OPENAI_API_KEY, which now throws up-front) can't become an
-                // unhandled promise rejection. The user can re-run from Profile → Study.
+                // Fire-and-forget, but guard the rejection so a failed start (e.g.
+                // signed out, which throws up-front) can't become an unhandled
+                // promise rejection. The user can re-run from Profile → Study.
                 void window.electronAPI.yield.classifyBatch(cardIds, selectedExam.exam_key)
                     .catch(err => console.error('[onboarding] classification failed to start:', err));
+            }
+
+            if (withPlan) {
+                try {
+                    await studyPlan.save(planDraft, { remind: planRemind });
+                } catch {
+                    // The exam is set up; only the plan failed — it can be set later.
+                    showToast(t('studyPlan.save_error'), 'error');
+                }
             }
 
             showToast(t('exam.onboarding_complete'), 'success');
@@ -185,6 +214,13 @@ export function ExamOnboardingModal({ isOpen, onClose, onComplete }: ExamOnboard
         </div>
     );
 
+    const renderStepPlan = () => (
+        <div className="exam-onboarding-content">
+            <p className="exam-onboarding-prompt">{t('studyPlan.intro')}</p>
+            <StudyPlanForm value={planDraft} onChange={setPlanDraft} remind={planRemind} onRemindChange={setPlanRemind} />
+        </div>
+    );
+
     const stepOneFooter = (
         <>
             <Button variant="secondary" onClick={handleClose}>
@@ -231,16 +267,39 @@ export function ExamOnboardingModal({ isOpen, onClose, onComplete }: ExamOnboard
             </Button>
             <Button
                 variant="secondary"
-                onClick={() => handleSubmit(true)}
-                disabled={isSubmitting}
+                onClick={() => goToPlanStep(true)}
             >
                 {t('exam.date_skip')}
             </Button>
             <Button
                 variant="primary"
+                onClick={() => goToPlanStep(false)}
+                disabled={!examDate}
+            >
+                {t('exam.next')}
+            </Button>
+        </>
+    );
+
+    const stepPlanFooter = (
+        <>
+            <Button variant="secondary" onClick={() => setStep('pick-date')} disabled={isSubmitting}>
+                {t('exam.back')}
+            </Button>
+            <Button
+                variant="secondary"
                 onClick={() => handleSubmit(false)}
-                disabled={isSubmitting || !examDate}
+                disabled={isSubmitting}
+                data-testid="plan-skip"
+            >
+                {t('studyPlan.skip')}
+            </Button>
+            <Button
+                variant="primary"
+                onClick={() => handleSubmit(true)}
+                disabled={isSubmitting || validateStudyPlan(planDraft) !== null}
                 isLoading={isSubmitting}
+                data-testid="plan-confirm"
             >
                 {t('exam.confirm')}
             </Button>
@@ -251,12 +310,14 @@ export function ExamOnboardingModal({ isOpen, onClose, onComplete }: ExamOnboard
         'select-exam': t('exam.onboarding_step_exam'),
         'select-deck': t('exam.onboarding_step_deck'),
         'pick-date': t('exam.onboarding_step_date'),
+        'study-plan': t('exam.onboarding_step_plan'),
     };
 
     const stepFooters = {
         'select-exam': stepOneFooter,
         'select-deck': stepDeckFooter,
         'pick-date': stepDateFooter,
+        'study-plan': stepPlanFooter,
     };
 
     return (
@@ -270,6 +331,7 @@ export function ExamOnboardingModal({ isOpen, onClose, onComplete }: ExamOnboard
             {step === 'select-exam' && renderStepOne()}
             {step === 'select-deck' && renderStepDeck()}
             {step === 'pick-date' && renderStepDate()}
+            {step === 'study-plan' && renderStepPlan()}
         </Modal>
     );
 }
