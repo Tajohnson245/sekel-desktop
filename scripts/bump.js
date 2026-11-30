@@ -19,9 +19,11 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const VERSION_FILE = path.join(__dirname, 'version.json');
 
-// Map each app to the packages it owns (versioned together)
+// Map each app to the packages it owns (versioned together). The shared
+// packages (@sekel/app, db, components, observability) live in the sekel-core
+// submodule and are versioned there.
 const APP_PACKAGES = {
-  desktop: ['apps/desktop', 'packages/components', 'packages/db', 'packages/observability'],
+  desktop: ['apps/desktop'],
 };
 
 function readVersionFile() {

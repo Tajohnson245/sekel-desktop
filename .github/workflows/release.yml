@@ -19,10 +19,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      # sekel-core (engine, UI, Supabase backend) is a private submodule.
+      # CORE_DEPLOY_KEY is a read-only deploy key on Tajohnson245/sekel-core.
+      - name: Resolve pinned sekel-core commit
+        id: core
+        shell: bash
+        run: echo "sha=$(git rev-parse HEAD:core)" >> "$GITHUB_OUTPUT"
+
+      - name: Check out sekel-core
+        uses: actions/checkout@v4
         with:
-          # sekel-core (engine, UI, Supabase backend) is a private submodule.
-          submodules: recursive
-          token: ${{ secrets.CORE_REPO_TOKEN }}
+          repository: Tajohnson245/sekel-core
+          ref: ${{ steps.core.outputs.sha }}
+          path: core
+          ssh-key: ${{ secrets.CORE_DEPLOY_KEY }}
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -73,17 +85,29 @@ jobs:
   #
   # Required GitHub secrets:
   #   - SUPABASE_ACCESS_TOKEN, SUPABASE_PROD_DB_PASSWORD (read-only use here)
-  #   - CORE_REPO_TOKEN (read access to the private sekel-core repo)
+  #   - CORE_DEPLOY_KEY (read-only deploy key for the private sekel-core repo)
   check-server:
     name: Prod schema includes the pinned core migrations
     needs: verify
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      # sekel-core (engine, UI, Supabase backend) is a private submodule.
+      # CORE_DEPLOY_KEY is a read-only deploy key on Tajohnson245/sekel-core.
+      - name: Resolve pinned sekel-core commit
+        id: core
+        shell: bash
+        run: echo "sha=$(git rev-parse HEAD:core)" >> "$GITHUB_OUTPUT"
+
+      - name: Check out sekel-core
+        uses: actions/checkout@v4
         with:
-          # sekel-core (engine, UI, Supabase backend) is a private submodule.
-          submodules: recursive
-          token: ${{ secrets.CORE_REPO_TOKEN }}
+          repository: Tajohnson245/sekel-core
+          ref: ${{ steps.core.outputs.sha }}
+          path: core
+          ssh-key: ${{ secrets.CORE_DEPLOY_KEY }}
+          persist-credentials: false
 
       # Pinned on purpose; see sekel-core's deploy-backend.yml.
       - name: Install Supabase CLI
@@ -121,10 +145,22 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      # sekel-core (engine, UI, Supabase backend) is a private submodule.
+      # CORE_DEPLOY_KEY is a read-only deploy key on Tajohnson245/sekel-core.
+      - name: Resolve pinned sekel-core commit
+        id: core
+        shell: bash
+        run: echo "sha=$(git rev-parse HEAD:core)" >> "$GITHUB_OUTPUT"
+
+      - name: Check out sekel-core
+        uses: actions/checkout@v4
         with:
-          # sekel-core (engine, UI, Supabase backend) is a private submodule.
-          submodules: recursive
-          token: ${{ secrets.CORE_REPO_TOKEN }}
+          repository: Tajohnson245/sekel-core
+          ref: ${{ steps.core.outputs.sha }}
+          path: core
+          ssh-key: ${{ secrets.CORE_DEPLOY_KEY }}
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
