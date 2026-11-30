@@ -5,7 +5,7 @@ import { isMacPlatform, isPaletteChord, isRichTextTarget, isTypingTarget } from 
 
 /**
  * Global keyboard shortcuts (spec §8, SEKEL-164). Mounted once in the app
- * shell. Screen-scoped shortcuts (Study: Space/1-4/U/E/S/B/F/Esc; Decks: N //)
+ * shell. Screen-scoped shortcuts (Study: Space/1-4/U/E/S/B/F/O/Z/Esc; Decks: N //)
  * live in their own listener inside each screen; this hook owns only the
  * app-wide bindings. Bindings are described in lib/shortcuts.ts.
  *

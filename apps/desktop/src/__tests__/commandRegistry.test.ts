@@ -11,7 +11,7 @@ function actions(): CommandActions {
     return {
         navigate: vi.fn(), startToday: vi.fn(), startQuick: vi.fn(), reviewAll: vi.fn(), studyDeck: vi.fn(),
         openDeck: vi.fn(), newDeck: vi.fn(), newCard: vi.fn(), importDeck: vi.fn(), generate: vi.fn(),
-        setMinimalStudyView: vi.fn(), setSpaceGradesGood: vi.fn(), setTheme: vi.fn(), setLanguage: vi.fn(),
+        setMinimalStudyView: vi.fn(), setSpaceGradesGood: vi.fn(), setFocusMode: vi.fn(), setTheme: vi.fn(), setLanguage: vi.fn(),
         openMemoryTarget: vi.fn(), openStudyPlan: vi.fn(), openShortcuts: vi.fn(), openFeedback: vi.fn(), replayTour: vi.fn(), syncNow: vi.fn(),
     };
 }
@@ -155,6 +155,30 @@ describe('buildCommands', () => {
         expect(rankCommands(cmds, 'stat')[0].command.id).toBe('nav.statistics');
         expect(rankCommands(cmds, 'keyboard')[0].command.id).toBe('help.shortcuts');
         expect(rankCommands(cmds, 'import')[0].command.id).toBe('create.import');
+    });
+});
+
+describe('focus mode command (SEKEL-167)', () => {
+    it('is offered only inside a study session, with its Z shortcut, and toggles', () => {
+        expect(ids(ctx({ pathname: '/decks' }))).not.toContain('toggle.focus_mode');
+        const c = ctx({ pathname: '/study/session', focusMode: false });
+        const cmd = buildCommands(c).find((x) => x.id === 'toggle.focus_mode')!;
+        expect(cmd.label).toBe('palette.cmd.focus_mode_on');
+        expect(cmd.shortcut).toEqual(['Z']);
+        cmd.run();
+        expect(c.actions.setFocusMode).toHaveBeenCalledWith(true);
+
+        const on = ctx({ pathname: '/decks/d1/study', focusMode: true });
+        const off = buildCommands(on).find((x) => x.id === 'toggle.focus_mode')!;
+        expect(off.label).toBe('palette.cmd.focus_mode_off');
+        off.run();
+        expect(on.actions.setFocusMode).toHaveBeenCalledWith(false);
+    });
+
+    it('"focus mode" and "full screen" find it mid-session', () => {
+        const cmds = buildCommands(ctx({ pathname: '/study/session' }));
+        expect(rankCommands(cmds, 'focus mode')[0].command.id).toBe('toggle.focus_mode');
+        expect(rankCommands(cmds, 'full screen')[0].command.id).toBe('toggle.focus_mode');
     });
 });
 

@@ -41,6 +41,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
     { id: 'bury', group: 'study', keys: ['B'], labelKey: 'bury' },
     { id: 'flag', group: 'study', keys: ['F'], labelKey: 'flag' },
     { id: 'source', group: 'study', keys: ['O'], labelKey: 'source' },
+    { id: 'focusMode', group: 'study', keys: ['Z'], labelKey: 'focus_mode' },
     { id: 'exit', group: 'study', keys: ['Esc'], labelKey: 'exit' },
 ];
 

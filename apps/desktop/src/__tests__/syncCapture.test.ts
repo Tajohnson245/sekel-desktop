@@ -12,10 +12,10 @@ vi.mock('../main/backup/deletionLog', () => ({
     logDeckDeletion: vi.fn(), logNoteDeletion: vi.fn(), logAllDecksDeletion: vi.fn(), logAllNotesInDeckDeletion: vi.fn(),
 }));
 
-import { createCard, createDeck, createNote, createNoteType, deleteDeck, recordReview, updateDeck } from '../main/db/service';
+import { createCard, createDeck, createDeckSession, createNote, createNoteType, deleteDeck, recordReview, updateDeck } from '../main/db/service';
 import { timeTravelExecute } from '../main/db/timeTravel';
 import { enableCapture, withApplying } from '../main/sync/meta';
-import { enqueueAll } from '../main/sync/outbox';
+import { enqueueAll, markFailed } from '../main/sync/outbox';
 import { SYNC_TABLE_NAMES } from '../main/sync/tables';
 
 const USER = 'user-capture';
@@ -88,6 +88,68 @@ describe('change capture', () => {
             [`cards:${card.id}`]: 'delete',
             [`reviews:${reviewId}`]: 'delete',
         });
+    });
+
+    // SEKEL-167: db:deleteDeck failed right after a study session with
+    // "UNIQUE constraint failed: sync_outbox.table_name, sync_outbox.row_id".
+    // Deleting the deck cascades to its deck_sessions; reviews.session_id is
+    // ON DELETE SET NULL, so the reviews written during the session (still
+    // queued) are UPDATEd by an FK action, which SQLite runs as ABORT — that
+    // overrode the trigger's INSERT OR REPLACE.
+    function reviewInSession(card: { id: string }, deckId: string, sessionId: string): string {
+        recordReview(card.id, { reps: 3 }, {
+            user_id: USER, card_id: card.id, rating: 'good', session_id: sessionId, deck_id: deckId, review_index: 1,
+            review_duration_ms: 1, state_before: 'review', stability_before: 3, difficulty_before: 5,
+            state_after: 'review', stability_after: 4, difficulty_after: 5, scheduled_days: 4,
+        } as never);
+        return (testDb.prepare('SELECT id FROM reviews WHERE card_id = ?').get(card.id) as { id: string }).id;
+    }
+
+    it('deletes a deck whose session reviews are still queued', () => {
+        enableCapture(testDb);
+        const { deck, card } = seed();
+        const session = createDeckSession(USER, deck.id);
+        const reviewId = reviewInSession(card, deck.id, session.id);
+        expect(() => deleteDeck(deck.id)).not.toThrow();
+        const ops = Object.fromEntries(outbox().map((e) => [`${e.table_name}:${e.row_id}`, e.op]));
+        expect(ops).toMatchObject({
+            [`decks:${deck.id}`]: 'delete',
+            [`deck_sessions:${session.id}`]: 'delete',
+            [`reviews:${reviewId}`]: 'delete',
+        });
+    });
+
+    it('re-queues reviews of another deck when a cross-deck session goes with its deck', () => {
+        enableCapture(testDb);
+        const { deck, card, nt } = seed();
+        const other = createDeck({ user_id: USER, name: 'Other', description: null, algorithm: 'fsrs', parent_id: null, anki_id: null });
+        const otherNote = createNote({ user_id: USER, deck_id: other.id, note_type_id: nt.id, fields: { Front: 'Q2' }, tags: [] });
+        const otherCard = createCard({
+            user_id: USER, note_id: otherNote.id, template_index: 0, state: 'review', due: '2026-01-01T00:00:00.000Z',
+            stability: 3, difficulty: 5, elapsed_days: 1, scheduled_days: 3, reps: 2, lapses: 0, last_review: '2025-12-20T00:00:00.000Z',
+        });
+        // The session's representative deck is `deck`, but it also reviewed a card of `other`.
+        const session = createDeckSession(USER, deck.id);
+        reviewInSession(card, deck.id, session.id);
+        const otherReview = reviewInSession(otherCard, other.id, session.id);
+        type Row = { r: number; op: string; attempts: number; last_error: string | null };
+        const entryOf = () => testDb.prepare(
+            `SELECT rowid AS r, op, attempts, last_error FROM sync_outbox WHERE table_name = 'reviews' AND row_id = ?`,
+        ).get(otherReview) as Row;
+        const before = entryOf();
+        markFailed(testDb, before.r, 'network down', false);
+
+        expect(() => deleteDeck(deck.id)).not.toThrow();
+
+        // The surviving review lost its session link: queued again as an upsert,
+        // under a fresh rowid (newest change) with its retry counter reset.
+        const after = entryOf();
+        expect(after.op).toBe('upsert');
+        expect(after.r).toBeGreaterThan(before.r);
+        expect(after.attempts).toBe(0);
+        expect(after.last_error).toBeNull();
+        const link = testDb.prepare('SELECT session_id FROM reviews WHERE id = ?').get(otherReview) as { session_id: string | null };
+        expect(link.session_id).toBeNull();
     });
 
     it('keys classifications by (card, exam) and exam profiles by (user, exam)', () => {

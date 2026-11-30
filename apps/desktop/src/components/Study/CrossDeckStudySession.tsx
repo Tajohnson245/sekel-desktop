@@ -108,6 +108,9 @@ function CrossDeckStudySessionInner() {
             refetch={() => refetch()}
             practiceCardIds={practiceIds}
             variant={variant}
+            // Today's full session offers a goal (SEKEL-167); a quick, focused or
+            // misses pass is already a small, named goal of its own.
+            offerGoal={variant === 'standard' && !isFocused}
             // A short or corrective pass continues into the full plan-scoped
             // session; a full pass re-reads its own queue (StudyPlayer default).
             onKeepGoing={variant === 'standard' ? undefined : () => goToCrossDeckSession({ scope })}

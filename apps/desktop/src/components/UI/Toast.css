@@ -1,6 +1,8 @@
 .toast-container {
     position: fixed;
-    bottom: 1.5rem;
+    /* A study session sets --toast-offset-bottom so toasts sit above its
+       rating buttons and footer instead of over them (SEKEL-167). */
+    bottom: max(1.5rem, var(--toast-offset-bottom, 0px));
     right: 1.5rem;
     z-index: 9999;
     display: flex;

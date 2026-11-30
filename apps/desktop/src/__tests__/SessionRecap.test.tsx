@@ -177,3 +177,28 @@ describe('SessionRecap', () => {
         expect(screen.getByTestId('analytics-details')).toBeTruthy();
     });
 });
+
+describe('SessionRecap session goal (SEKEL-167)', () => {
+    it('acknowledges a met goal calmly', () => {
+        const goal = { reviews: 3, newCards: 1 };
+        render(<SessionRecap {...props({ goal, goalProgress: { reviewsDone: 3, newDone: 1, done: 4, total: 4, fraction: 1, met: true } })} />);
+        const met = screen.getByTestId('recap-goal-met');
+        expect(met.getAttribute('role')).toBe('status');
+        expect(met.textContent).toContain('focus.goal.met_title');
+        expect(met.textContent).toContain('focus.goal.met_body_new[reviews=3;count=1]');
+        expect(screen.queryByTestId('recap-goal-partial')).toBeNull();
+    });
+
+    it('reports partial progress without the celebration', () => {
+        const goal = { reviews: 10, newCards: 0 };
+        render(<SessionRecap {...props({ goal, goalProgress: { reviewsDone: 4, newDone: 0, done: 4, total: 10, fraction: 0.4, met: false } })} />);
+        expect(screen.queryByTestId('recap-goal-met')).toBeNull();
+        expect(screen.getByTestId('recap-goal-partial').textContent).toContain('focus.goal.partial[done=4;total=10]');
+    });
+
+    it('shows nothing goal-related when no goal was set', () => {
+        render(<SessionRecap {...props()} />);
+        expect(screen.queryByTestId('recap-goal-met')).toBeNull();
+        expect(screen.queryByTestId('recap-goal-partial')).toBeNull();
+    });
+});

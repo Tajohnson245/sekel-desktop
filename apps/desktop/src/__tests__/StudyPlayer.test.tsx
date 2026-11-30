@@ -41,7 +41,7 @@ vi.mock('../stores/authStore', () => ({
 }));
 // Mutable per test: profile timer settings and the study UI prefs.
 const profile = { show_timer: false, auto_advance_on_timeout: false, max_answer_seconds: 60 };
-const uiPrefs = { minimalStudyView: true, spaceGradesGood: true, desiredRetention: 0.9 };
+const uiPrefs = { minimalStudyView: true, spaceGradesGood: true, desiredRetention: 0.9, breakIntervalMinutes: 0 };
 vi.mock('../stores/profileStore', () => ({
     useProfileStore: () => ({ profile }),
 }));
@@ -61,8 +61,12 @@ vi.mock('../components/UI', () => ({
 }));
 // The recap has its own component test; here it only reports what it was given.
 vi.mock('../components/Study/SessionRecap', () => ({
-    default: ({ log, sessionId }: { log: { cardId: string; rating: string; practice: boolean }[]; sessionId: string | null }) => (
-        <div data-testid="recap" data-session={String(sessionId)}>
+    default: ({ log, sessionId, goalProgress }: {
+        log: { cardId: string; rating: string; practice: boolean }[];
+        sessionId: string | null;
+        goalProgress?: { met: boolean } | null;
+    }) => (
+        <div data-testid="recap" data-session={String(sessionId)} data-goal-met={String(goalProgress?.met ?? 'none')}>
             {log.map((e) => `${e.cardId}:${e.rating}:${e.practice ? 'p' : 'r'}`).join(',')}
         </div>
     ),
@@ -118,7 +122,7 @@ async function rateCurrent(key = '3') {
 beforeEach(() => {
     vi.clearAllMocks();
     Object.assign(profile, { show_timer: false, auto_advance_on_timeout: false, max_answer_seconds: 60 });
-    Object.assign(uiPrefs, { minimalStudyView: true, spaceGradesGood: true, desiredRetention: 0.9 });
+    Object.assign(uiPrefs, { minimalStudyView: true, spaceGradesGood: true, desiredRetention: 0.9, breakIntervalMinutes: 0 });
 });
 const revealed = () => screen.getByTestId('card-front').getAttribute('data-revealed') === 'true';
 afterEach(() => cleanup());
@@ -610,5 +614,220 @@ describe('StudyPlayer source link (SEKEL-165)', () => {
         expect(within(screen.getByTestId('leech-prompt')).getByTestId('source-excerpt').textContent).toBe(SOURCE.source_excerpt);
         press('k');
         expect(screen.queryByTestId('leech-prompt')).toBeNull();
+    });
+});
+
+// ── Focus-session wrapper (SEKEL-167) ────────────────────────────────────────
+
+function newCard(id: string): CardWithNote {
+    return { ...card(id), state: 'new' } as CardWithNote;
+}
+
+describe('StudyPlayer footer (SEKEL-167)', () => {
+    it('shows only the essential keys; the rest live in the ? sheet', async () => {
+        uiPrefs.minimalStudyView = false;
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        const hints = screen.getByTestId('study-footer').querySelector('.study-shortcuts')!;
+        const keys = [...hints.querySelectorAll('.kbd')].map((k) => k.textContent);
+        expect(keys).toEqual(['Space', '1–4', 'U', 'Esc', '?']);
+        expect(hints.textContent).not.toMatch(/suspend|edit|source/);
+        expect(screen.getByTestId('all-shortcuts-hint').textContent).toContain('all shortcuts');
+    });
+
+    it('lifts toasts above the rating buttons and footer while the session is open', async () => {
+        uiPrefs.minimalStudyView = false;
+        const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+            return { top: this.dataset.testid === 'rating-zone' ? 700 : 0 } as DOMRect;
+        });
+        Object.defineProperty(window, 'innerHeight', { value: 900, configurable: true });
+        const { unmount } = render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        expect(document.documentElement.style.getPropertyValue('--toast-offset-bottom')).toBe('212px');
+        unmount();
+        expect(document.documentElement.style.getPropertyValue('--toast-offset-bottom')).toBe('');
+        rect.mockRestore();
+    });
+});
+
+describe('StudyPlayer session goal (SEKEL-167)', () => {
+    it('offers a goal prefilled from the queue, tracks it in the header and reports it met', async () => {
+        const p = props({ offerGoal: true, cards: [card('A'), card('B'), newCard('N')] });
+        render(<StudyPlayer {...p} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        expect((screen.getByTestId('goal-reviews') as HTMLInputElement).value).toBe('2');
+        expect((screen.getByTestId('goal-new') as HTMLInputElement).value).toBe('1');
+
+        // Aim lower: one review, the new card.
+        fireEvent.change(screen.getByTestId('goal-reviews'), { target: { value: '1' } });
+        fireEvent.click(screen.getByTestId('goal-set'));
+        expect(screen.queryByTestId('goal-prompt')).toBeNull();
+        expect(screen.getByTestId('goal-progress').getAttribute('data-total')).toBe('2');
+
+        await rateCurrent();
+        await waitFor(() => expect(screen.getByTestId('goal-progress').getAttribute('data-done')).toBe('1'));
+        await rateCurrent(); // B: an extra review does not count toward the new card
+        await waitFor(() => expect(front()).toBe('N'));
+        expect(screen.getByTestId('goal-progress').getAttribute('data-done')).toBe('1');
+        await rateCurrent();
+        await waitFor(() => expect(screen.getByTestId('recap').getAttribute('data-goal-met')).toBe('true'));
+    });
+
+    it('is optional: studying straight away dismisses the prompt with no goal', async () => {
+        render(<StudyPlayer {...props({ offerGoal: true })} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        expect(screen.getByTestId('goal-prompt')).toBeTruthy();
+        await rateCurrent();
+        expect(screen.queryByTestId('goal-prompt')).toBeNull();
+        expect(screen.queryByTestId('goal-progress')).toBeNull();
+    });
+
+    it('is not offered for a deck session', async () => {
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        expect(screen.queryByTestId('goal-prompt')).toBeNull();
+    });
+
+    it('once met early, "Finish here" ends the session at the recap', async () => {
+        render(<StudyPlayer {...props({ offerGoal: true })} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        fireEvent.change(screen.getByTestId('goal-reviews'), { target: { value: '1' } });
+        fireEvent.click(screen.getByTestId('goal-set'));
+        await rateCurrent();
+        await waitFor(() => expect(screen.getByTestId('goal-wrap-up')).toBeTruthy());
+        fireEvent.click(screen.getByTestId('goal-wrap-up'));
+        await waitFor(() => expect(screen.getByTestId('recap').textContent).toBe('A:good:r'));
+        expect(screen.getByTestId('recap').getAttribute('data-goal-met')).toBe('true');
+        await waitFor(() => expect(completeSessionMutate).toHaveBeenCalledWith('session-1'));
+    });
+});
+
+describe('StudyPlayer break nudge (SEKEL-167)', () => {
+    const MIN = 60_000;
+    let offset = 0;
+    const realNow = Date.now.bind(Date);
+    beforeEach(() => {
+        offset = 0;
+        vi.spyOn(Date, 'now').mockImplementation(() => realNow() + offset);
+        uiPrefs.breakIntervalMinutes = 25;
+    });
+    afterEach(() => { vi.mocked(Date.now).mockRestore(); });
+
+    /** Studies (keeps interacting) for `ms`, without grading. */
+    const studyFor = (ms: number) => {
+        for (let t = 0; t < ms; t += 30_000) {
+            offset += 30_000;
+            fireEvent.wheel(window);
+        }
+    };
+
+    it('suggests a break between cards once 25 active minutes have passed, never mid-card', async () => {
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        studyFor(26 * MIN);
+        // Still on card A: nothing interrupts it.
+        expect(screen.queryByTestId('break-banner')).toBeNull();
+        await rateCurrent();
+        await waitFor(() => expect(front()).toBe('B'));
+        expect(screen.getByTestId('break-banner')).toBeTruthy();
+
+        // Keep going: gone, and not back until another interval of study.
+        fireEvent.click(screen.getByTestId('break-keep-going'));
+        expect(screen.queryByTestId('break-banner')).toBeNull();
+        studyFor(2 * MIN);
+        await rateCurrent();
+        await waitFor(() => expect(front()).toBe('C'));
+        expect(screen.queryByTestId('break-banner')).toBeNull();
+    });
+
+    it('idle time does not count toward the interval', async () => {
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        studyFor(5 * MIN);
+        offset += 40 * MIN; // away from the keyboard
+        await rateCurrent();
+        await waitFor(() => expect(front()).toBe('B'));
+        expect(screen.queryByTestId('break-banner')).toBeNull();
+    });
+
+    it('a break pauses the card timer, freezes the queue and says what is next', async () => {
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        studyFor(25 * MIN);
+        await rateCurrent();
+        await waitFor(() => expect(screen.getByTestId('break-banner')).toBeTruthy());
+        offset += 10_000; // 10 s on card B before the break
+        fireEvent.click(screen.getByTestId('break-take'));
+        expect(screen.getByTestId('break-countdown').textContent).toBe('5:00');
+        // Study keys are off during the break.
+        press('3');
+        expect(recordReviewMutate).toHaveBeenCalledTimes(1);
+
+        offset += 5 * MIN + 1000;
+        await waitFor(() => expect(screen.queryByTestId('break-countdown')).toBeNull(), { timeout: 2000 });
+        expect(screen.getByTestId('break-next').textContent).toBe('focus.break.next');
+        fireEvent.click(screen.getByTestId('break-resume'));
+        expect(screen.queryByTestId('break-screen')).toBeNull();
+        expect(front()).toBe('B');
+
+        offset += 5_000;
+        await rateCurrent();
+        // B's time excludes the break: ~15 s, not the 60 s cap.
+        const review = (recordReviewMutate.mock.calls[1] as unknown as [{ review: { review_duration_ms: number } }])[0].review;
+        expect(review.review_duration_ms).toBeGreaterThanOrEqual(15_000);
+        expect(review.review_duration_ms).toBeLessThan(20_000);
+    });
+
+    it('stays quiet when switched off', async () => {
+        uiPrefs.breakIntervalMinutes = 0;
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        studyFor(90 * MIN);
+        await rateCurrent();
+        await waitFor(() => expect(front()).toBe('B'));
+        expect(screen.queryByTestId('break-banner')).toBeNull();
+    });
+});
+
+describe('StudyPlayer focus mode (SEKEL-167)', () => {
+    const setFocusMode = vi.fn(async () => null);
+    beforeEach(async () => {
+        setFocusMode.mockClear();
+        (window as unknown as { electronAPI: unknown }).electronAPI = { window: { setFocusMode } };
+        const { useFocusModeStore } = await import('../stores/focusModeStore');
+        useFocusModeStore.setState({ active: false });
+    });
+    afterEach(() => {
+        delete (window as unknown as { electronAPI?: unknown }).electronAPI;
+    });
+
+    it('Z enters focus mode (full screen + minimal view); Esc leaves it before leaving the session', async () => {
+        uiPrefs.minimalStudyView = false;
+        const p = props();
+        render(<StudyPlayer {...p} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        expect(screen.getByTestId('study-footer')).toBeTruthy();
+
+        press('z');
+        expect(setFocusMode).toHaveBeenLastCalledWith(true);
+        await waitFor(() => expect(screen.queryByTestId('study-footer')).toBeNull());
+        expect(screen.getByTestId('focus-mode-hint')).toBeTruthy();
+
+        await rateCurrent(); // so Esc would otherwise ask to exit
+        press('Escape');
+        expect(setFocusMode).toHaveBeenLastCalledWith(false);
+        expect(screen.queryByText('Exit session?')).toBeNull();
+        expect(p.onExit).not.toHaveBeenCalled();
+
+        press('Escape');
+        expect(screen.getByText('Exit session?')).toBeTruthy();
+    });
+
+    it('ends with the session', async () => {
+        const { unmount } = render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        press('z');
+        unmount();
+        expect(setFocusMode).toHaveBeenLastCalledWith(false);
     });
 });

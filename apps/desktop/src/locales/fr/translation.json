@@ -1609,7 +1609,9 @@
             "feedback": "Envoyer un avis",
             "tour": "Revoir la visite de bienvenue",
             "sync": "Synchroniser maintenant",
-            "study_plan": "Modifier l'heure du plan d'étude"
+            "study_plan": "Modifier l'heure du plan d'étude",
+            "focus_mode_on": "Activer le mode concentration (plein écran)",
+            "focus_mode_off": "Quitter le mode concentration"
         }
     },
     "shortcuts": {
@@ -1638,7 +1640,8 @@
         "flag": "Signaler la carte",
         "exit": "Terminer la session",
         "footer": "Appuyez sur {{keys}} n’importe où pour rechercher toutes les commandes.",
-        "source": "Afficher la source d'une carte IA"
+        "source": "Afficher la source d'une carte IA",
+        "focus_mode": "Mode concentration (plein écran, notifications coupées)"
     },
     "source": {
         "title": "Source",
@@ -1708,5 +1711,51 @@
         "sample_added": "« {{name}} » ajouté ({{count}} cartes)",
         "sample_error": "Impossible d'ajouter le paquet d'exemple. Veuillez réessayer.",
         "blank_deck_prefix": "Vous préférez partir de zéro ?"
+    },
+    "focus": {
+        "goal": {
+            "prompt_label": "Objectif de la séance",
+            "lead": "Objectif du jour :",
+            "clear": "terminer",
+            "reviews_one": "révision",
+            "reviews_other": "révisions",
+            "reviews_label": "Révisions à terminer",
+            "new": "nouvelles",
+            "new_label": "Nouvelles cartes à apprendre",
+            "set": "Fixer l'objectif",
+            "skip": "Pas d'objectif cette fois",
+            "ring_label": "Progression vers l'objectif du jour",
+            "ring_value": "{{done}}/{{total}}",
+            "ring_tooltip": "Objectif : {{done}} sur {{total}} terminées",
+            "met_short": "Objectif atteint",
+            "wrap_up": "Terminer ici",
+            "met_title": "Objectif atteint",
+            "met_body_one": "Vous avez terminé la {{count}} révision prévue.",
+            "met_body_other": "Vous avez terminé les {{count}} révisions prévues.",
+            "met_body_new_one": "Vous avez terminé {{reviews}} révisions et appris {{count}} nouvelle carte, comme prévu.",
+            "met_body_new_other": "Vous avez terminé {{reviews}} révisions et appris {{count}} nouvelles cartes, comme prévu.",
+            "partial": "Objectif : {{done}} sur {{total}} terminées. Ce que vous avez fait compte quand même."
+        },
+        "break": {
+            "banner_one": "{{count}} minute d'étude — une pause de 5 minutes vous aide à rester concentré.",
+            "banner_other": "{{count}} minutes d'étude — une pause de 5 minutes vous aide à rester concentré.",
+            "take": "Faire une pause",
+            "keep_going": "Continuer",
+            "title": "Cinq minutes de pause",
+            "over_title": "La pause est finie",
+            "hint": "Levez-vous, étirez-vous, regardez au loin. Votre séance vous attend.",
+            "next_one": "Ensuite : {{count}} carte restante · ~{{min}} min",
+            "next_other": "Ensuite : {{count}} cartes restantes · ~{{min}} min",
+            "resume": "Reprendre",
+            "paused_note": "Le chrono de la séance est en pause.",
+            "setting_label": "Rappels de pause",
+            "setting_desc": "Propose une courte pause après ce temps d'étude active (l'inactivité ne compte pas). Affiché entre deux cartes, jamais pendant une carte.",
+            "setting_off": "Désactivé",
+            "setting_minutes_one": "Toutes les {{count}} min",
+            "setting_minutes_other": "Toutes les {{count}} min"
+        },
+        "mode": {
+            "hint": "Mode concentration · {{key}} ou {{esc}} pour quitter"
+        }
     }
 }

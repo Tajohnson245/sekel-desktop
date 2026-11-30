@@ -158,3 +158,57 @@
 }
 
 .session-recap__details-toggle:hover { color: var(--paper); }
+
+/* Session goal (SEKEL-167): calm, one gentle settle — no confetti. */
+.session-recap__goal {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 0.95rem;
+    border-radius: var(--r-panel, var(--r-sm));
+    border: 1px solid var(--stroke);
+    background: var(--panel);
+}
+
+.session-recap__goal.is-met {
+    border-color: var(--teal-border, var(--teal));
+    background: var(--teal-tint, var(--panel));
+    animation: recap-goal-settle 420ms ease-out both;
+}
+
+.session-recap__goal-badge {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    color: var(--mist);
+    background: color-mix(in srgb, var(--slate) 18%, transparent);
+}
+
+.session-recap__goal.is-met .session-recap__goal-badge {
+    color: var(--teal);
+    background: color-mix(in srgb, var(--teal) 18%, transparent);
+}
+
+.session-recap__goal-title {
+    margin: 0;
+    color: var(--paper);
+    font-weight: 600;
+}
+
+.session-recap__goal-body {
+    margin: 0.1rem 0 0;
+    color: var(--fog, var(--mist));
+    font-size: 0.875rem;
+}
+
+@keyframes recap-goal-settle {
+    from { opacity: 0; transform: scale(0.98); }
+    to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .session-recap__goal.is-met { animation: none; }
+}

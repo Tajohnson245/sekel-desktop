@@ -9,6 +9,7 @@ import { useToast } from '../UI';
 import { useTheme } from '../ThemeProvider';
 import { usePaletteStore } from '../../stores/paletteStore';
 import { useUiPrefsStore } from '../../stores/uiPrefsStore';
+import { useFocusModeStore } from '../../stores/focusModeStore';
 import { useAuthStore } from '../../stores/authStore';
 import { useProfileStore } from '../../stores/profileStore';
 import { useOnboardingStore, clearOnboardingCompletedLocally } from '../../stores/onboardingStore';
@@ -102,6 +103,8 @@ function PaletteContent({ mac, onFeedback }: { mac: boolean; onFeedback: () => v
     const setMinimalStudyView = useUiPrefsStore((s) => s.setMinimalStudyView);
     const spaceGradesGood = useUiPrefsStore((s) => s.spaceGradesGood);
     const setSpaceGradesGood = useUiPrefsStore((s) => s.setSpaceGradesGood);
+    const focusMode = useFocusModeStore((s) => s.active);
+    const setFocusMode = useFocusModeStore((s) => s.setActive);
     const startOnboarding = useOnboardingStore((s) => s.start);
     const visibleTourStepIds = useVisibleTourStepIds();
     const { openDeckEditor } = useDeckEditor();
@@ -132,6 +135,7 @@ function PaletteContent({ mac, onFeedback }: { mac: boolean; onFeedback: () => v
         generate: (deckId) => appNav.goToDocuments(deckId),
         setMinimalStudyView: (v) => setMinimalStudyView(v),
         setSpaceGradesGood: (v) => setSpaceGradesGood(v),
+        setFocusMode: (v) => setFocusMode(v),
         setTheme: (next: ThemeName) => {
             setTheme(next);
             if (userId) void upsertProfile(userId, { theme_preference: next as UserProfile['theme_preference'] });
@@ -162,7 +166,7 @@ function PaletteContent({ mac, onFeedback }: { mac: boolean; onFeedback: () => v
                 ))
                 .catch(() => showToast(t('palette.sync_failed'), 'error'));
         },
-    }), [navigate, appNav, plan.scope, openDeckEditor, location.pathname, setMinimalStudyView, setSpaceGradesGood,
+    }), [navigate, appNav, plan.scope, openDeckEditor, location.pathname, setMinimalStudyView, setSpaceGradesGood, setFocusMode,
         setTheme, userId, upsertProfile, i18n, openSheet, onFeedback, visibleTourStepIds, startOnboarding, showToast, t]);
 
     const commands = useMemo(() => buildCommands({
@@ -178,12 +182,13 @@ function PaletteContent({ mac, onFeedback }: { mac: boolean; onFeedback: () => v
         language: i18n.language,
         minimalStudyView,
         spaceGradesGood,
+        focusMode,
         syncAvailable: !!syncStatus && !SYNC_UNAVAILABLE.has(syncStatus.state) && typeof window.electronAPI?.sync?.syncNow === 'function',
         tourAvailable: visibleTourStepIds.length > 0,
         mac,
         actions,
     }), [t, location.pathname, decks, byDeck, plan.isLoading, plan.dueCount, plan.estMinutes, profile?.theme_preference, theme,
-        i18n.language, minimalStudyView, spaceGradesGood, syncStatus, visibleTourStepIds.length, mac, actions]);
+        i18n.language, minimalStudyView, spaceGradesGood, focusMode, syncStatus, visibleTourStepIds.length, mac, actions]);
 
     const searchCards = useCallback(async (query: string): Promise<PaletteCommand[]> => {
         if (!userId) return [];

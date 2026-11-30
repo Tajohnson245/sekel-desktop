@@ -1055,4 +1055,342 @@ export const MIGRATIONS: string[] = [
     ALTER TABLE card_drafts ADD COLUMN source_ref TEXT;
     ALTER TABLE card_drafts ADD COLUMN source_excerpt TEXT;
     `,
+    // Migration — sync outbox triggers as UPSERTs (SEKEL-167). The capture
+    // triggers of migration 26 used INSERT OR REPLACE, but a trigger's conflict
+    // clause is overridden by the statement that fires it — and SQLite runs FK
+    // actions (ON DELETE SET NULL / CASCADE) as ABORT. Deleting a deck right
+    // after a study session cascades to its deck_sessions, whose ON DELETE SET
+    // NULL on reviews.session_id UPDATEs reviews that were already queued; the
+    // REPLACE became ABORT and the delete failed with
+    // "UNIQUE constraint failed: sync_outbox.table_name, sync_outbox.row_id".
+    // An UPSERT's DO UPDATE is not a conflict-resolution algorithm, so it is
+    // never overridden. It keeps REPLACE's semantics: the newest operation wins,
+    // attempts/last_error reset, and the row moves to a new, higher rowid (so
+    // removeEntries by rowid can't drop a change made while a push was in flight).
+    `
+    DROP TRIGGER IF EXISTS sync_note_types_ai;
+    CREATE TRIGGER sync_note_types_ai AFTER INSERT ON note_types
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.id IS NOT NULL AND NEW.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('note_types', NEW.id, NEW.user_id, 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_note_types_au;
+    CREATE TRIGGER sync_note_types_au AFTER UPDATE ON note_types
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.id IS NOT NULL AND NEW.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('note_types', NEW.id, NEW.user_id, 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_note_types_ad;
+    CREATE TRIGGER sync_note_types_ad AFTER DELETE ON note_types
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND OLD.id IS NOT NULL AND OLD.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('note_types', OLD.id, OLD.user_id, 'delete', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_decks_ai;
+    CREATE TRIGGER sync_decks_ai AFTER INSERT ON decks
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.id IS NOT NULL AND NEW.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('decks', NEW.id, NEW.user_id, 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_decks_au;
+    CREATE TRIGGER sync_decks_au AFTER UPDATE ON decks
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.id IS NOT NULL AND NEW.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('decks', NEW.id, NEW.user_id, 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_decks_ad;
+    CREATE TRIGGER sync_decks_ad AFTER DELETE ON decks
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND OLD.id IS NOT NULL AND OLD.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('decks', OLD.id, OLD.user_id, 'delete', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_notes_ai;
+    CREATE TRIGGER sync_notes_ai AFTER INSERT ON notes
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.id IS NOT NULL AND NEW.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('notes', NEW.id, NEW.user_id, 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_notes_au;
+    CREATE TRIGGER sync_notes_au AFTER UPDATE ON notes
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.id IS NOT NULL AND NEW.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('notes', NEW.id, NEW.user_id, 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_notes_ad;
+    CREATE TRIGGER sync_notes_ad AFTER DELETE ON notes
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND OLD.id IS NOT NULL AND OLD.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('notes', OLD.id, OLD.user_id, 'delete', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_cards_ai;
+    CREATE TRIGGER sync_cards_ai AFTER INSERT ON cards
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.id IS NOT NULL AND NEW.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('cards', NEW.id, NEW.user_id, 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_cards_au;
+    CREATE TRIGGER sync_cards_au AFTER UPDATE ON cards
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.id IS NOT NULL AND NEW.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('cards', NEW.id, NEW.user_id, 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_cards_ad;
+    CREATE TRIGGER sync_cards_ad AFTER DELETE ON cards
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND OLD.id IS NOT NULL AND OLD.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('cards', OLD.id, OLD.user_id, 'delete', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_deck_sessions_ai;
+    CREATE TRIGGER sync_deck_sessions_ai AFTER INSERT ON deck_sessions
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.id IS NOT NULL AND NEW.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('deck_sessions', NEW.id, NEW.user_id, 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_deck_sessions_au;
+    CREATE TRIGGER sync_deck_sessions_au AFTER UPDATE ON deck_sessions
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.id IS NOT NULL AND NEW.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('deck_sessions', NEW.id, NEW.user_id, 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_deck_sessions_ad;
+    CREATE TRIGGER sync_deck_sessions_ad AFTER DELETE ON deck_sessions
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND OLD.id IS NOT NULL AND OLD.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('deck_sessions', OLD.id, OLD.user_id, 'delete', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_reviews_ai;
+    CREATE TRIGGER sync_reviews_ai AFTER INSERT ON reviews
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.id IS NOT NULL AND NEW.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('reviews', NEW.id, NEW.user_id, 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_reviews_au;
+    CREATE TRIGGER sync_reviews_au AFTER UPDATE ON reviews
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.id IS NOT NULL AND NEW.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('reviews', NEW.id, NEW.user_id, 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_reviews_ad;
+    CREATE TRIGGER sync_reviews_ad AFTER DELETE ON reviews
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND OLD.id IS NOT NULL AND OLD.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('reviews', OLD.id, OLD.user_id, 'delete', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_card_drafts_ai;
+    CREATE TRIGGER sync_card_drafts_ai AFTER INSERT ON card_drafts
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.id IS NOT NULL AND NEW.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('card_drafts', NEW.id, NEW.user_id, 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_card_drafts_au;
+    CREATE TRIGGER sync_card_drafts_au AFTER UPDATE ON card_drafts
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.id IS NOT NULL AND NEW.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('card_drafts', NEW.id, NEW.user_id, 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_card_drafts_ad;
+    CREATE TRIGGER sync_card_drafts_ad AFTER DELETE ON card_drafts
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND OLD.id IS NOT NULL AND OLD.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('card_drafts', OLD.id, OLD.user_id, 'delete', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_media_ai;
+    CREATE TRIGGER sync_media_ai AFTER INSERT ON media
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.id IS NOT NULL AND NEW.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('media', NEW.id, NEW.user_id, 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_media_au;
+    CREATE TRIGGER sync_media_au AFTER UPDATE ON media
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.id IS NOT NULL AND NEW.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('media', NEW.id, NEW.user_id, 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_media_ad;
+    CREATE TRIGGER sync_media_ad AFTER DELETE ON media
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND OLD.id IS NOT NULL AND OLD.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('media', OLD.id, OLD.user_id, 'delete', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_plans_ai;
+    CREATE TRIGGER sync_plans_ai AFTER INSERT ON plans
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.id IS NOT NULL AND NEW.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('plans', NEW.id, NEW.user_id, 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_plans_au;
+    CREATE TRIGGER sync_plans_au AFTER UPDATE ON plans
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.id IS NOT NULL AND NEW.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('plans', NEW.id, NEW.user_id, 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_plans_ad;
+    CREATE TRIGGER sync_plans_ad AFTER DELETE ON plans
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND OLD.id IS NOT NULL AND OLD.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('plans', OLD.id, OLD.user_id, 'delete', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_user_exam_profiles_ai;
+    CREATE TRIGGER sync_user_exam_profiles_ai AFTER INSERT ON user_exam_profiles
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.user_id || ':' || NEW.exam_id IS NOT NULL AND NEW.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('user_exam_profiles', NEW.user_id || ':' || NEW.exam_id, NEW.user_id, 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_user_exam_profiles_au;
+    CREATE TRIGGER sync_user_exam_profiles_au AFTER UPDATE ON user_exam_profiles
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.user_id || ':' || NEW.exam_id IS NOT NULL AND NEW.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('user_exam_profiles', NEW.user_id || ':' || NEW.exam_id, NEW.user_id, 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_user_exam_profiles_ad;
+    CREATE TRIGGER sync_user_exam_profiles_ad AFTER DELETE ON user_exam_profiles
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND OLD.user_id || ':' || OLD.exam_id IS NOT NULL AND OLD.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('user_exam_profiles', OLD.user_id || ':' || OLD.exam_id, OLD.user_id, 'delete', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_card_classifications_ai;
+    CREATE TRIGGER sync_card_classifications_ai AFTER INSERT ON card_classifications
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.card_id || ':' || NEW.exam_id IS NOT NULL AND COALESCE(NEW.user_id, (SELECT c.user_id FROM cards c WHERE c.id = NEW.card_id)) IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('card_classifications', NEW.card_id || ':' || NEW.exam_id, COALESCE(NEW.user_id, (SELECT c.user_id FROM cards c WHERE c.id = NEW.card_id)), 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_card_classifications_au;
+    CREATE TRIGGER sync_card_classifications_au AFTER UPDATE ON card_classifications
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.card_id || ':' || NEW.exam_id IS NOT NULL AND COALESCE(NEW.user_id, (SELECT c.user_id FROM cards c WHERE c.id = NEW.card_id)) IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('card_classifications', NEW.card_id || ':' || NEW.exam_id, COALESCE(NEW.user_id, (SELECT c.user_id FROM cards c WHERE c.id = NEW.card_id)), 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_card_classifications_ad;
+    CREATE TRIGGER sync_card_classifications_ad AFTER DELETE ON card_classifications
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND OLD.card_id || ':' || OLD.exam_id IS NOT NULL AND COALESCE(OLD.user_id, (SELECT c.user_id FROM cards c WHERE c.id = OLD.card_id)) IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('card_classifications', OLD.card_id || ':' || OLD.exam_id, COALESCE(OLD.user_id, (SELECT c.user_id FROM cards c WHERE c.id = OLD.card_id)), 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_time_travel_log_ai;
+    CREATE TRIGGER sync_time_travel_log_ai AFTER INSERT ON time_travel_log
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.sync_id IS NOT NULL AND NEW.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('time_travel_log', NEW.sync_id, NEW.user_id, 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_time_travel_log_au;
+    CREATE TRIGGER sync_time_travel_log_au AFTER UPDATE ON time_travel_log
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND NEW.sync_id IS NOT NULL AND NEW.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('time_travel_log', NEW.sync_id, NEW.user_id, 'upsert', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    DROP TRIGGER IF EXISTS sync_time_travel_log_ad;
+    CREATE TRIGGER sync_time_travel_log_ad AFTER DELETE ON time_travel_log
+        WHEN (SELECT capture = 1 AND applying = 0 FROM sync_state WHERE id = 1) AND OLD.sync_id IS NOT NULL AND OLD.user_id IS NOT NULL
+    BEGIN
+        INSERT INTO sync_outbox (table_name, row_id, user_id, op, changed_at)
+        VALUES ('time_travel_log', OLD.sync_id, OLD.user_id, 'delete', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT (table_name, row_id) DO UPDATE SET rowid = (SELECT MAX(rowid) FROM sync_outbox) + 1,
+            user_id = excluded.user_id, op = excluded.op, changed_at = excluded.changed_at, attempts = 0, last_error = NULL;
+    END;
+    `,
 ];

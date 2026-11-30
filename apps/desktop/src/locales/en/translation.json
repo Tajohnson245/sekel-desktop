@@ -1609,7 +1609,9 @@
             "feedback": "Send feedback",
             "tour": "Replay the welcome tour",
             "sync": "Sync now",
-            "study_plan": "Edit study plan time"
+            "study_plan": "Edit study plan time",
+            "focus_mode_on": "Enter focus mode (full screen)",
+            "focus_mode_off": "Leave focus mode"
         }
     },
     "shortcuts": {
@@ -1638,7 +1640,8 @@
         "flag": "Flag the card",
         "exit": "End the session",
         "footer": "Press {{keys}} anywhere to search every command.",
-        "source": "Show the source of an AI card"
+        "source": "Show the source of an AI card",
+        "focus_mode": "Focus mode (full screen, notifications muted)"
     },
     "source": {
         "title": "Source",
@@ -1708,5 +1711,51 @@
         "sample_added": "Added “{{name}}” ({{count}} cards)",
         "sample_error": "Couldn't add the sample deck. Please try again.",
         "blank_deck_prefix": "Prefer to start from scratch?"
+    },
+    "focus": {
+        "goal": {
+            "prompt_label": "Session goal",
+            "lead": "Today's goal:",
+            "clear": "clear",
+            "reviews_one": "review",
+            "reviews_other": "reviews",
+            "reviews_label": "Reviews to clear",
+            "new": "new",
+            "new_label": "New cards to learn",
+            "set": "Set goal",
+            "skip": "No goal this time",
+            "ring_label": "Progress toward today's goal",
+            "ring_value": "{{done}}/{{total}}",
+            "ring_tooltip": "Goal: {{done}} of {{total}} cleared",
+            "met_short": "Goal met",
+            "wrap_up": "Finish here",
+            "met_title": "Goal met",
+            "met_body_one": "You cleared the {{count}} review you set out to do.",
+            "met_body_other": "You cleared the {{count}} reviews you set out to do.",
+            "met_body_new_one": "You cleared {{reviews}} reviews and learned {{count}} new card, as planned.",
+            "met_body_new_other": "You cleared {{reviews}} reviews and learned {{count}} new cards, as planned.",
+            "partial": "Goal: {{done}} of {{total}} cleared. What you did still counts."
+        },
+        "break": {
+            "banner_one": "{{count}} minute in — a 5-minute break helps you stay sharp.",
+            "banner_other": "{{count}} minutes in — a 5-minute break helps you stay sharp.",
+            "take": "Take a break",
+            "keep_going": "Keep going",
+            "title": "Take five",
+            "over_title": "Break's over",
+            "hint": "Stand up, stretch, look at something far away. Your session will wait.",
+            "next_one": "Next: {{count}} card left · ~{{min}} min",
+            "next_other": "Next: {{count}} cards left · ~{{min}} min",
+            "resume": "Resume",
+            "paused_note": "The session clock is paused.",
+            "setting_label": "Break reminders",
+            "setting_desc": "Suggest a short break after this much active study (idle time doesn't count). Shown between cards, never mid-card.",
+            "setting_off": "Off",
+            "setting_minutes_one": "Every {{count}} min",
+            "setting_minutes_other": "Every {{count}} min"
+        },
+        "mode": {
+            "hint": "Focus mode · {{key}} or {{esc}} to exit"
+        }
     }
 }

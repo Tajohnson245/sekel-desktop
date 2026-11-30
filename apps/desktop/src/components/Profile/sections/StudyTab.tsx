@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { BatchClassifyResult } from '../../../types/electron';
 import { useAuthStore } from '../../../stores/authStore';
 import { useProfileStore } from '../../../stores/profileStore';
-import { Bell, Brain, Clock, GraduationCap, Keyboard, Plus, Sparkles, X } from 'lucide-react';
+import { Bell, Brain, Clock, Coffee, GraduationCap, Keyboard, Plus, Sparkles, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, Modal, useToast, ToggleSwitch, Select } from '../../UI';
 import { useDecks } from '../../../hooks/useDecks';
@@ -12,6 +12,7 @@ import { useActivePlan } from '../../../hooks/usePlan';
 import { isExamDateSet, EXAM_DATE_SENTINEL } from '../../../lib/queries';
 import { ExamOnboardingModal } from '../../ExamOnboarding/ExamOnboardingModal';
 import { useUiPrefsStore } from '../../../stores/uiPrefsStore';
+import { BREAK_INTERVAL_OPTIONS, normalizeBreakInterval } from '../../../lib/focusSession';
 import { RetentionTargetSetting } from './RetentionTargetSetting';
 import { StudyPlanSetting } from './StudyPlanSetting';
 
@@ -53,6 +54,8 @@ export function StudyTab() {
     // Study keyboard preference (local + ui_state, no profile column)
     const spaceGradesGood = useUiPrefsStore((s) => s.spaceGradesGood);
     const setSpaceGradesGood = useUiPrefsStore((s) => s.setSpaceGradesGood);
+    const breakIntervalMinutes = useUiPrefsStore((s) => s.breakIntervalMinutes);
+    const setBreakIntervalMinutes = useUiPrefsStore((s) => s.setBreakIntervalMinutes);
 
     const { data: decks = [] } = useDecks();
 
@@ -717,6 +720,32 @@ export function StudyTab() {
                         <ToggleSwitch
                             checked={spaceGradesGood}
                             onChange={setSpaceGradesGood}
+                        />
+                    </div>
+                </div>
+
+                {/* Study breaks (SEKEL-167) */}
+                <div className="profile-field profile-field--full" id="study-breaks">
+                    <div className="profile-field-row">
+                        <div>
+                            <label className="field-label" htmlFor="break-interval">
+                                <Coffee size={14} className="field-icon" />
+                                {t('focus.break.setting_label')}
+                            </label>
+                            <p className="text-muted field-helper">
+                                {t('focus.break.setting_desc')}
+                            </p>
+                        </div>
+                        <Select
+                            id="break-interval"
+                            data-testid="break-interval"
+                            value={String(breakIntervalMinutes)}
+                            onChange={(e) => setBreakIntervalMinutes(normalizeBreakInterval(e.target.value))}
+                            style={{ minWidth: '11rem' }}
+                            options={BREAK_INTERVAL_OPTIONS.map((m) => ({
+                                value: String(m),
+                                label: m === 0 ? t('focus.break.setting_off') : t('focus.break.setting_minutes', { count: m }),
+                            }))}
                         />
                     </div>
                 </div>

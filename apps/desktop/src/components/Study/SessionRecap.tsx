@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CheckCircle2, CalendarClock, Target, RotateCcw, ArrowRight, ChevronDown, ChevronUp } from 'lucide-react';
+import { CheckCircle2, CalendarClock, Target, RotateCcw, ArrowRight, ChevronDown, ChevronUp, Flag as GoalIcon } from 'lucide-react';
 import { Button, SessionAnalytics } from '../UI';
 import { useAuthStore } from '../../stores/authStore';
 import { useDecks, useDueInWindow } from '../../hooks/useDecks';
@@ -16,6 +16,7 @@ import {
     tomorrowWindow,
     type RatingLogEntry,
 } from '../../lib/sessionRecap';
+import type { GoalProgress, SessionGoal } from '../../lib/focusSession';
 import type { StudySource } from './studySource';
 import './SessionRecap.css';
 
@@ -29,6 +30,9 @@ export interface SessionRecapProps {
     onDone: () => void;
     onKeepGoing: () => void;
     onReviewMisses?: (cardIds: string[]) => void;
+    /** The session goal the user set at the start, if any (SEKEL-167). */
+    goal?: SessionGoal | null;
+    goalProgress?: GoalProgress | null;
 }
 
 /**
@@ -39,7 +43,7 @@ export interface SessionRecapProps {
  * echoed back at the next recap. Never blocks leaving.
  */
 export default function SessionRecap({
-    source, title, variant, sessionId, log, onDone, onKeepGoing, onReviewMisses,
+    source, title, variant, sessionId, log, onDone, onKeepGoing, onReviewMisses, goal, goalProgress,
 }: SessionRecapProps) {
     const { t } = useTranslation();
     const userId = useAuthStore((s) => s.user?.id ?? '');
@@ -103,6 +107,30 @@ export default function SessionRecap({
                         {variant === 'standard' && <p className="session-recap__subtitle">{title}</p>}
                     </div>
                 </header>
+
+                {/* The session goal: a calm acknowledgement, no confetti (SEKEL-167). */}
+                {goal && goalProgress && (
+                    goalProgress.met ? (
+                        <div className="session-recap__goal is-met" role="status" data-testid="recap-goal-met">
+                            <span className="session-recap__goal-badge" aria-hidden><GoalIcon size={16} /></span>
+                            <div>
+                                <p className="session-recap__goal-title">{t('focus.goal.met_title')}</p>
+                                <p className="session-recap__goal-body">
+                                    {goal.newCards > 0
+                                        ? t('focus.goal.met_body_new', { reviews: goal.reviews, count: goal.newCards })
+                                        : t('focus.goal.met_body', { count: goal.reviews })}
+                                </p>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="session-recap__goal" data-testid="recap-goal-partial">
+                            <span className="session-recap__goal-badge" aria-hidden><GoalIcon size={16} /></span>
+                            <p className="session-recap__goal-body">
+                                {t('focus.goal.partial', { done: goalProgress.done, total: goalProgress.total })}
+                            </p>
+                        </div>
+                    )
+                )}
 
                 {recap.practiceOnly && (
                     <p className="session-recap__note" data-testid="recap-practice-note">{t('recap.practice_note')}</p>

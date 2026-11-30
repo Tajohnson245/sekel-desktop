@@ -18,6 +18,7 @@ import { FeatureUnlockTours } from '../components/Onboarding/FeatureUnlockTours'
 import { useVisibleTourStepIds } from '../components/Onboarding/useVisibleTourStepIds';
 import { useOnboardingStore, isOnboardingCompletedLocally, clearOnboardingCompletedLocally } from '../stores/onboardingStore';
 import { useGlobalKeyboard } from '../hooks/useGlobalKeyboard';
+import { useFocusModeStore } from '../stores/focusModeStore';
 import { getUiValue, readLocal, setUiValue, writeLocal } from '../lib/uiState';
 import { useReviewHistory } from '../hooks/useSessions';
 import { recordFirstSeen } from '../lib/activation';
@@ -159,6 +160,8 @@ export default function AppLayout() {
     const fetchProfile = useProfileStore((s) => s.fetchProfile);
 
     useGlobalKeyboard();
+    // Focus mode (SEKEL-167): the study screen alone — no sidebar, no banners.
+    const focusMode = useFocusModeStore((s) => s.active);
 
     // Time to first review (SEKEL-166): start the clock on this account's
     // first launch, once we know whether it has studied before.
@@ -214,7 +217,8 @@ export default function AppLayout() {
     return (
         <DeckEditorProvider>
             <div
-                className={`app-shell ${backgroundUrl ? 'has-background' : ''}`}
+                className={`app-shell ${backgroundUrl ? 'has-background' : ''} ${focusMode ? 'app-shell--focus' : ''}`}
+                data-focus-mode={focusMode ? 'true' : undefined}
                 style={backgroundUrl ? {
                     backgroundImage: `url(${backgroundUrl})`,
                     backgroundSize: 'cover',
@@ -222,10 +226,10 @@ export default function AppLayout() {
                     backgroundAttachment: 'fixed',
                 } : undefined}
             >
-                <Sidebar collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed((c) => !c)} />
+                {!focusMode && <Sidebar collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed((c) => !c)} />}
 
                 <div className="app-main">
-                    {sidebarCollapsed && (
+                    {sidebarCollapsed && !focusMode && (
                         <button
                             className="sidebar-reopen"
                             onClick={() => setSidebarCollapsed(false)}
@@ -235,8 +239,8 @@ export default function AppLayout() {
                             <ChevronsRight size={16} />
                         </button>
                     )}
-                    <RebalanceBanner />
-                    <FsrsGradingNotice />
+                    {!focusMode && <RebalanceBanner />}
+                    {!focusMode && <FsrsGradingNotice />}
                     <main className="main-content" data-testid="main-content">
                         {/* Always mounted so generated cards survive navigation */}
                         <div style={{ display: isDocumentsRoute ? 'contents' : 'none' }}>
