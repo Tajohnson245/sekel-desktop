@@ -10,6 +10,8 @@
  * Shape: { minimal_study_view?: boolean,
  *          tours_seen?: { [tour]: true },
  *          briefings_seen?: { [tierKey]: true },
+ *          space_grades_good?: boolean,
+ *          notices_seen?: { [notice]: true },
  *          rebalance_acks?: { ["{examKey}:{evaluatedSince}"]: daysMissed } }
  */
 import { upsertUserProfile, type UserProfile } from '@sekel/db';

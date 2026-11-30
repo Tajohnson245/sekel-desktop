@@ -57,12 +57,14 @@ interface StatCardProps {
     highlight?: 'warn' | 'success';
     /** Count-triad accent for the big number (spec §2.3), e.g. var(--teal). */
     valueColor?: string;
+    /** Hover explanation of what the number measures. */
+    title?: string;
 }
 
-function StatCard({ label, value, unit, sub, emptyPrompt, onEmptyClick, highlight, valueColor }: StatCardProps) {
+function StatCard({ label, value, unit, sub, emptyPrompt, onEmptyClick, highlight, valueColor, title }: StatCardProps) {
     if (value === null && emptyPrompt) {
         return (
-            <div className="db-stat-card db-stat-card--empty">
+            <div className="db-stat-card db-stat-card--empty" title={title}>
                 <span className="db-stat-card__label">{label}</span>
                 <button className="db-stat-card__empty-prompt" onClick={onEmptyClick}>
                     {emptyPrompt} →
@@ -73,7 +75,7 @@ function StatCard({ label, value, unit, sub, emptyPrompt, onEmptyClick, highligh
     // Zero values render SLATE (spec §2.3); otherwise the card's own accent.
     const color = value === 0 || value === null ? 'var(--slate)' : (valueColor ?? 'var(--paper)');
     return (
-        <div className={`db-stat-card${highlight ? ` db-stat-card--${highlight}` : ''}`}>
+        <div className={`db-stat-card${highlight ? ` db-stat-card--${highlight}` : ''}`} title={title}>
             <span className="db-stat-card__label">{label}</span>
             <div className="db-stat-card__value-row">
                 <span className="db-stat-card__value" style={{ color }}>{value ?? '—'}</span>
@@ -200,7 +202,9 @@ export default function Dashboard() {
     const planTarget    = activePlanResult?.plan.cardsPerDay ?? 0;
     const onPace        = !hasActivePlan || studiedToday >= planTarget;
 
-    const todayRetention = todaySummary && todaySummary.totalReviews > 0
+    // Share of today's reviews not rated Again: same-day accuracy, not
+    // long-term retention (learning steps and relearns count too).
+    const todayAccuracy = todaySummary && todaySummary.totalReviews > 0
         ? Math.round(((todaySummary.totalReviews - todaySummary.againCount) / todaySummary.totalReviews) * 100)
         : null;
 
@@ -294,12 +298,13 @@ export default function Dashboard() {
                     onEmptyClick={() => goToDecks()}
                 />
                 <StatCard
-                    label="Retention"
-                    value={todayRetention}
+                    label="Accuracy today"
+                    title="Reviews today you didn't rate Again. Same-day accuracy, not long-term retention."
+                    value={todayAccuracy}
                     valueColor="var(--amber)"
-                    unit={todayRetention !== null ? '%' : undefined}
+                    unit={todayAccuracy !== null ? '%' : undefined}
                     sub={streak > 0 ? `${streak}-day streak` : 'today'}
-                    emptyPrompt={todayRetention === null ? 'No reviews yet today' : undefined}
+                    emptyPrompt={todayAccuracy === null ? 'No reviews yet today' : undefined}
                     onEmptyClick={() => goToDecks()}
                 />
                 <StatCard
@@ -448,7 +453,7 @@ export default function Dashboard() {
                             <div className="db-readiness-header">
                                 <span>System</span>
                                 <span>Blueprint</span>
-                                <span>Retention</span>
+                                <span title="Share of recent reviews in this system you didn't rate Again">Accuracy</span>
                                 <span>Status</span>
                             </div>
                             {readinessSystems.map(system => {

@@ -235,6 +235,9 @@ interface ElectronDB {
     updateDeck:            (id: string, updates: DeckUpdate) => Promise<Deck>;
     deleteDeck:            (id: string) => Promise<void>;
     deleteDecks:           (ids: string[]) => Promise<void>;
+    /** True when a deck of this user was converted from the retired SM-2 mode and the notice wasn't dismissed. */
+    fetchFsrsGradingNotice: (userId: string) => Promise<boolean>;
+    clearFsrsGradingNotice: (userId: string) => Promise<void>;
     fetchDeckStats:        (deckId: string, userId?: string, dailyNewLimit?: number, dailyReviewLimit?: number, planScope?: PlanNewScope) => Promise<DeckStats>;
     fetchAllDueCardsCount: (userId: string, dailyNewLimit?: number, dailyReviewLimit?: number) => Promise<number>;
     fetchGlobalRetention:  (userId: string, days?: number) => Promise<number | null>;

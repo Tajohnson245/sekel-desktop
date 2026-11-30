@@ -21,16 +21,20 @@ vi.mock('../hooks/useYield', () => ({ useYieldScores: () => ({ data: undefined }
 vi.mock('../stores/authStore', () => ({
     useAuthStore: (sel: (s: unknown) => unknown) => sel({ user: { id: 'user-1' } }),
 }));
+// Mutable per test: profile timer settings and the study UI prefs.
+const profile = { show_timer: false, auto_advance_on_timeout: false, max_answer_seconds: 60 };
+const uiPrefs = { minimalStudyView: true, spaceGradesGood: true };
 vi.mock('../stores/profileStore', () => ({
-    useProfileStore: () => ({ profile: { show_timer: false, auto_advance_on_timeout: false, max_answer_seconds: 60 } }),
+    useProfileStore: () => ({ profile }),
 }));
 vi.mock('../stores/uiPrefsStore', () => ({
-    useUiPrefsStore: (sel: (s: unknown) => unknown) => sel({ minimalStudyView: true }),
+    useUiPrefsStore: (sel: (s: unknown) => unknown) => sel(uiPrefs),
 }));
 vi.mock('../components/Card/CardViewer', () => ({
-    default: ({ front }: { front: string }) => <div data-testid="card-front">{front}</div>,
+    default: ({ front, isRevealed }: { front: string; isRevealed: boolean }) => (
+        <div data-testid="card-front" data-revealed={String(isRevealed)}>{front}</div>
+    ),
 }));
-vi.mock('../components/Study/RatingButtons', () => ({ default: () => null }));
 vi.mock('../components/Study/StudyTimer', () => ({ default: () => null }));
 const showToast = vi.fn();
 vi.mock('../components/UI', () => ({
@@ -39,7 +43,10 @@ vi.mock('../components/UI', () => ({
     useToast: () => ({ showToast }),
 }));
 vi.mock('react-i18next', () => ({
-    useTranslation: () => ({ t: (k: string, o?: { defaultValue?: string }) => o?.defaultValue ?? k }),
+    useTranslation: () => ({
+        t: (k: string, o?: Record<string, unknown> & { defaultValue?: string }) =>
+            (o?.defaultValue ?? k).replace(/\{\{(\w+)\}\}/g, (_m, name: string) => String(o?.[name] ?? '')),
+    }),
 }));
 
 import StudyPlayer from '../components/Study/StudyPlayer';
@@ -68,7 +75,6 @@ function props(overrides: Partial<StudyPlayerProps> = {}): StudyPlayerProps {
         isFetching: false,
         refetch: vi.fn(async () => undefined),
         createSession: vi.fn(async () => 'session-1'),
-        resolveFsrs: () => true,
         onExit: vi.fn(),
         ...overrides,
     };
@@ -86,7 +92,10 @@ async function rateCurrent(key = '3') {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    Object.assign(profile, { show_timer: false, auto_advance_on_timeout: false, max_answer_seconds: 60 });
+    Object.assign(uiPrefs, { minimalStudyView: true, spaceGradesGood: true });
 });
+const revealed = () => screen.getByTestId('card-front').getAttribute('data-revealed') === 'true';
 afterEach(() => cleanup());
 
 describe('StudyPlayer queue', () => {
@@ -168,4 +177,114 @@ describe('StudyPlayer undo', () => {
         await waitFor(() => expect(undoReviewMutate).toHaveBeenCalledWith(expect.objectContaining({ cardId: 'A', reviewId, userId: 'user-1' })));
         await waitFor(() => expect(front()).toBe('A'));
     });
+});
+
+describe('StudyPlayer grading (SEKEL-159)', () => {
+    it('shows the four FSRS grades for every deck, including formerly-SM-2 ones', async () => {
+        // A deck that used to be flagged 'sm2' (single "Next" that rated Good):
+        // the player no longer asks about the deck's algorithm at all.
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        for (const r of ['again', 'hard', 'good', 'easy']) {
+            expect(screen.getByTestId(`rate-${r}`)).toBeTruthy();
+        }
+        expect(screen.queryByText('common.next')).toBeNull();
+
+        press(' ');
+        fireEvent.click(screen.getByTestId('rate-hard'));
+        await waitFor(() => expect(recordReviewMutate).toHaveBeenCalledWith(expect.objectContaining({
+            cardId: 'A', review: expect.objectContaining({ rating: 'hard' }),
+        })));
+    });
+
+    it('labels the scheduler chip with the real target and the footer as session accuracy', async () => {
+        uiPrefs.minimalStudyView = false;
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        expect(screen.getByTestId('fsrs-chip').textContent).toBe('FSRS · 90% target');
+        const accuracy = screen.getByTestId('session-accuracy');
+        expect(accuracy.textContent).toContain('session accuracy');
+        expect(accuracy.getAttribute('title')).toMatch(/not long-term retention/);
+        expect(screen.queryByText(/optimal/)).toBeNull();
+    });
+});
+
+describe('StudyPlayer Space key', () => {
+    it('with "Space grades Good" on: first Space reveals, second Space rates Good', async () => {
+        uiPrefs.minimalStudyView = false;
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        expect(screen.getByTestId('space-hint').textContent).toContain('reveal, then Good');
+
+        press(' ');
+        expect(revealed()).toBe(true);
+        expect(recordReviewMutate).not.toHaveBeenCalled();
+
+        press(' ');
+        await waitFor(() => expect(recordReviewMutate).toHaveBeenCalledTimes(1));
+        expect(recordReviewMutate).toHaveBeenCalledWith(expect.objectContaining({
+            cardId: 'A', review: expect.objectContaining({ rating: 'good' }),
+        }));
+        await waitFor(() => expect(front()).toBe('B'));
+        expect(revealed()).toBe(false);
+    });
+
+    it('a held Space only reveals; auto-repeat never grades', async () => {
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        press(' ');
+        press(' ', { repeat: true });
+        press(' ', { repeat: true });
+        expect(revealed()).toBe(true);
+        expect(recordReviewMutate).not.toHaveBeenCalled();
+    });
+
+    it('with the preference off: Space toggles the answer and never rates', async () => {
+        uiPrefs.minimalStudyView = false;
+        uiPrefs.spaceGradesGood = false;
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        expect(screen.getByTestId('space-hint').textContent).not.toContain('Good');
+
+        press(' ');
+        expect(revealed()).toBe(true);
+        press(' ');
+        expect(revealed()).toBe(false);
+        press(' ');
+        expect(revealed()).toBe(true);
+        expect(recordReviewMutate).not.toHaveBeenCalled();
+        expect(front()).toBe('A');
+    });
+});
+
+describe('StudyPlayer timer timeout', () => {
+    it('auto-flips an unrevealed card, then waits for a grade instead of rating Again', async () => {
+        Object.assign(profile, { auto_advance_on_timeout: true, max_answer_seconds: 1 });
+        render(<StudyPlayer {...props()} />);
+        await waitFor(() => expect(front()).toBe('A'));
+        expect(revealed()).toBe(false);
+
+        // First timeout: the answer is revealed.
+        await waitFor(() => expect(revealed()).toBe(true), { timeout: 3000 });
+        expect(showToast).toHaveBeenCalledWith('study.timer.auto_flipped', 'success');
+
+        // Second timeout with the answer showing: no rating, a "grade when ready" state.
+        await waitFor(() => expect(screen.getByTestId('time-up-hint')).toBeTruthy(), { timeout: 3000 });
+        expect(showToast).toHaveBeenCalledWith('study.timer.grade_when_ready', 'success');
+        expect(screen.getByTestId('rating-buttons').className).toContain('rating-buttons--time-up');
+
+        // Still waiting a while later: nothing graded, same card, toast shown once.
+        await new Promise((r) => setTimeout(r, 1300));
+        expect(recordReviewMutate).not.toHaveBeenCalled();
+        expect(front()).toBe('A');
+        expect(showToast.mock.calls.filter(([k]) => k === 'study.timer.grade_when_ready')).toHaveLength(1);
+
+        // The user's own grade goes through and clears the state for the next card.
+        press('4');
+        await waitFor(() => expect(recordReviewMutate).toHaveBeenCalledWith(expect.objectContaining({
+            cardId: 'A', review: expect.objectContaining({ rating: 'easy' }),
+        })));
+        await waitFor(() => expect(front()).toBe('B'));
+        expect(screen.queryByTestId('time-up-hint')).toBeNull();
+    }, 10_000);
 });

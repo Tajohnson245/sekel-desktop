@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useDecks, useDueCardsCrossDeck, useDueCardsFocusedCrossDeck } from '../../hooks/useDecks';
 import { useCreateStudySession } from '../../hooks/useSessions';
@@ -54,12 +53,6 @@ export default function CrossDeckStudySession() {
 
     const createStudySession = useCreateStudySession();
 
-    // Per-card algorithm map so a mixed FSRS / SM-2 pool shows the right rating UI.
-    const algoByDeck = useMemo(
-        () => new Map(decks.map((d) => [d.id, d.algorithm])),
-        [decks],
-    );
-
     const source: StudySource = { kind: 'cross-deck', scope, deckIds, mode: 'due', systemKeys };
     const title = isFocused
         ? t('study.focused_title', { defaultValue: 'Focused Session' })
@@ -87,7 +80,6 @@ export default function CrossDeckStudySession() {
                     })
                     .then((s) => s.id);
             }}
-            resolveFsrs={(card) => algoByDeck.get(card.note.deck_id) === 'fsrs'}
             onExit={() => goToStudyHub()}
         />
     );

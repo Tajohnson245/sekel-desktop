@@ -68,3 +68,29 @@
 .rating-btn[data-rating='hard'] .rating-btn__key  { color: var(--amber); }
 .rating-btn[data-rating='good'] .rating-btn__key  { color: var(--teal); }
 .rating-btn[data-rating='easy'] .rating-btn__key  { color: var(--violet); }
+
+/* Time's up (answer showing): a slow pulse asks for a grade. The timer never
+   grades on its own (SEKEL-159). */
+.rating-buttons--time-up .rating-btn:not(:disabled) {
+    animation: rating-time-up-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes rating-time-up-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 transparent; }
+    50%      { box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 30%, transparent); }
+}
+
+.rating-time-up-hint {
+    grid-column: 1 / -1;
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--mist);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .rating-buttons--time-up .rating-btn:not(:disabled) {
+        animation: none;
+        box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 30%, transparent);
+    }
+}

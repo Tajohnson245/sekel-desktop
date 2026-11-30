@@ -3,14 +3,19 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { BatchClassifyResult } from '../../../types/electron';
 import { useAuthStore } from '../../../stores/authStore';
 import { useProfileStore } from '../../../stores/profileStore';
-import { Bell, Brain, Clock, GraduationCap, Plus, Sparkles, X } from 'lucide-react';
+import { Bell, Brain, Clock, GraduationCap, Keyboard, Plus, Sparkles, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, Modal, useToast, ToggleSwitch, Select } from '../../UI';
-import { useDecks, useUpdateDeck } from '../../../hooks/useDecks';
+import { useDecks } from '../../../hooks/useDecks';
 import { useExamProfile, useUpdateExamProfile, useDeleteExamProfile } from '../../../hooks/useExamProfile';
 import { useActivePlan } from '../../../hooks/usePlan';
 import { isExamDateSet, EXAM_DATE_SENTINEL } from '../../../lib/queries';
 import { ExamOnboardingModal } from '../../ExamOnboarding/ExamOnboardingModal';
+import { useUiPrefsStore } from '../../../stores/uiPrefsStore';
+
+/** Bounds for the per-card time limit (seconds). */
+const MIN_ANSWER_SECONDS = 10;
+const MAX_ANSWER_SECONDS = 300;
 
 export function StudyTab() {
     const { user } = useAuthStore();
@@ -22,19 +27,32 @@ export function StudyTab() {
     const [dailyNew, setDailyNew] = useState(profile?.daily_new_limit ?? 20);
     const [dailyReview, setDailyReview] = useState(profile?.daily_review_limit ?? 200);
 
+    // Per-card time limit, saved on blur
+    const [maxAnswerSeconds, setMaxAnswerSeconds] = useState(String(profile?.max_answer_seconds ?? 60));
+
     useEffect(() => {
         if (profile) {
             setDailyNew(profile.daily_new_limit ?? 20);
             setDailyReview(profile.daily_review_limit ?? 200);
+            setMaxAnswerSeconds(String(profile.max_answer_seconds ?? 60));
         }
     }, [profile]);
 
-    // FSRS state
+    const saveMaxAnswerSeconds = () => {
+        const parsed = Number(maxAnswerSeconds);
+        const current = profile?.max_answer_seconds ?? 60;
+        const next = Number.isFinite(parsed) && maxAnswerSeconds.trim() !== ''
+            ? Math.max(MIN_ANSWER_SECONDS, Math.min(MAX_ANSWER_SECONDS, Math.round(parsed)))
+            : current;
+        setMaxAnswerSeconds(String(next));
+        if (user?.id && next !== current) upsertProfile(user.id, { max_answer_seconds: next });
+    };
+
+    // Study keyboard preference (local + ui_state, no profile column)
+    const spaceGradesGood = useUiPrefsStore((s) => s.spaceGradesGood);
+    const setSpaceGradesGood = useUiPrefsStore((s) => s.setSpaceGradesGood);
+
     const { data: decks = [] } = useDecks();
-    const updateDeck = useUpdateDeck();
-    const [fsrsDropdownOpen, setFsrsDropdownOpen] = useState(false);
-    const [fsrsEnabledDeckIds, setFsrsEnabledDeckIds] = useState<Set<string>>(new Set());
-    const [fsrsSaving, setFsrsSaving] = useState(false);
 
     // Exam profile state
     const { data: examProfile } = useExamProfile();
@@ -175,24 +193,6 @@ export function StudyTab() {
     const [ttLoading, setTtLoading] = useState(false);
     const [ttExecuting, setTtExecuting] = useState(false);
 
-    useEffect(() => {
-        if (decks.length > 0) {
-            const enabledIds = new Set(
-                decks.filter(d => d.algorithm === 'fsrs').map(d => d.id)
-            );
-            setFsrsEnabledDeckIds(enabledIds);
-        }
-    }, [decks]);
-
-    const handleToggleDeckFSRS = (deckId: string) => {
-        setFsrsEnabledDeckIds(prev => {
-            const next = new Set(prev);
-            if (next.has(deckId)) next.delete(deckId);
-            else next.add(deckId);
-            return next;
-        });
-    };
-
     const handleTimeTravelCheck = async () => {
         if (!user) return;
         setTtLoading(true);
@@ -218,25 +218,6 @@ export function StudyTab() {
             showToast(t('time_travel.error'), 'error');
         } finally {
             setTtExecuting(false);
-        }
-    };
-
-    const handleSaveFSRS = async () => {
-        setFsrsSaving(true);
-        try {
-            await Promise.all(
-                decks.map(deck =>
-                    updateDeck.mutateAsync({
-                        id: deck.id,
-                        updates: { algorithm: fsrsEnabledDeckIds.has(deck.id) ? 'fsrs' : 'sm2' },
-                    })
-                )
-            );
-            setFsrsDropdownOpen(false);
-        } catch (_error) {
-            showToast(t('errors.save_fsrs'), 'error');
-        } finally {
-            setFsrsSaving(false);
         }
     };
 
@@ -669,6 +650,67 @@ export function StudyTab() {
                             }}
                         />
                     </div>
+
+                    <div className="profile-field-row" style={{ marginTop: '0.75rem' }}>
+                        <div>
+                            <label className="field-label field-label--sm" htmlFor="max-answer-seconds">
+                                {t('profile.max_answer_seconds')}
+                            </label>
+                            <p className="text-muted field-helper">
+                                {t('profile.max_answer_seconds_desc')}
+                            </p>
+                        </div>
+                        <input
+                            id="max-answer-seconds"
+                            data-testid="max-answer-seconds"
+                            type="number"
+                            className="field-input"
+                            min={MIN_ANSWER_SECONDS}
+                            max={MAX_ANSWER_SECONDS}
+                            value={maxAnswerSeconds}
+                            onChange={(e) => setMaxAnswerSeconds(e.target.value)}
+                            onBlur={saveMaxAnswerSeconds}
+                            style={{ width: '90px' }}
+                        />
+                    </div>
+
+                    <div className="profile-field-row" style={{ marginTop: '0.75rem' }}>
+                        <div>
+                            <label className="field-label field-label--sm">
+                                {t('profile.auto_advance')}
+                            </label>
+                            <p className="text-muted field-helper">
+                                {t('profile.auto_advance_desc')}
+                            </p>
+                        </div>
+                        <ToggleSwitch
+                            checked={profile?.auto_advance_on_timeout ?? false}
+                            onChange={(next) => {
+                                if (user?.id) {
+                                    upsertProfile(user.id, { auto_advance_on_timeout: next });
+                                }
+                            }}
+                        />
+                    </div>
+                </div>
+
+                {/* Study keyboard */}
+                <div className="profile-field profile-field--full">
+                    <div className="profile-field-row">
+                        <div>
+                            <label className="field-label">
+                                <Keyboard size={14} className="field-icon" />
+                                {t('profile.space_grades_good')}
+                            </label>
+                            <p className="text-muted field-helper">
+                                {t('profile.space_grades_good_desc')}
+                            </p>
+                        </div>
+                        <ToggleSwitch
+                            checked={spaceGradesGood}
+                            onChange={setSpaceGradesGood}
+                        />
+                    </div>
                 </div>
 
                 {/* Daily Study Limits */}
@@ -732,88 +774,6 @@ export function StudyTab() {
                             </div>
                         </div>
                     )}
-                </div>
-
-                {/* FSRS Scheduling */}
-                <div className="profile-field profile-field--full">
-                    <label className="field-label">{t('fsrs.enable_fsrs_for_decks')}</label>
-                    <p className="text-muted" style={{ fontSize: '0.875rem', marginBottom: '0.75rem' }}>
-                        {t('fsrs.description')}
-                    </p>
-
-                    <div className="fsrs-deck-selector">
-                        <button
-                            className="fsrs-dropdown-trigger"
-                            onClick={() => setFsrsDropdownOpen(prev => !prev)}
-                            type="button"
-                        >
-                            <span>
-                                {fsrsEnabledDeckIds.size === 0
-                                    ? t('fsrs.no_decks_selected')
-                                    : fsrsEnabledDeckIds.size === decks.length
-                                        ? t('fsrs.all_decks')
-                                        : t('fsrs.decks_selected', { count: fsrsEnabledDeckIds.size, total: decks.length })}
-                            </span>
-                            <span className={`fsrs-chevron ${fsrsDropdownOpen ? 'open' : ''}`}>▾</span>
-                        </button>
-
-                        {fsrsDropdownOpen && (
-                            <div className="fsrs-dropdown-panel">
-                                {decks.length === 0 ? (
-                                    <div className="fsrs-empty">{t('fsrs.empty')}</div>
-                                ) : (
-                                    <>
-                                        <div className="fsrs-select-all">
-                                            <button
-                                                type="button"
-                                                className="fsrs-select-btn"
-                                                onClick={() => setFsrsEnabledDeckIds(new Set(decks.map(d => d.id)))}
-                                            >
-                                                {t('fsrs.select_all')}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="fsrs-select-btn"
-                                                onClick={() => setFsrsEnabledDeckIds(new Set())}
-                                            >
-                                                {t('fsrs.select_none')}
-                                            </button>
-                                        </div>
-
-                                        <ul className="fsrs-deck-list">
-                                            {decks.map(deck => (
-                                                <li key={deck.id} className="fsrs-deck-item">
-                                                    <label className="fsrs-deck-label">
-                                                        <input
-                                                            type="checkbox"
-                                                            className="fsrs-deck-checkbox"
-                                                            checked={fsrsEnabledDeckIds.has(deck.id)}
-                                                            onChange={() => handleToggleDeckFSRS(deck.id)}
-                                                        />
-                                                        <span className="fsrs-deck-name">{deck.name === 'Testing Deck' ? t('decks.demo_deck_name') : deck.name}</span>
-                                                        <span className={`fsrs-deck-badge ${fsrsEnabledDeckIds.has(deck.id) ? 'on' : 'off'}`}>
-                                                            {fsrsEnabledDeckIds.has(deck.id) ? t('fsrs.deck_badge_fsrs') : t('fsrs.deck_badge_flashcard')}
-                                                        </span>
-                                                    </label>
-                                                </li>
-                                            ))}
-                                        </ul>
-
-                                        <div className="fsrs-dropdown-footer">
-                                            <Button
-                                                variant="primary"
-                                                onClick={handleSaveFSRS}
-                                                isLoading={fsrsSaving}
-                                                disabled={fsrsSaving}
-                                            >
-                                                {t('fsrs.save_settings')}
-                                            </Button>
-                                        </div>
-                                    </>
-                                )}
-                            </div>
-                        )}
-                    </div>
                 </div>
 
                 {/* Time Travel */}

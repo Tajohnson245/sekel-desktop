@@ -276,6 +276,9 @@ export function applyRemoteRow(db: Database.Database, table: string, row: Record
         if (table === 'media' && c.name === 'storage_path') values.file_path = localMediaPath(mediaDir, String(row.storage_path));
         else values[c.name] = toLocal(c, row[c.name]);
     }
+    // An older app version can still push a deck flagged with the retired
+    // 'sm2' mode; every deck is FSRS-scheduled locally (SEKEL-159).
+    if (table === 'decks') values.algorithm = 'fsrs';
     if (table === 'media') {
         // The same file imported on two devices is two server rows; locally a
         // user keeps one row per file hash. Either row serves the file.

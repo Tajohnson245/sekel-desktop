@@ -12,6 +12,7 @@ import { addDaysToDateKey } from '../lib/localDate';
 import DocumentsPage from '../components/AIStudy/DocumentsPage';
 import { DeckEditorProvider } from '../contexts/DeckEditorContext';
 import UpdateAvailableModal from '../components/Update/UpdateAvailableModal';
+import FsrsGradingNotice from '../components/Study/FsrsGradingNotice';
 import { OnboardingTour } from '../components/Onboarding/OnboardingTour';
 import { FeatureUnlockTours } from '../components/Onboarding/FeatureUnlockTours';
 import { useVisibleTourStepIds } from '../components/Onboarding/useVisibleTourStepIds';
@@ -224,6 +225,7 @@ export default function AppLayout() {
                         </button>
                     )}
                     <RebalanceBanner />
+                    <FsrsGradingNotice />
                     <main className="main-content" data-testid="main-content">
                         {/* Always mounted so generated cards survive navigation */}
                         <div style={{ display: isDocumentsRoute ? 'contents' : 'none' }}>

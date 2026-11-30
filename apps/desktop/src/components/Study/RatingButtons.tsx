@@ -9,6 +9,8 @@ interface RatingButtonsProps {
     isLoading: boolean;
     /** Pre-reveal: buttons stay visible (zero layout shift) but are disabled. */
     disabled?: boolean;
+    /** The per-card time limit ran out with the answer showing: pulse and wait for a grade. */
+    timeUp?: boolean;
 }
 
 // Again 1 · Hard 2 · Good 3 · Easy 4 (spec §7.2 / §8). Colors set in CSS by
@@ -33,11 +35,11 @@ export function intervalDays(update: { due?: string; scheduled_days?: number }, 
     return update.scheduled_days ?? 0;
 }
 
-export default function RatingButtons({ options, onRate, isLoading, disabled = false }: RatingButtonsProps) {
+export default function RatingButtons({ options, onRate, isLoading, disabled = false, timeUp = false }: RatingButtonsProps) {
     const { t } = useTranslation();
 
     return (
-        <div className="rating-buttons" data-testid="rating-buttons">
+        <div className={`rating-buttons${timeUp ? ' rating-buttons--time-up' : ''}`} data-testid="rating-buttons">
             {RATINGS.map(({ rating, key }) => {
                 const update = options?.[rating];
                 const interval = update ? formatInterval(intervalDays(update)) : '';
@@ -58,6 +60,11 @@ export default function RatingButtons({ options, onRate, isLoading, disabled = f
                     </button>
                 );
             })}
+            {timeUp && (
+                <span className="rating-time-up-hint" role="status" data-testid="time-up-hint">
+                    {t('study.timer.grade_when_ready')}
+                </span>
+            )}
         </div>
     );
 }

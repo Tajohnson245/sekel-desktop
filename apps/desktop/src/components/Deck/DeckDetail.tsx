@@ -91,7 +91,6 @@ export default function DeckDetail() {
 
     const totalCards = stats?.totalCount ?? 0;
     const dueCards = (stats?.newCount ?? 0) + (stats?.learningCount ?? 0) + (stats?.reviewCount ?? 0);
-    const fsrsEnabled = deck.algorithm === 'fsrs';
 
     // Demo deck name/description translation (when DB has English seed values)
     const displayDeckName = deck.name === 'Testing Deck' ? t('decks.demo_deck_name') : deck.name;
@@ -142,48 +141,33 @@ export default function DeckDetail() {
                         </Button>
                     )}
 
-                    {fsrsEnabled ? (
-                        <>
-                            <Button
-                                variant="secondary"
-                                onClick={() => goToStudy(id, 'all')}
-                                disabled={totalCards === 0}
-                                data-testid="review-all-btn"
-                                icon={<Zap size={18} />}
-                            >
-                                {t('decks.review_all')}
-                            </Button>
-                            <Button
-                                variant="primary"
-                                onClick={() => {
-                                    const tierKey = getTierKey(examProfile);
-                                    const dismissed = getUiValue('briefings_seen', tierKey) === true
-                                        || readLocal(`sekel_briefing_v1_${tierKey}`) !== null;
-                                    if (dismissed) {
-                                        goToStudy(id, 'due');
-                                    } else {
-                                        setShowModeBriefing(true);
-                                    }
-                                }}
-                                disabled={totalCards === 0 || dueCards === 0}
-                                data-testid="study-btn"
-                                icon={<BookOpen size={18} />}
-                            >
-                                {t('decks.study_now')} ({t('decks.due_count', { count: dueCards })})
-                            </Button>
-                        </>
-                    ) : (
-                        <Button
-                            variant="primary"
-                            className="study-all-btn-flashcards"
-                            onClick={() => goToStudy(id, 'all')}
-                            disabled={totalCards === 0}
-                            data-testid="study-all-btn"
-                            icon={<Zap size={18} />}
-                        >
-                            {t('decks.study_now')} ({t('decks.mode_flashcard')})
-                        </Button>
-                    )}
+                    <Button
+                        variant="secondary"
+                        onClick={() => goToStudy(id, 'all')}
+                        disabled={totalCards === 0}
+                        data-testid="review-all-btn"
+                        icon={<Zap size={18} />}
+                    >
+                        {t('decks.review_all')}
+                    </Button>
+                    <Button
+                        variant="primary"
+                        onClick={() => {
+                            const tierKey = getTierKey(examProfile);
+                            const dismissed = getUiValue('briefings_seen', tierKey) === true
+                                || readLocal(`sekel_briefing_v1_${tierKey}`) !== null;
+                            if (dismissed) {
+                                goToStudy(id, 'due');
+                            } else {
+                                setShowModeBriefing(true);
+                            }
+                        }}
+                        disabled={totalCards === 0 || dueCards === 0}
+                        data-testid="study-btn"
+                        icon={<BookOpen size={18} />}
+                    >
+                        {t('decks.study_now')} ({t('decks.due_count', { count: dueCards })})
+                    </Button>
 
                     <Button
                         variant="secondary"

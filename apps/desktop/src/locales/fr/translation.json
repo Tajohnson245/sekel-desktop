@@ -112,7 +112,6 @@
         "review_all": "Tout Réviser",
         "cram_mode": "Mode Intensif",
         "algorithm": "Algorithme",
-        "mode_flashcard": "Cartes mémoire",
         "delete": "Supprimer",
         "loading": "Chargement des paquets...",
         "error": "Erreur lors du chargement des paquets",
@@ -122,14 +121,15 @@
         "col_new": "Nouvelles",
         "col_learning": "En apprentissage",
         "col_due": "À réviser",
-        "col_retention": "Rétention",
         "col_yield": "Répartition du rendement",
         "col_last": "Dernière étude",
         "footer_status": "{{due}} à réviser dans {{decks}} paquets · env. {{min}} min au rythme actuel",
         "select_deck": "Sélectionner un paquet",
         "import_success": "Importation terminée",
         "col_classified": "Classées",
-        "yield_tooltip": "Élevé {{high}} · Moyen {{med}} · Faible {{low}} · Non classé {{unc}}"
+        "yield_tooltip": "Élevé {{high}} · Moyen {{med}} · Faible {{low}} · Non classé {{unc}}",
+        "col_accuracy": "Précision",
+        "col_accuracy_tooltip": "Révisions des 30 derniers jours que vous n’avez pas notées « À revoir »"
     },
     "study": {
         "session_complete": "Session Terminée !",
@@ -156,10 +156,10 @@
         },
         "analytics": {
             "title": "Analytique de session",
-            "retention_trend": "Rétention au fil de la session",
-            "retention_trend_desc": "Comment vous vous êtes souvenu au cours de la session",
-            "retention": "Rétention",
-            "retention_percent": "Rétention %",
+            "retention_trend": "Précision au fil de la session",
+            "retention_trend_desc": "Part des cartes que vous n’avez pas notées « À revoir » au fil de la session",
+            "retention": "Précision",
+            "retention_percent": "Précision %",
             "review_index": "Révision #",
             "rating_distribution": "Distribution des notes",
             "rating_distribution_desc": "Comment le paquet s'est senti pendant cette session",
@@ -188,7 +188,7 @@
         },
         "timer": {
             "auto_flipped": "Temps écoulé — réponse révélée",
-            "auto_graded_again": "Temps écoulé — noté À revoir"
+            "grade_when_ready": "Temps écoulé — évaluez quand vous êtes prêt"
         },
         "yield": {
             "high": "Haut rendement",
@@ -208,7 +208,6 @@
             "max_urgency": "Urgence maximale"
         },
         "review_session_of": "Session de révision · {{current}} sur {{total}} à réviser",
-        "fsrs_optimal": "FSRS · optimal",
         "high_yield": "HAUT RENDEMENT",
         "blueprint": "Référentiel",
         "hint_reveal": "Appuyez sur",
@@ -217,7 +216,8 @@
             "reviewed": "révisées",
             "again": "à revoir",
             "avg_time": "moy.",
-            "retention": "rétention"
+            "accuracy": "précision de la session",
+            "accuracy_tooltip": "Cartes de cette session que vous n’avez pas notées « À revoir ». Précision dans la session, pas rétention à long terme."
         },
         "sc_reveal": "afficher",
         "sc_rate": "noter",
@@ -231,7 +231,14 @@
         "keep_studying": "Continuer à étudier",
         "exit": "Quitter",
         "review_all_title": "Tout réviser",
-        "focused_title": "Session ciblée"
+        "focused_title": "Session ciblée",
+        "fsrs_target": "FSRS · objectif {{percent}} %",
+        "fsrs_target_tooltip": "FSRS planifie chaque carte pour que vous ayez {{percent}} % de chances de vous en souvenir à son échéance.",
+        "sc_reveal_good": "révéler, puis Bon",
+        "fsrs_notice": {
+            "body": "Vos paquets utilisent désormais la notation FSRS à 4 boutons — À revoir/Difficile/Bon/Facile indiquent au planificateur ce dont vous vous souveniez vraiment.",
+            "dismiss": "Compris"
+        }
     },
     "auth": {
         "login": "Connexion",
@@ -323,11 +330,11 @@
         "study_timer": "Chronomètre d'étude",
         "study_timer_desc": "Configurer le comportement du chronomètre pendant les sessions d'étude",
         "max_answer_seconds": "Temps de réponse max (secondes)",
-        "max_answer_seconds_desc": "Limite de temps par carte pour les statistiques et l'avance automatique. Plage : 10–300.",
+        "max_answer_seconds_desc": "Limite de temps par carte, utilisée pour les statistiques et le retournement automatique. Plage : 10–300.",
         "show_timer": "Afficher le chronomètre",
         "show_timer_desc": "Afficher un chronomètre sur l'écran d'étude",
-        "auto_advance": "Avance automatique à expiration",
-        "auto_advance_desc": "Quand le chronomètre expire : retourne automatiquement si la question est affichée, ou note 'À revoir' si la réponse est affichée",
+        "auto_advance": "Retourner automatiquement à la fin du temps",
+        "auto_advance_desc": "Quand le temps est écoulé, la réponse est révélée. Une fois visible, c’est vous qui l’évaluez — le minuteur n’évalue jamais à votre place.",
         "data_management": "Gestion des données",
         "import_anki_desc": "Importez vos paquets (fichiers .apkg) avec les cartes, médias et données de planification.",
         "profile_info": "Profil",
@@ -374,7 +381,9 @@
         "signed_in_as": "Connecté en tant que",
         "up_to_date": "à jour",
         "minimal_study_view": "Vue d'étude minimaliste",
-        "minimal_study_view_desc": "Masquez les statistiques de session, les raccourcis clavier et les indicateurs de minuteur et de statut pendant l'étude pour une vue sans distraction."
+        "minimal_study_view_desc": "Masquez les statistiques de session, les raccourcis clavier et les indicateurs de minuteur et de statut pendant l'étude pour une vue sans distraction.",
+        "space_grades_good": "Espace note Bon une fois la réponse affichée",
+        "space_grades_good_desc": "Appuyez sur Espace pour révéler la réponse, puis de nouveau sur Espace pour noter Bon. Désactivez pour qu’Espace affiche et masque simplement la réponse."
     },
     "verification": {
         "complete": "Vérification Complète",
@@ -477,20 +486,6 @@
         "preflight_formats_hint": "Sélectionnez-en un ou plusieurs. Mélanger les formats enrichit l'étude.",
         "preflight_need_files": "Téléversez au moins un document avant de générer.",
         "preflight_need_formats": "Sélectionnez au moins un format de carte."
-    },
-    "fsrs": {
-        "title": "Paramètres FSRS",
-        "enable_fsrs_for_decks": "Activer FSRS pour les paquets",
-        "description": "Sélectionnez les paquets qui utiliseront l'algorithme de répétition espacée FSRS. Les paquets sans FSRS utiliseront le mode carte mémoire simple.",
-        "no_decks_selected": "Aucun paquet sélectionné",
-        "all_decks": "Tous les paquets",
-        "decks_selected": "{{count}} sur {{total}} paquets",
-        "empty": "Aucun paquet trouvé. Créez d'abord un paquet.",
-        "select_all": "Tout sélectionner",
-        "select_none": "Tout désélectionner",
-        "save_settings": "Enregistrer les paramètres FSRS",
-        "deck_badge_fsrs": "FSRS",
-        "deck_badge_flashcard": "Carte mémoire"
     },
     "card": {
         "front": "Recto",
@@ -606,9 +601,6 @@
             "scheduling": "Planification",
             "keepProgress": "Conserver la progression",
             "startFresh": "Recommencer à zéro",
-            "algorithm": "Algorithme",
-            "fsrs": "FSRS (recommandé)",
-            "sm2": "SM-2",
             "conflict": "Conflit",
             "skip": "Ignorer",
             "overwrite": "Écraser",
@@ -639,7 +631,6 @@
         "occlusion_generate": "Échec de la génération des cartes d'occlusion",
         "delete_cards": "Échec de la suppression des cartes",
         "session_create": "Échec de la création de la session d'étude",
-        "save_fsrs": "Échec de la sauvegarde des paramètres FSRS",
         "login_required": "Veuillez vous connecter pour voir votre profil.",
         "youtube_invalid_url": "URL YouTube invalide",
         "youtube_invalid_domain": "Domaine YouTube invalide",
