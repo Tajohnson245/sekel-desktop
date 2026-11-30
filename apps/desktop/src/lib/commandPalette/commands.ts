@@ -357,7 +357,7 @@ export function buildCommands(ctx: CommandContext): PaletteCommand[] {
             id: 'help.sync',
             group: 'help',
             label: t('palette.cmd.sync'),
-            aliases: ['sync now', 'synchronize', 'cloud', 'upload', 'refresh'],
+            aliases: ['sync now', 'synchronize', 'cloud', 'upload', 'refresh', 'retry'],
             icon: RefreshCw,
             safeInStudy: true,
             run: a.syncNow,

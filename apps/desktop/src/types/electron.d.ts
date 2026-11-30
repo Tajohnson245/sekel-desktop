@@ -460,8 +460,12 @@ export type { SyncStatus } from '../main/sync/types';
 
 interface ElectronSync {
     getStatus: () => Promise<import('../main/sync/types').SyncStatus>;
-    /** Full cycle now (upload, then download). */
+    /** Full cycle now (upload, then download); also retries parked rows. */
     syncNow:   () => Promise<import('../main/sync/types').SyncStatus>;
+    /** Puts rows the server rejected back in the queue and syncs now. */
+    retryFailed: () => Promise<import('../main/sync/types').SyncStatus>;
+    /** The network came back: pull / push soon, skipping any backoff. */
+    nudge:     () => Promise<void>;
     onStatus:  (cb: (status: import('../main/sync/types').SyncStatus) => void) => () => void;
     /** Changes pulled from another device were written locally (tables touched). */
     onApplied: (cb: (tables: string[]) => void) => () => void;

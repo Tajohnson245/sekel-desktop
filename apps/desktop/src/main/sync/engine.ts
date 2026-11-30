@@ -8,7 +8,8 @@
  *   3. first sync on this device: queue the whole library
  *   4. push the outbox (deletes, then upserts parents-first; media files are
  *      uploaded before their rows; a rejected batch is bisected down to the
- *      bad row, which is parked)
+ *      bad row, which is parked; parked rows are retried on start, on
+ *      "Sync now" / "Retry", and on an exponential backoff capped at 6 h)
  *   5. pull changes after the cursor into the inbox and apply them
  * Push runs before pull, so a pulled row rarely meets a pending local edit.
  *
@@ -22,7 +23,7 @@ import { applyInbox, inboxSize, storePage } from './inbox';
 import {
     enableCapture, getMeta, getPullCursor, needsRestoreReconcile, setMeta, setPullCursor,
 } from './meta';
-import { countOutbox, enqueueAll, markFailed, readOutbox, removeEntries, type OutboxEntry } from './outbox';
+import { countOutbox, enqueueAll, markFailed, readOutbox, removeEntries, retryParked, type OutboxEntry } from './outbox';
 import { SyncError, type PushPayload, type SyncStatus, type SyncTransport } from './types';
 
 export const MEDIA_MAX_BYTES = 50 * 1024 * 1024;
@@ -34,6 +35,9 @@ const PULL_EVERY_MS = 2 * 60_000;
 const UNAVAILABLE_RETRY_MS = 30 * 60_000;
 const BACKOFF_MIN_MS = 30_000;
 const BACKOFF_MAX_MS = 15 * 60_000;
+/** Parked rows: first automatic retry after this, doubling up to the cap. */
+export const PARKED_RETRY_MIN_MS = 5 * 60_000;
+export const PARKED_RETRY_MAX_MS = 6 * 60 * 60_000;
 /** Clock differences below this are noise; above it, change times are shifted. */
 const CLOCK_SKEW_MS = 60_000;
 
@@ -53,7 +57,16 @@ export interface SyncEngineDeps {
     onError?: (err: unknown, context: string) => void;
 }
 
-const IDLE: SyncStatus = { state: 'signed_out', pending: 0, failed: 0, lastSyncAt: null, lastError: null, phase: null, progress: 0 };
+const IDLE: SyncStatus = {
+    state: 'signed_out', pending: 0, failed: 0, failedError: null, retryParkedAt: null, failureStreak: 0,
+    lastSyncAt: null, lastError: null, phase: null, progress: 0,
+};
+
+/** The wait before the next automatic retry of parked rows, after one that left rows parked. */
+export function nextParkedRetryDelay(previousMs: number | null): number {
+    if (previousMs === null) return PARKED_RETRY_MIN_MS;
+    return Math.min(previousMs * 2, PARKED_RETRY_MAX_MS);
+}
 
 export class SyncEngine {
     private status: SyncStatus = { ...IDLE };
@@ -67,6 +80,10 @@ export class SyncEngine {
     private retryAt = 0;
     private backoffMs = BACKOFF_MIN_MS;
     private clockOffsetMs = 0;
+    private failureStreak = 0;
+    /** 0 = retry parked rows on the next cycle (so: on app start). */
+    private parkedRetryAt = 0;
+    private parkedDelayMs: number | null = null;
 
     constructor(private readonly deps: SyncEngineDeps) {}
 
@@ -79,7 +96,10 @@ export class SyncEngine {
     }
 
     private setStatus(patch: Partial<SyncStatus>): void {
-        this.status = { ...this.status, ...patch };
+        const next = { ...this.status, ...patch };
+        // Most timer ticks change nothing; don't send every window the same status again.
+        if (JSON.stringify(next) === JSON.stringify(this.status)) return;
+        this.status = next;
         this.deps.onStatus?.(this.getStatus());
     }
 
@@ -102,12 +122,29 @@ export class SyncEngine {
         void this.tick();
     }
 
-    /** "Sync now": a full cycle regardless of timers. */
+    /** "Sync now": a full cycle regardless of timers, retrying parked rows too. */
     syncNow(): Promise<SyncStatus> {
         this.pullRequested = true;
         this.retryAt = 0;
         this.helloAt = 0;
+        this.parkedRetryAt = 0;
         return this.run(true);
+    }
+
+    /**
+     * "Retry" for rows the server rejected: they go back in the queue and a
+     * full cycle runs now. Rows still rejected are bisected out and parked
+     * again; the automatic retry backoff carries on from where it was.
+     */
+    async retryFailed(): Promise<SyncStatus> {
+        if (this.running) await this.running.catch(() => undefined);
+        return this.syncNow();
+    }
+
+    /** One timer tick: a cycle that only does what's due. Public for tests. */
+    tick(): Promise<SyncStatus> {
+        if (this.running) return this.running;
+        return this.run(false);
     }
 
     /**
@@ -121,11 +158,6 @@ export class SyncEngine {
         if (!session || !this.enabled) return;
         if (countOutbox(this.deps.db(), session.userId).pending === 0) return;
         await this.run(false, { pushOnly: true }).catch(() => undefined);
-    }
-
-    private tick(): Promise<SyncStatus> {
-        if (this.running) return this.running;
-        return this.run(false);
     }
 
     private run(force: boolean, opts: { pushOnly?: boolean } = {}): Promise<SyncStatus> {
@@ -147,10 +179,14 @@ export class SyncEngine {
         const userId = session.userId;
         const db = this.deps.db();
         const transport = this.deps.transportFor(session);
+        // lastSyncAt means "the server confirmed we're in step", so a tick
+        // that had nothing to do and never reached the server keeps the old time.
+        let contacted = false;
         try {
             if (force || this.helloUser !== userId || now - this.helloAt > HELLO_EVERY_MS) {
                 const sentAt = this.now();
                 const hello = await transport.hello();
+                contacted = true;
                 const rtt = this.now() - sentAt;
                 const offset = Date.parse(hello.server_time) - (sentAt + rtt / 2);
                 this.clockOffsetMs = Math.abs(offset) > CLOCK_SKEW_MS ? offset : 0;
@@ -160,38 +196,72 @@ export class SyncEngine {
                 this.helloUser = userId;
             }
             if (!this.enabled) {
-                this.setStatus({ state: 'disabled', phase: null, lastError: null, ...countOutboxStatus(db, userId) });
+                this.setStatus({ state: 'disabled', phase: null, lastError: null, ...this.counts(db, userId) });
                 return this.getStatus();
             }
             enableCapture(db);
 
             if (needsRestoreReconcile(db, userId)) {
                 await this.reconcileRestore(db, userId, transport);
+                contacted = true;
             } else if (!getMeta(db, `backfilled:${userId}`)) {
                 enqueueAll(db, userId, 'own-time');
                 setMeta(db, `backfilled:${userId}`, new Date(this.now()).toISOString());
             }
 
+            const retriedParked = this.retryParkedIfDue(db, userId, opts.pushOnly === true);
             const { pending } = countOutbox(db, userId);
-            if (pending > 0) await this.pushAll(db, userId, transport, false);
+            if (pending > 0) {
+                await this.pushAll(db, userId, transport, false);
+                contacted = true;
+            }
+            if (retriedParked) this.scheduleParkedRetry(db, userId);
 
             if (!opts.pushOnly && (force || this.pullRequested || this.now() - this.lastPullAt > PULL_EVERY_MS || inboxSize(db, userId) > 0)) {
                 await this.pullAll(db, userId, transport);
+                contacted = true;
                 this.pullRequested = false;
                 this.lastPullAt = this.now();
             }
 
             this.backoffMs = BACKOFF_MIN_MS;
             this.retryAt = 0;
-            this.setStatus({ state: 'idle', phase: null, progress: 0, lastSyncAt: new Date(this.now()).toISOString(), lastError: null, ...countOutboxStatus(db, userId) });
+            this.failureStreak = 0;
+            this.setStatus({
+                state: 'idle', phase: null, progress: 0, lastError: null, ...this.counts(db, userId),
+                lastSyncAt: contacted ? new Date(this.now()).toISOString() : this.status.lastSyncAt,
+            });
         } catch (err) {
             this.handleError(err, db, userId);
         }
         return this.getStatus();
     }
 
+    /**
+     * Puts parked rows back in the queue when their automatic retry is due
+     * (always on the first cycle after start, and after "Sync now"). Not
+     * while quitting: the final push shouldn't wait on rows likely to fail.
+     */
+    private retryParkedIfDue(db: Database.Database, userId: string, quitting: boolean): boolean {
+        if (quitting || this.now() < this.parkedRetryAt) return false;
+        retryParked(db, userId);
+        return true;
+    }
+
+    /** After a retry: rows parked again wait longer; none left resets the backoff. */
+    private scheduleParkedRetry(db: Database.Database, userId: string): void {
+        if (countOutbox(db, userId).failed === 0) {
+            this.parkedDelayMs = null;
+            this.parkedRetryAt = 0;
+            return;
+        }
+        this.parkedDelayMs = nextParkedRetryDelay(this.parkedDelayMs);
+        this.parkedRetryAt = this.now() + this.parkedDelayMs;
+    }
+
     private handleError(err: unknown, db: Database.Database, userId: string): void {
-        const counts = countOutboxStatus(db, userId);
+        this.failureStreak += 1;
+        const counts = this.counts(db, userId);
         const message = err instanceof Error ? err.message : String(err);
         if (err instanceof SyncError && err.kind === 'unavailable') {
             this.retryAt = this.now() + UNAVAILABLE_RETRY_MS;
@@ -211,6 +281,18 @@ export class SyncEngine {
         this.setStatus({ state: 'error', phase: null, lastError: message, ...counts });
     }
 
+    /** Queue counts plus the parked-row and failure details the status carries. */
+    private counts(db: Database.Database, userId: string): Pick<SyncStatus, 'pending' | 'failed' | 'failedError' | 'retryParkedAt' | 'failureStreak'> {
+        const { pending, failed, lastError } = countOutbox(db, userId);
+        return {
+            pending,
+            failed,
+            failedError: failed > 0 ? lastError : null,
+            retryParkedAt: failed > 0 && this.parkedRetryAt > 0 ? new Date(this.parkedRetryAt).toISOString() : null,
+            failureStreak: this.failureStreak,
+        };
+    }
+
     // ── Push ────────────────────────────────────────────────────────────────
 
     private async pushAll(db: Database.Database, userId: string, transport: SyncTransport, force: boolean): Promise<void> {
@@ -222,7 +304,7 @@ export class SyncEngine {
             const batch = await this.prepareBatch(db, userId, transport, entries);
             if (batch.length > 0) await this.sendWithBisect(db, transport, batch, force);
             done += batch.length;
-            this.setStatus({ progress: done, ...countOutboxStatus(db, userId) });
+            this.setStatus({ progress: done, ...this.counts(db, userId) });
             // prepareBatch always consumes the first entry (sent, dropped or parked), so this terminates.
         }
     }
@@ -373,11 +455,6 @@ function extOf(p: string): string {
     const i = p.lastIndexOf('.');
     const slash = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
     return i > slash ? p.slice(i) : '';
-}
-
-function countOutboxStatus(db: Database.Database, userId: string): Pick<SyncStatus, 'pending' | 'failed'> {
-    const { pending, failed } = countOutbox(db, userId);
-    return { pending, failed };
 }
 
 export function toPayload(parts: Array<NonNullable<PushPart>>): PushPayload {

@@ -47,6 +47,16 @@ export function markFailed(db: Database.Database, rowid: number, error: string, 
     `).run(permanent ? 1 : 0, error.slice(0, 500), rowid);
 }
 
+/**
+ * Gives parked entries another chance: attempts back to 0 so the next push
+ * reads them again (a still-bad row is bisected out and parked again). The
+ * last error is kept until the row succeeds or fails anew.
+ * Returns how many entries were reset.
+ */
+export function retryParked(db: Database.Database, userId: string): number {
+    return db.prepare(`UPDATE sync_outbox SET attempts = 0 WHERE user_id = ? AND attempts >= ${MAX_ATTEMPTS}`).run(userId).changes;
+}
+
 export function countOutbox(db: Database.Database, userId: string): { pending: number; failed: number; lastError: string | null } {
     const r = db.prepare(`
         SELECT SUM(attempts < ${MAX_ATTEMPTS}) AS pending, SUM(attempts >= ${MAX_ATTEMPTS}) AS failed,

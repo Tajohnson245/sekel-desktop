@@ -166,7 +166,9 @@ All of it is additive, so deploying the schema ahead of the app release can't br
 - the switch being off;
 - a server without the API;
 - isolating a bad row;
-- a backup restore propagating to another device.
+- a backup restore propagating to another device;
+- parked rows retried by "Retry", automatically on a capped backoff, and on app start (SEKEL-169);
+- rows carrying columns the server lacks being accepted.
 
 ## Decisions
 
@@ -183,7 +185,8 @@ All of it is additive, so deploying the schema ahead of the app release can't br
 
 - **No push notifications between devices.** Changes arrive on the next pull: on focus, on sign-in, every 2 minutes, or "Sync now". Supabase Realtime could trigger pulls later.
 - **Clock-based conflicts:** two devices editing the same record offline settle on the later change; a device clock more than a minute off is corrected using the server's clock.
-- **Rows that keep failing are parked** and shown as "couldn't be uploaded" in Profile → Backup, with the error on hover. There's no retry button yet; editing the record queues it again.
+- **Rows that keep failing are parked** and shown as "couldn't be uploaded" in Profile → Backup (error on hover) and as an amber dot on the sidebar sync indicator (SEKEL-169). Parked rows are retried on app start, on "Sync now" / "Retry" (`sync:retryFailed`), and automatically on a backoff of 5 min doubling to a 6 h cap; a row still refused is bisected out and parked again. Editing the record also queues it again.
+- **Columns the server doesn't have yet are ignored, not rejected:** `sync_push_v1` reads each batch with `json_populate_recordset`, which drops unknown keys. A newer client pushing ahead of the server's migrations loses those fields on the server (until the migration lands and the row is next edited) but nothing is parked. If a rejection does look like schema drift (`42703` / "column … does not exist" / PostgREST schema cache), the UI says "the server needs an update" instead of a generic failure.
 - **Some handlers still take only an id** (`updateDeck`, `deleteNote`, …). It's harmless for sync because ids are random UUIDs; adding a user filter is a follow-up.
 - **`packages/db` types for the synced tables** aren't generated yet (main/sync has its own).
 

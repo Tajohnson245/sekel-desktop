@@ -20,10 +20,10 @@ vi.mock('../main/backup/deletionLog', () => ({
 }));
 
 import { createDeck, createNote, createNoteType, createCard, deleteDeck, recordReview, updateDeck, saveDraft, createDeckSession } from '../main/db/service';
-import { SyncEngine } from '../main/sync/engine';
+import { SyncEngine, nextParkedRetryDelay, PARKED_RETRY_MAX_MS, PARKED_RETRY_MIN_MS } from '../main/sync/engine';
 import { classifyRpcError } from '../main/sync/supabaseTransport';
 import { markRestored } from '../main/sync/meta';
-import { SyncError, type SyncTransport } from '../main/sync/types';
+import { SyncError, type SyncStatus, type SyncTransport } from '../main/sync/types';
 
 let pg: PGlite;
 /** A fresh account per test, so devices only ever see that test's data. */
@@ -50,6 +50,8 @@ interface Device {
 }
 
 const storage = new Map<string, Buffer>();
+/** A fake clock for timer-driven behaviour; null = real time. */
+let clock: number | null = null;
 const devices: Device[] = [];
 
 function pgTransport(userId: string): SyncTransport {
@@ -97,18 +99,27 @@ function newDevice(name: string, examOffset = 0): Device {
     const transport = pgTransport(userId);
     const deviceId = randomUUID();
     const device: Device = { name, db, mediaDir, transport, engine: undefined as unknown as SyncEngine };
-    device.engine = new SyncEngine({
-        db: () => device.db,
-        getSession: () => ({ userId }),
-        transportFor: () => transport,
-        deviceId: () => deviceId,
-        mediaDir: () => mediaDir,
-    });
+    device.engine = engineFor(device, deviceId);
     devices.push(device);
     return device;
 }
 
+/** An engine for a device; a second one on the same device is the app restarting. */
+function engineFor(device: Device, deviceId: string, onStatus?: (s: SyncStatus) => void): SyncEngine {
+    const userId = USER;
+    return new SyncEngine({
+        db: () => device.db,
+        getSession: () => ({ userId }),
+        transportFor: () => device.transport,
+        deviceId: () => deviceId,
+        mediaDir: () => device.mediaDir,
+        now: () => clock ?? Date.now(),
+        onStatus,
+    });
+}
+
 afterEach(() => {
+    clock = null;
     for (const d of devices.splice(0)) {
         d.engine.stop();
         d.db.close();
@@ -317,6 +328,174 @@ describe('switch and failures', () => {
         expect(failed[0]).toMatchObject({ table_name: 'cards', row_id: lib.card.id });
         const { rows: server } = await pg.query<{ n: number }>('select count(*)::int as n from public.notes where id = $1', [lib.note.id]);
         expect(server[0].n).toBe(1);
+    });
+});
+
+// ── SEKEL-169: retrying parked rows ──────────────────────────────────────────
+
+/**
+ * Makes the server refuse one card the way a server without a newer column
+ * does, until `accept()` is called (e.g. the migration got deployed).
+ */
+function refuseCard(d: Device, cardId: string) {
+    const realPush = d.transport.push;
+    const state = { refusing: true, pushes: 0 };
+    d.transport.push = async (device, payload, force) => {
+        state.pushes++;
+        const cards = (payload.upserts.cards ?? []) as Array<{ id: string }>;
+        if (state.refusing && cards.some((c) => c.id === cardId)) {
+            throw new SyncError('data', 'column "triage_state" of relation "cards" does not exist', '42703');
+        }
+        return realPush(device, payload, force);
+    };
+    return { accept: () => { state.refusing = false; }, state };
+}
+
+async function serverHasCard(id: string): Promise<boolean> {
+    const { rows: r } = await pg.query<{ n: number }>('select count(*)::int as n from public.cards where id = $1', [id]);
+    return r[0].n === 1;
+}
+
+describe('retrying parked rows (SEKEL-169)', () => {
+    it('pushes a parked row on "Retry" once the server accepts it, keeping the bisect', async () => {
+        const a = newDevice('a');
+        const lib = seedLibrary(a);
+        const server = refuseCard(a, lib.card.id);
+
+        let status = await sync(a);
+        expect(status.failed).toBe(1);
+        expect(status.failedError).toMatch(/does not exist/);
+        expect(status.retryParkedAt).not.toBeNull();
+        expect(await serverHasCard(lib.card.id)).toBe(false);
+        // The bisect still isolated the one bad row: its note went up.
+        const { rows: notes } = await pg.query<{ n: number }>('select count(*)::int as n from public.notes where id = $1', [lib.note.id]);
+        expect(notes[0].n).toBe(1);
+
+        server.accept();
+        status = await a.engine.retryFailed();
+        expect(status.state).toBe('idle');
+        expect(status.failed).toBe(0);
+        expect(status.pending).toBe(0);
+        expect(status.failedError).toBeNull();
+        expect(status.retryParkedAt).toBeNull();
+        expect(await serverHasCard(lib.card.id)).toBe(true);
+        expect(rows(a, 'SELECT * FROM sync_outbox')).toHaveLength(0);
+    });
+
+    it('parks a row again when "Retry" is still refused', async () => {
+        const a = newDevice('a');
+        const lib = seedLibrary(a);
+        refuseCard(a, lib.card.id);
+        await sync(a);
+        const status = await a.engine.retryFailed();
+        expect(status.state).toBe('idle');
+        expect(status.failed).toBe(1);
+        expect(status.pending).toBe(0);
+    });
+
+    it('retries parked rows automatically on a backoff', async () => {
+        const T0 = Date.now();
+        clock = T0;
+        const a = newDevice('a');
+        const lib = seedLibrary(a);
+        const server = refuseCard(a, lib.card.id);
+
+        let status = await a.engine.tick();
+        expect(status.failed).toBe(1);
+        expect(Date.parse(status.retryParkedAt!)).toBe(T0 + PARKED_RETRY_MIN_MS);
+
+        // Still refused at the first retry: the wait doubles.
+        clock = T0 + PARKED_RETRY_MIN_MS;
+        status = await a.engine.tick();
+        expect(status.failed).toBe(1);
+        expect(Date.parse(status.retryParkedAt!)).toBe(clock + 2 * PARKED_RETRY_MIN_MS);
+
+        server.accept();
+        // Not due yet: nothing is re-sent.
+        clock = T0 + 2 * PARKED_RETRY_MIN_MS;
+        status = await a.engine.tick();
+        expect(status.failed).toBe(1);
+        expect(await serverHasCard(lib.card.id)).toBe(false);
+
+        clock = T0 + 3 * PARKED_RETRY_MIN_MS;
+        status = await a.engine.tick();
+        expect(status.state).toBe('idle');
+        expect(status.failed).toBe(0);
+        expect(await serverHasCard(lib.card.id)).toBe(true);
+    });
+
+    it('retries parked rows when the app starts', async () => {
+        const a = newDevice('a');
+        const lib = seedLibrary(a);
+        const server = refuseCard(a, lib.card.id);
+        await sync(a);
+        expect(a.engine.getStatus().failed).toBe(1);
+
+        a.engine.stop();
+        server.accept();
+        const restarted = engineFor(a, randomUUID());
+        a.engine = restarted;
+        const status = await restarted.tick();
+        expect(status.failed).toBe(0);
+        expect(await serverHasCard(lib.card.id)).toBe(true);
+    });
+
+    it('accepts rows carrying columns the server lacks (they are ignored, not parked)', async () => {
+        // A newer client ahead of the server's migrations (SEKEL-162/165/168):
+        // json_populate_recordset drops keys the table doesn't have.
+        const a = newDevice('a');
+        const lib = seedLibrary(a);
+        const realPush = a.transport.push;
+        a.transport.push = (device, payload, force) => {
+            for (const list of Object.values(payload.upserts)) {
+                for (const row of list as Array<Record<string, unknown>>) row.column_from_the_future = 'x';
+            }
+            return realPush(device, payload, force);
+        };
+        const status = await sync(a);
+        expect(status.failed).toBe(0);
+        expect(await serverHasCard(lib.card.id)).toBe(true);
+    });
+
+    it('caps the automatic retry wait at 6 hours', () => {
+        expect(nextParkedRetryDelay(null)).toBe(PARKED_RETRY_MIN_MS);
+        expect(nextParkedRetryDelay(PARKED_RETRY_MIN_MS)).toBe(2 * PARKED_RETRY_MIN_MS);
+        let d: number | null = null;
+        for (let i = 0; i < 20; i++) d = nextParkedRetryDelay(d);
+        expect(d).toBe(PARKED_RETRY_MAX_MS);
+        expect(PARKED_RETRY_MAX_MS).toBe(6 * 60 * 60_000);
+    });
+
+    it('keeps "last synced" on ticks that never reach the server, and sends no duplicate status', async () => {
+        const T0 = Date.now();
+        clock = T0;
+        const a = newDevice('a');
+        const seen: string[] = [];
+        a.engine = engineFor(a, randomUUID(), (s) => seen.push(s.state));
+        const first = await a.engine.tick();
+        expect(first.lastSyncAt).toBe(new Date(T0).toISOString());
+        const count = seen.length;
+
+        clock = T0 + 30_000; // nothing pending, no pull or hello due
+        const second = await a.engine.tick();
+        expect(second.lastSyncAt).toBe(new Date(T0).toISOString());
+        expect(seen.length).toBe(count);
+
+        clock = T0 + 3 * 60_000; // the periodic pull is due: the server is reached again
+        const third = await a.engine.tick();
+        expect(third.lastSyncAt).toBe(new Date(clock).toISOString());
+    });
+
+    it('counts failed cycles in a row and clears the streak after a good one', async () => {
+        const a = newDevice('a');
+        const realHello = a.transport.hello;
+        a.transport.hello = async () => { throw new SyncError('transient', 'fetch failed'); };
+        expect((await a.engine.syncNow()).failureStreak).toBe(1);
+        const status = await a.engine.syncNow();
+        expect(status.state).toBe('offline');
+        expect(status.failureStreak).toBe(2);
+        a.transport.hello = realHello;
+        expect((await sync(a)).failureStreak).toBe(0);
     });
 });
 

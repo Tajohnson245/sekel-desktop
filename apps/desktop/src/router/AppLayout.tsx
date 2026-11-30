@@ -24,6 +24,7 @@ import { useReviewHistory } from '../hooks/useSessions';
 import { recordFirstSeen } from '../lib/activation';
 import Sidebar from './Sidebar';
 import CommandPaletteHost from '../components/CommandPalette/CommandPaletteHost';
+import { SyncIndicator } from '../components/Sync/SyncIndicator';
 
 /**
  * Rebalance notice — surfaces Plan Mode's silent morning rebalance (spec §9.1).
@@ -239,6 +240,7 @@ export default function AppLayout() {
                             <ChevronsRight size={16} />
                         </button>
                     )}
+                    {sidebarCollapsed && !focusMode && userId && <SyncIndicator variant="dot" />}
                     {!focusMode && <RebalanceBanner />}
                     {!focusMode && <FsrsGradingNotice />}
                     <main className="main-content" data-testid="main-content">

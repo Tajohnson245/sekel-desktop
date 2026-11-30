@@ -70,8 +70,18 @@ export interface SyncStatus {
     state: SyncState;
     /** Local changes not yet uploaded (excluding ones that keep failing). */
     pending: number;
-    /** Local changes the server keeps rejecting; see lastError. */
+    /** Local changes the server keeps rejecting ("parked"); see failedError. */
     failed: number;
+    /** Why one of the parked changes was rejected (null when none are parked). */
+    failedError: string | null;
+    /** When parked changes are next retried automatically (null when none are parked). */
+    retryParkedAt: string | null;
+    /**
+     * Consecutive cycles that failed (offline / auth / error); 0 after a good
+     * cycle. The UI waits for 2 before calling the app offline, so one
+     * dropped request doesn't flip the indicator.
+     */
+    failureStreak: number;
     lastSyncAt: string | null;
     lastError: string | null;
     phase: 'uploading' | 'downloading' | 'restoring' | null;
