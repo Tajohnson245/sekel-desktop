@@ -120,7 +120,7 @@
     "recharts": "^2.15.4",
     "ts-fsrs": "^5.2.3",
     "update-electron-app": "^3.1.2",
-    "xlsx": "^0.18.5",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "yauzl": "^2.10.0",
     "youtube-transcript": "1.2.1",
     "zustand": "^5.0.11"
