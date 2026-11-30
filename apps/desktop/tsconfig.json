@@ -1,14 +1,8 @@
 {
   "compilerOptions": {
-    "types": [
-      "vite/client"
-    ],
-    "target": "ES2017",
-    "lib": [
-      "dom",
-      "dom.iterable",
-      "esnext"
-    ],
+    "types": ["vite/client", "node"],
+    "target": "ES2022",
+    "lib": ["dom", "dom.iterable", "esnext"],
     "allowJs": true,
     "skipLibCheck": true,
     "strict": true,
@@ -18,38 +12,8 @@
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
     "isolatedModules": true,
-    "jsx": "react-jsx",
-    "incremental": true,
-    "plugins": [
-      {
-        "name": "next"
-      }
-    ],
-    "paths": {
-      "@/*": [
-        "./src/*"
-      ]
-    }
+    "jsx": "react-jsx"
   },
-  "include": [
-    "next-env.d.ts",
-    "**/*.ts",
-    "**/*.tsx",
-    ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts",
-    "../vite.main.config.ts",
-    "../vite.preload.config.ts",
-    "../vite.renderer.config.ts"
-  ],
-  "exclude": [
-    "node_modules",
-    "supabase/functions",
-    "DESKTOP/.vite/build/main.js",
-    "DESKTOP/.vite/build/preload.js",
-    "renderer.js",
-    "forge.config.js",
-    "vite.main.config.ts",
-    "vite.preload.config.ts",
-    "vite.renderer.config.ts"
-  ]
+  "include": ["src/**/*.ts", "src/**/*.tsx", "electron.vite.config.ts"],
+  "exclude": ["node_modules", "dist", "e2e"]
 }

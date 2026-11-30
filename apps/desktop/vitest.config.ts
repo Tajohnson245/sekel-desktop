@@ -1,15 +1,11 @@
 import { defineConfig } from 'vitest/config';
 
+// The app's unit/component tests live with the code in sekel-core
+// (core/packages/app). Only shell tests stay here.
 export default defineConfig({
     test: {
         environment: 'node',
-        // .test.tsx files opt into jsdom per file (`// @vitest-environment jsdom`).
-        include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+        include: ['src/**/*.test.ts'],
         exclude: ['e2e/**'],
-        coverage: {
-            provider: 'v8',
-            include: ['src/lib/**', 'src/main/db/**'],
-            reporter: ['text', 'html'],
-        },
     },
 });

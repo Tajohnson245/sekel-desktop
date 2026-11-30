@@ -1,5 +1,5 @@
 import { app, BrowserWindow, Menu, shell, MenuItemConstructorOptions } from 'electron';
-import { createBackup } from './main/backup/service';
+import { createBackup } from '@sekel/app/src/main/backup/service';
 
 const isMac = process.platform === 'darwin';
 

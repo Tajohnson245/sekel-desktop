@@ -4,9 +4,7 @@
     "packageManager": "npm@11.6.2",
     "workspaces": [
         "apps/desktop",
-        "packages/db",
-        "packages/observability",
-        "packages/components"
+        "core/packages/*"
     ],
     "scripts": {
         "dev": "turbo run dev",
@@ -16,7 +14,8 @@
         "test": "turbo run test",
         "bump": "node scripts/bump.js",
         "version:check": "node scripts/bump.js --check",
-        "version:status": "node scripts/bump.js --status"
+        "version:status": "node scripts/bump.js --status",
+        "core:update": "git submodule update --remote core"
     },
     "devDependencies": {
         "turbo": "^2.8.14"

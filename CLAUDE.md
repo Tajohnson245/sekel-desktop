@@ -6,25 +6,28 @@
 - Sentry for errors, i18next for i18n (5 locales), Vitest + Playwright
 
 ## Repo layout (npm workspaces + Turbo)
-- `apps/desktop` — Electron app (main / preload / renderer split)
-- `packages/db` — Supabase types + queries (`@sekel/db`)
-- `packages/components` — Shared UI (`@sekel/components`)
-- `packages/observability` — Logging / Sentry helpers (`@sekel/observability`)
+- `apps/desktop` — the Electron **shell** only: `src/main.ts` (window, menus, auto-update, deep links, protocol), `src/preload.ts`, `src/renderer.tsx`, `src/menu.ts`, forge/electron-vite config, e2e
+- `core/` — the **sekel-core** git submodule (private, `Tajohnson245/sekel-core`), shared with the web app in the `sekel` repo:
+  - `core/packages/app` — `@sekel/app`: the whole app — engine (`src/main`, `src/ipc`) **and** React UI. Entry points: `src/engine.ts` (`startEngine`, `serveMedia`, `drainEngine`, `stopEngine`), `src/bootstrap.tsx` (`mountApp`), `src/platform/bridge.ts` (`createElectronAPI` — the `window.electronAPI` surface)
+  - `core/packages/db`, `core/packages/components`, `core/packages/observability`
+  - `core/supabase` — migrations, edge functions, blueprints (deployed only by sekel-core's `deploy-backend.yml`)
+
+App changes (features, IPC channels, migrations) are made **in sekel-core**, then this repo bumps the submodule (`npm run core:update`, commit the new `core` pointer).
 
 ## Commands
 - Root: `npm run dev | build | lint | typecheck | test` (Turbo fan-out)
 - Desktop renderer only: `npm run dev:renderer` (Vite, no Electron)
 - Tests: `npm test` (vitest run), `npm run test:e2e` (Playwright)
-- DB: `npm run db:push` to apply migrations to remote Supabase
+- DB / edge functions: in sekel-core (`npm run db:push:dev`, Actions → Deploy backend)
 - Version bump: `npm run bump` (root), drives the release pipeline
 
 ## Conventions
 - 4-space indent in TS/TSX (matches existing files)
-- Migrations: `apps/desktop/supabase/migrations/YYYYMMDDHHMMSS_name.sql`
-  - Adding a column = write migration → update `packages/db/src/types.ts` → `npm run db:push` against the right project before the new field is usable
-- DB queries belong in `packages/db/src/queries/<table>.ts`, exported via `packages/db/src/queries/index.ts`
-- IPC: handlers in `apps/desktop/src/ipc/`, exposed through `contextBridge` in `preload.ts`, called as `window.electronAPI.*`
-- i18n: any new key must land in all five locales (`en`, `de`, `es`, `fr`, `zh`) under `apps/desktop/src/locales/<lang>/translation.json`
+- Migrations: `core/supabase/migrations/YYYYMMDDHHMMSS_name.sql` (in sekel-core)
+  - Adding a column = write migration → update `core/packages/db/src/types.ts` (+ `core/packages/app/src/main/sync/tables.ts` if synced) → deploy from sekel-core before a client depends on it. `release.yml`'s `check-server` gate refuses to ship a desktop release until prod has every migration in the pinned core
+- DB queries belong in `core/packages/db/src/queries/<table>.ts`
+- IPC: handlers in `core/packages/app/src/ipc/`, channels added to `core/packages/app/src/platform/bridge.ts`, called as `window.electronAPI.*` — the web app gets them too, so anything Electron-only must fail gracefully in the browser
+- i18n: any new key must land in all five locales under `core/packages/app/src/locales/<lang>/translation.json`
 - Sentry init lives in three processes — `main.ts`, `preload.ts`, `renderer.tsx` — keep them in sync
 
 ## Feedback submissions

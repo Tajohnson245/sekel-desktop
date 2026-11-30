@@ -17,8 +17,8 @@ Sentry.init({
 // On --squirrel-uninstall, clean up our .spkg registry entries synchronously
 // before electron-squirrel-startup's spawnUpdate fires and we quit — otherwise
 // the keys leak after uninstall.
-import { registerSpkgFileAssociation, unregisterSpkgFileAssociation } from './main/fileAssociations';
-import { isAuthCallbackUrl } from './lib/deepLink';
+import { registerSpkgFileAssociation, unregisterSpkgFileAssociation } from '@sekel/app/src/main/fileAssociations';
+import { isAuthCallbackUrl } from '@sekel/app/src/lib/deepLink';
 if (process.platform === 'win32' && process.argv[1] === '--squirrel-uninstall') {
     try { unregisterSpkgFileAssociation(); } catch { /* best effort */ }
 }
@@ -98,30 +98,11 @@ import {
     instrumentedHandle,
     metrics,
 } from '@sekel/observability';
-import { ALLOWED_PERMISSIONS, isExternalWebUrl, isTrustedRendererUrl } from './main/security';
+import { ALLOWED_PERMISSIONS, isExternalWebUrl, isTrustedRendererUrl } from '@sekel/app/src/main/security';
 import { createMenu } from './menu';
-import { initDatabase, closeDatabase } from './main/db/index';
-import { setupAIHandlers } from './ipc/ai';
-import { setupAuthHandlers } from './ipc/auth';
-import { setupDocumentHandlers } from './ipc/document_parsing';
-import { setupDatabaseHandlers } from './ipc/database';
-import { setupImportHandlers } from './ipc/import';
-import { setupNotificationHandlers } from './ipc/notifications';
-import { setupBackupHandlers } from './ipc/backup';
-import { setupCloudBackupHandlers } from './ipc/cloudBackup';
-import * as cloudBackup from './main/backup/cloudBackup';
-import { setupClassifyHandlers } from './ipc/classify';
-import { setupExplainHandlers } from './ipc/explain';
-import { setupQuestionHandlers } from './ipc/questions';
-import { setupExamHandlers } from './ipc/exam';
-import { setupPlanHandlers } from './ipc/plan';
-import { setupSyncHandlers } from './ipc/sync';
-import { setupWindowHandlers } from './ipc/window';
-import { setupFsrsHandlers } from './ipc/fsrs';
-import { fetchMissingMedia, flushSync, nudgeSync, startSync } from './main/sync/service';
-import { cleanupStaleTempDirs } from './main/import/tempCleanup';
-import { fetchMediaByFilename, abandonAllOpenSessions } from './main/db/service';
-import { pruneDeletedItems } from './main/backup/deletionLog';
+// Everything platform-neutral (database, IPC handlers, sync, media) lives in
+// sekel-core's @sekel/app and is shared with the web build.
+import { startEngine, serveMedia, drainEngine, stopEngine, nudgeSync, cloudBackup } from '@sekel/app/src/engine';
 
 // Register sekel-media:// as a privileged scheme before app is ready.
 // This must be called synchronously before app.whenReady().
@@ -341,93 +322,12 @@ app.whenReady().then(() => {
         return url;
     });
 
-    try {
-        initDatabase();
-    } catch (err) {
-        log.error('Database initialization failed — app will run without DB', { error: err instanceof Error ? err.message : String(err) });
-    }
+    // Database, every IPC handler, sync, temp cleanup.
+    startEngine();
 
-    // Prune the deletion log once on launch instead of on every delete.
-    // Keeps the per-delete path cheap regardless of how big the log gets.
-    try {
-        pruneDeletedItems();
-    } catch (err) {
-        log.warn('Deletion log prune failed', { error: err instanceof Error ? err.message : String(err) });
-    }
+    // Serve sekel-media://{userId}/{filename} from the media folder.
+    protocol.handle('sekel-media', (request) => serveMedia(request.url));
 
-    // Handle sekel-media://{userId}/{filename} — serves imported media files from disk.
-    // URL format: sekel-media://user-id/original-filename.jpg
-    // A file synced from another device is downloaded on first use.
-    protocol.handle('sekel-media', async (request) => {
-        try {
-            const url = new URL(request.url);
-            const userId = decodeURIComponent(url.hostname);
-            const filename = decodeURIComponent(url.pathname.slice(1)); // strip leading "/"
-            const record = fetchMediaByFilename(userId, filename);
-            if (!record) {
-                return new Response(null, { status: 404 });
-            }
-
-            // Path confinement: ensure file_path is inside the media directory
-            const mediaDir = path.join(app.getPath('userData'), 'media');
-            const resolved = path.resolve(record.file_path);
-            if (!resolved.startsWith(mediaDir + path.sep) && resolved !== mediaDir) {
-                log.warn('Blocked path escape attempt', { resolved });
-                return new Response(null, { status: 403 });
-            }
-
-            // Read file directly and return with proper headers
-            const filePath = record.file_path;
-            if (!fs.existsSync(filePath) && !(await fetchMissingMedia(record))) {
-                return new Response(null, { status: 404 });
-            }
-            const fileBuffer = fs.readFileSync(filePath);
-            const ext = path.extname(filePath).toLowerCase();
-            const mimeMap: Record<string, string> = {
-                '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
-                '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml',
-                '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg',
-            };
-            const contentType = mimeMap[ext] || 'application/octet-stream';
-            return new Response(fileBuffer, {
-                status: 200,
-                headers: { 'Content-Type': contentType, 'Content-Length': String(fileBuffer.byteLength) },
-            });
-        } catch (err) {
-            log.warn('Failed to serve media', { url: request.url, error: err instanceof Error ? err.message : String(err) });
-            return new Response(null, { status: 500 });
-        }
-    });
-
-    // Register IPC handlers unconditionally so the renderer always has targets
-    // to invoke. If the DB failed to initialize, individual handlers will throw
-    // "Database not initialized" instead of the opaque "No handler registered".
-    const handlers = [
-        ['AI', setupAIHandlers],
-        ['auth', setupAuthHandlers],
-        ['document', setupDocumentHandlers],
-        ['database', setupDatabaseHandlers],
-        ['import', setupImportHandlers],
-        ['notification', setupNotificationHandlers],
-        ['backup', setupBackupHandlers],
-        ['cloudBackup', setupCloudBackupHandlers],
-        ['classify', setupClassifyHandlers],
-        ['explain', setupExplainHandlers],
-        ['questions', setupQuestionHandlers],
-        ['exam', setupExamHandlers],
-        ['plan', setupPlanHandlers],
-        ['sync', setupSyncHandlers],
-        ['window', setupWindowHandlers],
-        ['fsrs', setupFsrsHandlers],
-    ] as const;
-    for (const [name, setup] of handlers) {
-        try { setup(); } catch (err) { log.error(`${name} handler setup failed`, { error: err instanceof Error ? err.message : String(err) }); }
-    }
-    // Cloud sync polls quietly; it does nothing until a user signs in and the
-    // server switch is on for them.
-    try { startSync(); } catch (err) { log.error('Sync start failed', { error: err instanceof Error ? err.message : String(err) }); }
-    cleanupStaleTempDirs().catch((err) => log.error('Temp cleanup failed', { error: err instanceof Error ? err.message : String(err) }));
-    cloudBackup.sweepStaleSnapshotTemps();
 
     // Check for updates only in production (packaged app, Windows only — the
     // R2 release feed currently only ships Squirrel.Windows artifacts).
@@ -505,34 +405,17 @@ let closingWorkDone = false;
 
 app.on('before-quit', (event) => {
     if (closingWorkDone) return;
-    try {
-        abandonAllOpenSessions();
-    } catch (err) {
-        log.error('Failed to abandon open sessions on quit', { error: err instanceof Error ? err.message : String(err) });
-    }
-
-    // Push pending sync changes and take a final cloud snapshot if there are
-    // unsynced reviews. Both are bounded by timeouts, so quit never hangs.
+    // Hold the quit until open sessions are closed, the closing cloud
+    // snapshot is taken (when due) and pending sync changes are pushed.
     event.preventDefault();
-    const snapshot = cloudBackup.willSnapshotOnClose()
-        ? cloudBackup.snapshotOnClose().catch((err) => log.error('Closing cloud snapshot failed', { error: err instanceof Error ? err.message : String(err) }))
-        : Promise.resolve();
-    const sync = flushSync().catch((err) => log.error('Closing sync push failed', { error: err instanceof Error ? err.message : String(err) }));
-    Promise.allSettled([snapshot, sync]).finally(() => {
+    drainEngine().finally(() => {
         closingWorkDone = true;
-        cloudBackup.stopIdleMonitor();
         app.quit();
     });
 });
 
-// Last step of shutdown (after before-quit's closing snapshot has finished):
-// fold the WAL back into sekel.db and close it cleanly.
 app.on('will-quit', () => {
-    try {
-        closeDatabase();
-    } catch (err) {
-        log.warn('Database close on quit failed', { error: err instanceof Error ? err.message : String(err) });
-    }
+    stopEngine();
 });
 
 app.on('window-all-closed', () => {
