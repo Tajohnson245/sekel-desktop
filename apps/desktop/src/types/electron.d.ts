@@ -276,6 +276,8 @@ interface ElectronDB {
     fetchCardsByNote:      (noteId: string) => Promise<Card[]>;
     // Notes
     fetchNotesByDeck:      (deckId: string) => Promise<Note[]>;
+    /** Card-text search for the command palette (≤ 20 hits, newest edits first). */
+    searchNotes:           (userId: string, query: string, limit?: number) => Promise<import('../main/db/noteSearch').NoteSearchHit[]>;
     createNote:            (note: NoteInsert) => Promise<Note>;
     updateNote:            (id: string, updates: NoteUpdate) => Promise<Note>;
     deleteNote:            (id: string) => Promise<void>;

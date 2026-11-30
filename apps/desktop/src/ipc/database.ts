@@ -15,6 +15,7 @@ import { getSekelImportSummary, importSekelFile } from '../main/import/sekel';
 import { updateCardTriage, unsuspendDeck } from '../main/db/cardTriage';
 import { fetchTrueRetention, fetchDueForecast, simulateRetentionWorkload, clearWorkloadCache } from '../main/db/retentionService';
 import { sanitizeTriagePatch } from '../lib/cardTriage';
+import { searchNotes } from '../main/db/noteSearch';
 import {
     validate,
     createDeckRules,
@@ -178,6 +179,12 @@ export function setupDatabaseHandlers(): void {
     // ── Notes ──────────────────────────────────────────────────────────────────
     instrumentedHandle('db:fetchNotesByDeck', (_e, deckId: string) =>
         dbService.fetchNotesByDeck(deckId));
+
+    // Command palette card-text search (SEKEL-164): capped LIKE over note fields.
+    instrumentedHandle('db:searchNotes', (_e, userId: unknown, query: unknown, limit: unknown) =>
+        typeof userId === 'string' && typeof query === 'string'
+            ? searchNotes(userId, query.slice(0, 200), typeof limit === 'number' ? limit : undefined)
+            : []);
 
     instrumentedHandle('db:createNote', (_e, note) => {
         validate('db:createNote', note, createNoteRules);
