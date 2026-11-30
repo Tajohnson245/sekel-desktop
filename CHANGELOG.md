@@ -10,6 +10,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 >
 > **Format guideline (read me, this matters).** Until every user has installed v1.0.9 or later, the auto-update modal in their installed version uses the old `parseBullets()` renderer — it splits on newlines and treats each non-empty line as a `<li>` without parsing markdown. Anything fancier than a flat list shows `###` and `**` markers literally to those users. Write each release as a **flat bullet list with a bold lead-in**, no Keep-a-Changelog `### Added/Changed/Fixed` subheadings, no nested lists. Example: `- **Cleaner update notifications.** When a new version is ready…`. Old modals show `**Cleaner update notifications.** When a new version is ready…` (stray asterisks but readable); new modals render the bold properly. See `docs/features/desktop/in-progress/update-notes-format.md` for the full background.
 
+## [2.1.1] - 2026-11-30
+
+- **Security updates.** Updated the auto-updater, the app runtime and several libraries Sekel uses to read documents and spreadsheets, closing known security issues.
+- **Safer Anki imports on every computer.** Media files in an imported deck can no longer point outside the import folder on Mac or Linux, matching Windows.
+
 ## [2.1.0] - 2026-11-30
 
 - **Your memory is measured honestly now.** Every deck uses the four Again / Hard / Good / Easy buttons, so the scheduler learns what you actually forgot (the old one-button "SM-2" option quietly marked every card as remembered). The timer no longer grades a card for you, and same-session scores are labelled "session accuracy" instead of "retention".
