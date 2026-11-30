@@ -89,7 +89,16 @@ export async function extractMedia(
                 // Defence in depth: the key must name a file inside tempDir.
                 // parseMediaFile already rejects non-numeric keys, but never read
                 // (and copy into userData) anything outside the extraction dir.
-                if (!path.resolve(sourcePath).startsWith(tempRoot)) {
+                // A key must be one plain file name on every platform: reject
+                // either separator style (a backslash is an ordinary character
+                // on Linux/macOS but a separator on Windows) and dot segments.
+                if (
+                    numericKey === '' ||
+                    numericKey === '.' ||
+                    numericKey === '..' ||
+                    /[\\/]/.test(numericKey) ||
+                    !path.resolve(sourcePath).startsWith(tempRoot)
+                ) {
                     return { numericKey, originalFilename, status: 'unsafe' as const };
                 }
 
