@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Flag } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useCompleteSession, useRecordReview, useUndoReview } from '../../hooks/useSessions';
+import { useCardTriage } from '../../hooks/useDecks';
 import { useExamProfile } from '../../hooks/useExamProfile';
 import { useYieldScores } from '../../hooks/useYield';
 import { getSchedulingOptions, TARGET_RETENTION } from '../../lib/fsrs';
@@ -16,6 +17,12 @@ import StudyTimer from './StudyTimer';
 import { sourceKey, isFocusedSource, type StudySource } from './studySource';
 
 import SessionRecap from './SessionRecap';
+import CardActionsMenu, { type CardAction } from './CardActionsMenu';
+import NoteEditor from '../Card/NoteEditor';
+import {
+    FLAG_COLORS, becomesLeech, flagKey, nextFlag, nextLocalDayStartISO, patchQueueCard,
+    removeFromQueue, restoreToQueue, triageRevert, type CardTriagePatch,
+} from '../../lib/cardTriage';
 import type { RatingLogEntry } from '../../lib/sessionRecap';
 
 import { Button, useToast } from '../UI';
@@ -34,6 +41,20 @@ interface RateSnapshot {
     reviewId: string | null;
     /** A practice grade wrote nothing, so its Undo only steps back. */
     practice: boolean;
+}
+
+/** A suspend / bury / flag, kept for Undo (key U or the toast's button). */
+interface TriageSnapshot {
+    card: CardWithNote;
+    /** Queue slot the card was removed from (suspend / bury of the current card); null = not removed. */
+    removedAt: number | null;
+    /** What to write back to restore the card. */
+    revert: CardTriagePatch;
+}
+
+/** Strips HTML for a one-line card preview. */
+function previewText(html: string): string {
+    return html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
 }
 
 export interface StudyPlayerProps {
@@ -97,6 +118,7 @@ export default function StudyPlayer({
     const recordReview = useRecordReview();
     const undoReview = useUndoReview();
     const completeSession = useCompleteSession();
+    const cardTriage = useCardTriage();
     const isSaving = recordReview.isPending || undoReview.isPending;
 
     // ── Frozen queue ────────────────────────────────────────────────
@@ -132,6 +154,18 @@ export default function StudyPlayer({
     // Set while a rating is being saved: blocks key auto-repeat / double presses
     // from writing two reviews for one card and skipping the next card.
     const ratingInFlightRef = useRef(false);
+
+    // ── In-session triage (SEKEL-162) ───────────────────────────────
+    // Edit / suspend / bury / flag the card without leaving the session. None
+    // of these write a review row. Undo (U or the toast) reverts the latest
+    // action, triage or rating — whichever came last.
+    const [editingCard, setEditingCard] = useState<CardWithNote | null>(null);
+    const [menuOpen, setMenuOpen] = useState(false);
+    // A card that just became a leech: the prompt offers to edit / suspend / keep it.
+    const [leechCard, setLeechCard] = useState<CardWithNote | null>(null);
+    const lastTriageRef = useRef<TriageSnapshot | null>(null);
+    const lastActionRef = useRef<'rate' | 'triage' | null>(null);
+    const triageInFlightRef = useRef(false);
 
     // Timer state
     const { profile } = useProfileStore();
@@ -171,6 +205,11 @@ export default function StudyPlayer({
         setSessionId(null);
         sessionPromiseRef.current = null;
         lastRatedRef.current = null;
+        lastTriageRef.current = null;
+        lastActionRef.current = null;
+        setEditingCard(null);
+        setLeechCard(null);
+        setMenuOpen(false);
     }, [key]);
 
     // Snapshot the queue once the query has settled on fresh data. Waiting for
@@ -253,7 +292,9 @@ export default function StudyPlayer({
                 timerIntervalRef.current = null;
             }
         };
-    }, [currentCard]);
+        // Keyed on the id: an in-session edit or flag swaps the card object
+        // but is still the same card, so its timer keeps running.
+    }, [currentCard?.id]);
 
     const handleReveal = useCallback(() => setIsRevealed(true), []);
     const handleUnreveal = useCallback(() => setIsRevealed(false), []);
@@ -277,6 +318,7 @@ export default function StudyPlayer({
         if (practiceCardIds?.has(currentCard.id)) {
             // Practice: no review row, no card update — the schedule is untouched.
             lastRatedRef.current = { card: currentCard, index: currentIndex, rating, durationMs, reviewId: null, practice: true };
+            lastActionRef.current = 'rate';
             try {
                 if (isLastCard && sessionPromiseRef.current) {
                     const id = await sessionPromiseRef.current;
@@ -299,7 +341,11 @@ export default function StudyPlayer({
                 return;
             }
 
-            const updates = schedulingOptions[rating];
+            // Crossing the leech threshold marks the card in the same write.
+            const leech = becomesLeech(currentCard, schedulingOptions[rating].lapses);
+            const updates: CardUpdate = leech
+                ? { ...schedulingOptions[rating], is_leech: 1 }
+                : schedulingOptions[rating];
 
             const { review } = await recordReview.mutateAsync({
                 cardId: currentCard.id,
@@ -326,6 +372,7 @@ export default function StudyPlayer({
 
             // Snapshot for single-level Undo (spec §8, key U).
             lastRatedRef.current = { card: currentCard, index: currentIndex, rating, durationMs, reviewId: review?.id ?? null, practice: false };
+            lastActionRef.current = 'rate';
 
             // Cheap, fire-and-forget: lets the main process count reviews and
             // fire a cloud snapshot once the 25-review threshold is crossed.
@@ -337,6 +384,7 @@ export default function StudyPlayer({
             }
 
             advance(false);
+            if (leech) setLeechCard({ ...currentCard, ...updates } as CardWithNote);
         } catch {
             showToast(t('errors.generic', { defaultValue: 'Something went wrong — please try again' }), 'error');
         } finally {
@@ -364,6 +412,8 @@ export default function StudyPlayer({
             setCurrentIndex(snap.index);
             setIsRevealed(true);
             lastRatedRef.current = null;
+            lastActionRef.current = null;
+            setLeechCard(null);
             showToast(t('study.undo_done', { defaultValue: 'Undid last rating' }), 'success');
         };
         if (snap.practice) {
@@ -381,6 +431,7 @@ export default function StudyPlayer({
             lapses: c.lapses,
             last_review: c.last_review,
             learning_steps: c.learning_steps ?? 0,
+            is_leech: c.is_leech ? 1 : 0,
         };
         // Restores the card and removes the review row together, so an undone
         // rating doesn't linger in retention, lapse and plan-progress stats
@@ -394,6 +445,111 @@ export default function StudyPlayer({
         stepBack();
     }, [cards, isSaving, undoReview, userId, showToast, t]);
 
+    // ── Triage: suspend / bury / flag (SEKEL-162) ───────────────────
+    const undoTriage = useCallback(async () => {
+        const snap = lastTriageRef.current;
+        if (!snap || triageInFlightRef.current) return;
+        // Only the latest action can be undone: once a later card was graded,
+        // putting this one back would shuffle the slots under that rating.
+        if (lastActionRef.current !== 'triage') {
+            showToast(t('study.undo_unavailable', { defaultValue: "Can't undo — the list changed" }), 'error');
+            return;
+        }
+        triageInFlightRef.current = true;
+        try {
+            await cardTriage.mutateAsync({ cardIds: [snap.card.id], patch: snap.revert });
+        } catch {
+            showToast(t('errors.generic', { defaultValue: 'Something went wrong — please try again' }), 'error');
+            return;
+        } finally {
+            triageInFlightRef.current = false;
+        }
+        if (snap.removedAt !== null) {
+            const at = snap.removedAt;
+            setQueue((q) => restoreToQueue(q ?? [], at, snap.card));
+            setCurrentIndex(at);
+            setIsRevealed(false);
+        } else {
+            setQueue((q) => patchQueueCard(q ?? [], snap.card.id, snap.revert as Partial<CardWithNote>));
+        }
+        lastTriageRef.current = null;
+        lastActionRef.current = lastRatedRef.current ? 'rate' : null;
+        showToast(t('study.triage.restored', { defaultValue: 'Card restored' }), 'success');
+    }, [cardTriage, showToast, t]);
+
+    const applyTriage = useCallback(async (kind: 'suspend' | 'bury' | 'flag', target?: CardWithNote) => {
+        const card = target ?? currentCard;
+        if (!card || !userId || triageInFlightRef.current) return;
+        const patch: CardTriagePatch = kind === 'suspend'
+            ? { suspended: 1 }
+            : kind === 'bury'
+                ? { buried_until: nextLocalDayStartISO() }
+                : { flag: nextFlag(card.flag) };
+        const revert = triageRevert(card, patch);
+        triageInFlightRef.current = true;
+        try {
+            await cardTriage.mutateAsync({ cardIds: [card.id], patch });
+        } catch {
+            showToast(t('errors.generic', { defaultValue: 'Something went wrong — please try again' }), 'error');
+            return;
+        } finally {
+            triageInFlightRef.current = false;
+        }
+        // Suspending / burying the card on screen takes it out of the session;
+        // the next card slides into its slot. (A leech suspended from its prompt
+        // was already graded, so its slot stays.)
+        const removedAt = kind !== 'flag' && card.id === currentCard?.id ? currentIndex : null;
+        if (removedAt !== null) {
+            const remaining = cards.length - 1;
+            setQueue((q) => removeFromQueue(q ?? [], removedAt));
+            setIsRevealed(false);
+            // Set aside the last card of a session that had grades: close it out.
+            if (removedAt >= remaining && remaining > 0 && sessionPromiseRef.current) {
+                void sessionPromiseRef.current
+                    .then((id) => completeSession.mutateAsync(id))
+                    .catch(() => { /* bookkeeping only */ });
+            }
+        } else {
+            setQueue((q) => patchQueueCard(q ?? [], card.id, patch as Partial<CardWithNote>));
+        }
+        lastTriageRef.current = { card, removedAt, revert };
+        lastActionRef.current = 'triage';
+
+        let message: string;
+        if (kind === 'suspend') {
+            message = t('study.triage.suspended_toast', { defaultValue: "Suspended — it won't come back until you unsuspend it" });
+        } else if (kind === 'bury') {
+            message = t('study.triage.buried_toast', { defaultValue: 'Buried until tomorrow' });
+        } else {
+            const color = flagKey(patch.flag);
+            message = color
+                ? t('study.triage.flagged_toast', { defaultValue: 'Flagged {{color}}', color: t(`study.triage.flags.${color}`) })
+                : t('study.triage.flag_cleared_toast', { defaultValue: 'Flag cleared' });
+        }
+        showToast(message, 'success', {
+            action: { label: t('study.triage.undo', { defaultValue: 'Undo' }), onClick: () => { void undoTriage(); } },
+        });
+    }, [currentCard, currentIndex, cards.length, userId, cardTriage, completeSession, showToast, t, undoTriage]);
+
+    const openEditor = useCallback((target?: CardWithNote) => {
+        const card = target ?? currentCard;
+        if (!card) return;
+        setMenuOpen(false);
+        setLeechCard(null);
+        setEditingCard(card);
+    }, [currentCard]);
+
+    const handleCardAction = useCallback((action: CardAction) => {
+        if (action === 'edit') openEditor();
+        else void applyTriage(action);
+    }, [openEditor, applyTriage]);
+
+    // The edit landed: every queued card of that note shows the new text, in place.
+    const handleNoteSaved = useCallback((noteId: string, fields: Record<string, string>) => {
+        setQueue((q) => (q ?? []).map((c) => (c.note_id === noteId ? { ...c, note: { ...c.note, fields } } : c)));
+        showToast(t('study.triage.edit_saved', { defaultValue: 'Card updated' }), 'success');
+    }, [showToast, t]);
+
     const requestExit = useCallback(() => {
         if (reviewedCount > 0 || isRevealed) setShowExitConfirm(true);
         else onExit();
@@ -402,11 +558,30 @@ export default function StudyPlayer({
     // ── Consolidated study keyboard map (spec §8) ────────────────────
     useEffect(() => {
         // Once the session is over (analytics screen) the study keys are inert —
-        // e.g. U must not pull the user back into a completed session.
-        if (isComplete) return;
+        // e.g. U must not pull the user back into a completed session. A leech
+        // prompt / edit drawer over the recap still takes its own keys.
+        if (isComplete && !leechCard && !editingCard) return;
         const onKeyDown = (e: KeyboardEvent) => {
+            // The edit drawer owns the keyboard (its rich-text editor is a
+            // contenteditable, and Esc closes the drawer, not the session).
+            if (editingCard) return;
             const tag = document.activeElement?.tagName;
             if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+            const plainKey = !e.ctrlKey && !e.metaKey && !e.altKey;
+
+            // The leech prompt is modal: E edit, S suspend, K / Enter / Esc keep.
+            if (leechCard) {
+                const k = e.key.toLowerCase();
+                if (k === 'e' && plainKey) { e.preventDefault(); openEditor(leechCard); }
+                else if (k === 's' && plainKey) { e.preventDefault(); setLeechCard(null); void applyTriage('suspend', leechCard); }
+                else if (k === 'k' || e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); setLeechCard(null); }
+                return;
+            }
+            if (menuOpen && e.key === 'Escape') {
+                e.preventDefault();
+                setMenuOpen(false);
+                return;
+            }
 
             switch (e.key) {
                 case ' ':
@@ -432,12 +607,34 @@ export default function StudyPlayer({
                     break;
                 }
                 case 'u': case 'U':
+                    if (!plainKey) return;
                     e.preventDefault();
-                    handleUndo();
+                    // Undo whatever came last: a suspend / bury / flag, or a rating.
+                    if (lastActionRef.current === 'triage') void undoTriage();
+                    else handleUndo();
                     break;
                 case 'e': case 'E':
+                    if (!plainKey || e.repeat) return;
                     e.preventDefault();
-                    showToast(t('study.edit_soon', { defaultValue: 'In-session card editing is coming soon' }), 'success');
+                    openEditor();
+                    break;
+                case 's': case 'S':
+                    if (!plainKey || e.repeat) return;
+                    e.preventDefault();
+                    setMenuOpen(false);
+                    void applyTriage('suspend');
+                    break;
+                case 'b': case 'B':
+                    if (!plainKey || e.repeat) return;
+                    e.preventDefault();
+                    setMenuOpen(false);
+                    void applyTriage('bury');
+                    break;
+                case 'f': case 'F':
+                    if (!plainKey || e.repeat) return;
+                    e.preventDefault();
+                    setMenuOpen(false);
+                    void applyTriage('flag');
                     break;
                 case 'Escape':
                     e.preventDefault();
@@ -447,7 +644,8 @@ export default function StudyPlayer({
         };
         document.addEventListener('keydown', onKeyDown);
         return () => document.removeEventListener('keydown', onKeyDown);
-    }, [isComplete, isRevealed, spaceGradesGood, schedulingOptions, handleReveal, handleUnreveal, handleRate, handleUndo, requestExit, showToast, t]);
+    }, [isComplete, isRevealed, spaceGradesGood, schedulingOptions, handleReveal, handleUnreveal, handleRate, handleUndo, requestExit,
+        editingCard, leechCard, menuOpen, openEditor, applyTriage, undoTriage]);
 
     // Timeout: flip a card whose question is still showing. Once the answer is
     // showing, only the user grades it (the timer must not feed the scheduler
@@ -494,6 +692,51 @@ export default function StudyPlayer({
         return content;
     };
 
+    // Leech prompt + edit drawer render over the card and over the recap (a
+    // leech can be the session's last card).
+    const triageOverlays = (
+        <>
+            {leechCard && !editingCard && (
+                <div className="study-exit-confirm study-leech" role="dialog" aria-modal="true" data-testid="leech-prompt">
+                    <div className="study-exit-confirm__panel study-leech__panel">
+                        <p className="study-exit-confirm__title">
+                            {t('study.triage.leech_title', { defaultValue: 'This card keeps slipping' })}
+                        </p>
+                        <p className="study-exit-confirm__body">
+                            {t('study.triage.leech_body', {
+                                defaultValue: "You've forgotten it {{count}} times. Rewrite it, split it into smaller cards, or suspend it for now?",
+                                count: leechCard.lapses,
+                            })}
+                        </p>
+                        <p className="study-leech__preview">{previewText(String(Object.values(leechCard.note?.fields ?? {})[0] ?? ''))}</p>
+                        <div className="study-exit-confirm__actions">
+                            <Button variant="ghost" onClick={() => setLeechCard(null)}>
+                                {t('study.triage.leech_keep', { defaultValue: 'Keep' })} <span className="kbd">K</span>
+                            </Button>
+                            <Button variant="secondary" onClick={() => { const c = leechCard; setLeechCard(null); void applyTriage('suspend', c); }}>
+                                {t('study.triage.suspend', { defaultValue: 'Suspend' })} <span className="kbd">S</span>
+                            </Button>
+                            <Button variant="primary" onClick={() => openEditor(leechCard)}>
+                                {t('study.triage.leech_edit', { defaultValue: 'Edit' })} <span className="kbd">E</span>
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {editingCard && (
+                <NoteEditor
+                    deckId={editingCard.note.deck_id}
+                    userId={userId}
+                    noteTypeId={editingCard.note.note_type?.id ?? ''}
+                    editingNote={editingCard.note}
+                    onSaved={(fields) => handleNoteSaved(editingCard.note_id, fields)}
+                    onClose={() => setEditingCard(null)}
+                />
+            )}
+        </>
+    );
+
     if (isQueueLoading) {
         return (
             <div className="study-session" data-testid="study-session">
@@ -523,16 +766,19 @@ export default function StudyPlayer({
         // sessionId may be null: a practice-only pass opens no session row (and
         // a failed create is retried per rating, so it rarely stays null).
         return (
-            <SessionRecap
-                source={source}
-                title={title}
-                variant={variant}
-                sessionId={sessionId}
-                log={ratingLog}
-                onDone={onExit}
-                onKeepGoing={onKeepGoing ?? handleStudyAgain}
-                onReviewMisses={onReviewMisses}
-            />
+            <>
+                <SessionRecap
+                    source={source}
+                    title={title}
+                    variant={variant}
+                    sessionId={sessionId}
+                    log={ratingLog}
+                    onDone={onExit}
+                    onKeepGoing={onKeepGoing ?? handleStudyAgain}
+                    onReviewMisses={onReviewMisses}
+                />
+                {triageOverlays}
+            </>
         );
     }
 
@@ -569,6 +815,7 @@ export default function StudyPlayer({
     const avgSeconds = reviewedCount > 0 ? Math.round(totalDurationMs / reviewedCount / 1000) : null;
     const progressPct = cards.length > 0 ? ((currentIndex) / cards.length) * 100 : 0;
     const yieldScore = currentYield?.yieldScore ?? null;
+    const currentFlag = flagKey(currentCard?.flag);
     const isHighYield = currentYield?.yieldLevel === 'high';
 
     return (
@@ -634,6 +881,28 @@ export default function StudyPlayer({
                                 {t('study.blueprint', { defaultValue: 'Blueprint' })}: {currentYield.systemKey}
                             </span>
                         )}
+                        {currentFlag && (
+                            <span className="chip chip-neutral" data-testid="flag-chip">
+                                <Flag size={12} style={{ color: FLAG_COLORS[currentFlag], marginRight: 4, verticalAlign: '-1px' }} />
+                                {t(`study.triage.flags.${currentFlag}`)}
+                            </span>
+                        )}
+                        {!!currentCard?.is_leech && (
+                            <span
+                                className="chip chip-rose"
+                                data-testid="leech-chip"
+                                title={t('study.triage.leech_tooltip', { defaultValue: 'You have forgotten this card many times. Consider rewriting or suspending it.' })}
+                            >
+                                {t('study.triage.leech_chip', { defaultValue: 'Leech' })}
+                            </span>
+                        )}
+                        <CardActionsMenu
+                            open={menuOpen}
+                            onOpenChange={setMenuOpen}
+                            onAction={handleCardAction}
+                            flag={currentCard?.flag ?? 0}
+                            disabled={!currentCard}
+                        />
                     </div>
 
                     <div
@@ -696,10 +965,17 @@ export default function StudyPlayer({
                         </span>
                         <span><span className="kbd">1–4</span> {t('study.sc_rate', { defaultValue: 'rate' })}</span>
                         <span><span className="kbd">U</span> {t('study.sc_undo', { defaultValue: 'undo' })}</span>
+                        <span><span className="kbd">E</span> {t('study.sc_edit', { defaultValue: 'edit' })}</span>
+                        <span data-testid="triage-hint">
+                            <span className="kbd">S</span> <span className="kbd">B</span> <span className="kbd">F</span>{' '}
+                            {t('study.sc_triage', { defaultValue: 'suspend · bury · flag' })}
+                        </span>
                         <span><span className="kbd">Esc</span> {t('study.sc_exit', { defaultValue: 'exit' })}</span>
                     </div>
                 </div>
             )}
+
+            {triageOverlays}
 
             {showExitConfirm && (
                 <div className="study-exit-confirm" role="dialog" aria-modal="true">

@@ -42,6 +42,7 @@ const log = createLogger({ module: 'classify', transports: [consoleTransport] })
 import { getDb } from '../main/db/index';
 import { CARD_WITH_NOTE_SQL, buildCardWithNote, getSystemPerformanceNeeds, fetchDeckYieldMix } from '../main/db/service';
 import { yieldCteBody, toYieldLevel, MIN_YIELD_CONFIDENCE } from '../main/db/yieldSql';
+import { CARD_AVAILABLE } from '../main/db/cardTriage';
 import { daysUntilExamLocal } from '../lib/planMath';
 import type { BatchClassifyResult, SkippedDeck, SessionQueueCard } from '../types/electron';
 
@@ -585,6 +586,7 @@ function buildSessionQueue(userId: string, examKey: string, limit = 200): Sessio
                   c.state IN ('learning', 'relearning', 'new')
                   OR (c.state = 'review' AND c.due <= ?)
               )
+              AND ${CARD_AVAILABLE}
         ) base
         LEFT JOIN yield_cte ys ON ys.card_id = base.id
         ORDER BY

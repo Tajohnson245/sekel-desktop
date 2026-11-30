@@ -64,14 +64,19 @@ function seedDeck(): { deckId: string; noteId: string } {
 }
 
 let cardSeq = 0;
-function seedCard(opts: { state: string; due: string; ankiMeta?: Record<string, unknown> }): string {
+function seedCard(opts: {
+    state: string; due: string; ankiMeta?: Record<string, unknown>;
+    suspended?: number; buriedUntil?: string | null; flag?: number;
+}): string {
     cardSeq++;
     const id = `card-${cardSeq}`;
     testDb.prepare(`
         INSERT INTO cards (id, user_id, note_id, template_index, state, due, stability, difficulty,
-                           elapsed_days, scheduled_days, reps, lapses, anki_id, anki_meta, created_at, updated_at)
-        VALUES (?, ?, 'note-1', 0, ?, ?, 10, 5, 10, 10, 3, 0, ?, ?, ?, ?)
-    `).run(id, USER, opts.state, opts.due, 4000 + cardSeq, opts.ankiMeta ? JSON.stringify(opts.ankiMeta) : null, NOW, NOW);
+                           elapsed_days, scheduled_days, reps, lapses, anki_id, anki_meta,
+                           suspended, buried_until, flag, created_at, updated_at)
+        VALUES (?, ?, 'note-1', 0, ?, ?, 10, 5, 10, 10, 3, 0, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, USER, opts.state, opts.due, 4000 + cardSeq, opts.ankiMeta ? JSON.stringify(opts.ankiMeta) : null,
+        opts.suspended ?? 0, opts.buriedUntil ?? null, opts.flag ?? 0, NOW, NOW);
     return id;
 }
 
@@ -160,15 +165,38 @@ describe('buildAnkiDatabase — scheduling', () => {
         expect(card).toMatchObject({ type: 2, queue: 2 });
     });
 
-    it('preserves a suspended queue from the original import', () => {
+    it('exports a suspended card as queue -1 (SEKEL-162)', () => {
         const { deckId } = seedDeck();
-        seedCard({ state: 'review', due: '2027-03-15T13:45:00.000Z', ankiMeta: { queue: -1, mod: 1 } });
+        seedCard({ state: 'review', due: '2027-03-15T13:45:00.000Z', ankiMeta: { queue: -1, mod: 1 }, suspended: 1 });
 
         const anki = build(deckId);
         const card = anki.prepare('SELECT type, queue FROM cards').get() as AnkiCardRow;
         anki.close();
 
         expect(card).toMatchObject({ type: 2, queue: -1 });
+    });
+
+    it('exports an unsuspended card by its state even if Anki had it suspended', () => {
+        const { deckId } = seedDeck();
+        seedCard({ state: 'review', due: '2027-03-15T13:45:00.000Z', ankiMeta: { queue: -1, mod: 1 }, suspended: 0 });
+
+        const anki = build(deckId);
+        const card = anki.prepare('SELECT type, queue FROM cards').get() as AnkiCardRow;
+        anki.close();
+
+        expect(card).toMatchObject({ type: 2, queue: 2 });
+    });
+
+    it('exports a buried card as queue -3 and the flag colour in flags', () => {
+        const { deckId } = seedDeck();
+        const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+        seedCard({ state: 'review', due: '2027-03-15T13:45:00.000Z', buriedUntil: tomorrow, flag: 3 });
+
+        const anki = build(deckId);
+        const card = anki.prepare('SELECT queue, flags FROM cards').get() as { queue: number; flags: number };
+        anki.close();
+
+        expect(card).toEqual({ queue: -3, flags: 3 });
     });
 
     it('round-trips review due dates through export → parse → import', async () => {

@@ -1014,4 +1014,28 @@ export const MIGRATIONS: string[] = [
     UPDATE decks SET algorithm = 'fsrs', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
      WHERE algorithm <> 'fsrs';
     `,
+    // Migration — card triage (SEKEL-162). Cards can be fixed or set aside
+    // without leaving a study session:
+    //   • suspended    — 1 keeps the card out of every queue and count until unsuspended.
+    //   • buried_until — UTC ISO instant (the next local day start when buried);
+    //                    the card is out of queues until then. NULL = not buried.
+    //   • flag         — 0 none, 1–7 Anki's flag colours (red, orange, green,
+    //                    blue, pink, turquoise, purple).
+    //   • is_leech     — 1 once the card lapsed LEECH_LAPSE_THRESHOLD times.
+    // Anki imports kept the original queue in anki_meta: a card suspended in
+    // Anki (queue -1) was still served here; it is suspended now. Cards that
+    // already lapsed 6+ times are leeches. updated_at is bumped so the change
+    // wins over the cloud copy; the sync triggers queue it when sync is on.
+    `
+    ALTER TABLE cards ADD COLUMN suspended INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE cards ADD COLUMN buried_until TEXT;
+    ALTER TABLE cards ADD COLUMN flag INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE cards ADD COLUMN is_leech INTEGER NOT NULL DEFAULT 0;
+    UPDATE cards SET suspended = 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     WHERE anki_meta IS NOT NULL AND json_valid(anki_meta)
+       AND json_extract(anki_meta, '$.queue') = -1;
+    UPDATE cards SET is_leech = 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     WHERE lapses >= 6;
+    CREATE INDEX IF NOT EXISTS idx_cards_suspended ON cards(suspended);
+    `,
 ];

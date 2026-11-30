@@ -13,6 +13,8 @@ interface NoteEditorProps {
     noteTypeId: string;
     onClose: () => void;
     editingNote?: JoinedNote | null;
+    /** Called with the saved fields after an edit lands (e.g. the study session re-renders its card). */
+    onSaved?: (fields: Record<string, string>) => void;
 }
 
 // Content is "empty" when it strips to no text and embeds no image.
@@ -21,7 +23,7 @@ const isContentEmpty = (html: string) => {
     return !stripped && !html.includes('<img');
 };
 
-export default function NoteEditor({ deckId, userId, noteTypeId, onClose, editingNote }: NoteEditorProps) {
+export default function NoteEditor({ deckId, userId, noteTypeId, onClose, editingNote, onSaved }: NoteEditorProps) {
     const { t, i18n } = useTranslation();
     const { showToast } = useToast();
 
@@ -127,6 +129,8 @@ export default function NoteEditor({ deckId, userId, noteTypeId, onClose, editin
                     updatedFields.Rectangles = editingNote.fields.Rectangles;
                     updatedFields.ActiveIndex = editingNote.fields.ActiveIndex;
                 } else {
+                    // Keep any other fields the note carries (e.g. an Anki "Extra").
+                    Object.assign(updatedFields, editingNote.fields);
                     updatedFields.Front = front;
                     updatedFields.Back = finalBack;
                 }
@@ -135,6 +139,7 @@ export default function NoteEditor({ deckId, userId, noteTypeId, onClose, editin
                     deckId,
                     updates: { fields: updatedFields }
                 });
+                onSaved?.(updatedFields);
                 onClose(); // Close immediately after editing
             } else {
                 // Create new note

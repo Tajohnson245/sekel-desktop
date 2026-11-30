@@ -25,6 +25,7 @@ import type {
 } from './types';
 import { sanitizeNoteFields, sanitizeTemplateHtml } from './sanitizeFields';
 import { queueFromType } from './parser';
+import { LEECH_LAPSE_THRESHOLD, nextLocalDayStartISO, normalizeFlag } from '../../lib/cardTriage';
 
 const MS_PER_DAY = 86400000;
 /** Largest magnitude a JS Date can represent. */
@@ -97,8 +98,9 @@ export function executeImport(
         INSERT INTO cards
             (id, user_id, note_id, template_index, state, due,
              stability, difficulty, elapsed_days, scheduled_days,
-             reps, lapses, last_review, anki_id, anki_meta, ease_factor, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             reps, lapses, last_review, anki_id, anki_meta, ease_factor,
+             suspended, buried_until, flag, is_leech, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     const findNoteByGuid = db.prepare(
         'SELECT id FROM notes WHERE user_id = ? AND anki_guid = ?',
@@ -310,6 +312,7 @@ export function executeImport(
                     ankiCard.id,         // anki_id
                     JSON.stringify({ queue: ankiCard.queue, mod: ankiCard.mod }),
                     easeFactor,
+                    ...ankiTriage(ankiCard),
                     now,
                     now,
                 );
@@ -509,6 +512,21 @@ function mapRevlogStateAfter(type: number): string {
     }
 }
 
+/**
+ * Anki's triage state as Sekel columns [suspended, buried_until, flag, is_leech]
+ * (SEKEL-162): queue -1 = suspended; -2 / -3 = buried (scheduler / user), which
+ * Anki lifts at the next day rollover — so until the next local day start; the
+ * flag colour is the low 3 bits of `flags`; a card with LEECH_LAPSE_THRESHOLD+
+ * lapses is a leech, as Anki would have tagged it.
+ */
+export function ankiTriage(ankiCard: Pick<AnkiCard, 'queue' | 'flags' | 'lapses'>): [number, string | null, number, number] {
+    const suspended = ankiCard.queue === -1 ? 1 : 0;
+    const buriedUntil = ankiCard.queue === -2 || ankiCard.queue === -3 ? nextLocalDayStartISO() : null;
+    const flag = normalizeFlag((ankiCard.flags ?? 0) & 0b111);
+    const isLeech = ankiCard.lapses >= LEECH_LAPSE_THRESHOLD ? 1 : 0;
+    return [suspended, buriedUntil, flag, isLeech];
+}
+
 /** Maps Anki ease factor to FSRS difficulty (0–10 scale). */
 function mapFactorToDifficulty(factor: number): number {
     if (factor === 0) return 5; // default difficulty when factor is unknown
@@ -523,9 +541,8 @@ function mapFactorToDifficulty(factor: number): number {
  * to their home-deck due by the parser.
  */
 function computeDue(ankiCard: AnkiCard, crt: number, now: string): string {
-    // Sekel has no suspended/buried state, so such cards come back active
-    // (anki_meta.queue keeps the original for export). Their `due` keeps the
-    // units of the queue they'd be restored to.
+    // Suspended / buried cards keep that state in their own columns (see
+    // ankiTriage); their `due` keeps the units of the queue they'd be restored to.
     const queue = ankiCard.queue < 0
         ? queueFromType(ankiCard.type, ankiCard.due)
         : ankiCard.queue;

@@ -160,6 +160,8 @@ export interface AnkiCard {
     reps: number;
     lapses: number;
     mod: number;
+    /** Card flags; the low 3 bits are the flag colour (1–7, 0 = none). */
+    flags?: number;
 }
 
 export interface AnkiReviewLog {

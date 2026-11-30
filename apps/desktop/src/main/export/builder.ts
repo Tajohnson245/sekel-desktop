@@ -9,6 +9,7 @@ import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
 import { getDb } from '../db/index';
+import { isBuried, normalizeFlag } from '../../lib/cardTriage';
 
 // Anki stores review-card due dates as day numbers relative to col.crt (the
 // collection's creation time). Exports use a fixed crt so those day numbers are
@@ -194,12 +195,10 @@ export function buildAnkiDatabase(deckId: string, userId: string): string {
             const meta = parseAnkiMeta(card.anki_meta as string | null);
             const state = card.state as string;
             const type = mapStateToAnkiType(state);
-            // The due units below follow the Sekel state, so the queue must too.
-            // Only a suspended/buried queue (< 0) from the original import is
-            // carried over — Sekel can't represent it, but Anki can.
-            const queue = meta.queue !== undefined && meta.queue < 0
-                ? meta.queue
-                : mapStateToAnkiQueue(state);
+            // The due units below follow the Sekel state, so the queue must too —
+            // except for triage (SEKEL-162): suspended → -1, buried → -3 (user
+            // buried). Anki restores the real queue from the type when lifted.
+            const queue = ankiTriageQueue(card) ?? mapStateToAnkiQueue(state);
             const due = computeAnkiDue(card.due as string, state);
             const mod = meta.mod ?? Math.floor(Date.parse(card.updated_at as string) / 1000);
             const factor = card.ease_factor
@@ -223,7 +222,7 @@ export function buildAnkiDatabase(deckId: string, userId: string): string {
                 0,                                      // left
                 0,                                      // odue
                 0,                                      // odid
-                0,                                      // flags
+                normalizeFlag(card.flag),               // flags (colour in the low 3 bits)
                 '',                                     // data
             );
         }
@@ -511,6 +510,13 @@ function mapStateToAnkiType(state: string): number {
         case 'relearning': return 3;
         default: return 0;
     }
+}
+
+/** Anki's negative queue for a suspended (-1) or currently buried (-3) card; null otherwise. */
+export function ankiTriageQueue(card: Record<string, unknown>): number | null {
+    if (card.suspended) return -1;
+    if (isBuried({ buried_until: (card.buried_until as string | null | undefined) ?? null })) return -3;
+    return null;
 }
 
 function mapStateToAnkiQueue(state: string): number {

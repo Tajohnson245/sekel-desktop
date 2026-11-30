@@ -291,7 +291,7 @@ export function computePlan(userId: string, examKey: string, deckIds?: string[] 
             FROM cards c
             JOIN notes n ON n.id = c.note_id
             LEFT JOIN yield_cte ys ON ys.card_id = c.id
-            WHERE c.user_id = ? AND c.state = 'new' AND n.deck_id IN (${placeholders})
+            WHERE c.user_id = ? AND c.state = 'new' AND c.suspended = 0 AND n.deck_id IN (${placeholders})
         `).all(examRow.exam_id, userId, ...deckFilter) as UnseenRow[];
     } else {
         unseenRows = db.prepare(`
@@ -299,7 +299,7 @@ export function computePlan(userId: string, examKey: string, deckIds?: string[] 
             SELECT c.id AS card_id, ys.system_key, ys.yield_score, ys.max_confidence
             FROM cards c
             LEFT JOIN yield_cte ys ON ys.card_id = c.id
-            WHERE c.user_id = ? AND c.state = 'new'
+            WHERE c.user_id = ? AND c.state = 'new' AND c.suspended = 0
         `).all(examRow.exam_id, userId) as UnseenRow[];
     }
 
@@ -869,14 +869,14 @@ export function getPlanProgress(
             SELECT COUNT(*) AS cnt
             FROM cards c
             JOIN notes n ON n.id = c.note_id
-            WHERE c.user_id = ? AND c.state = 'new' ${unseenScope.sql}
+            WHERE c.user_id = ? AND c.state = 'new' AND c.suspended = 0 ${unseenScope.sql}
         `).get(userId, ...unseenScope.params) as { cnt: number };
         currentUnseen = unseenRow.cnt;
     } else {
         const unseenRow = db.prepare(`
             SELECT COUNT(*) AS cnt
             FROM cards c
-            WHERE c.user_id = ? AND c.state = 'new'
+            WHERE c.user_id = ? AND c.state = 'new' AND c.suspended = 0
         `).get(userId) as { cnt: number };
         currentUnseen = unseenRow.cnt;
     }
@@ -945,7 +945,7 @@ export function getDeckUnseenCounts(userId: string): DeckUnseenCount[] {
         SELECT d.id AS deck_id, d.name, COUNT(c.id) AS unseen_count
         FROM decks d
         LEFT JOIN notes n ON n.deck_id = d.id
-        LEFT JOIN cards c ON c.note_id = n.id AND c.state = 'new' AND c.user_id = ?
+        LEFT JOIN cards c ON c.note_id = n.id AND c.state = 'new' AND c.suspended = 0 AND c.user_id = ?
         WHERE d.user_id = ?
         GROUP BY d.id, d.name
         ORDER BY d.name COLLATE NOCASE

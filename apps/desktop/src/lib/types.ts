@@ -114,6 +114,16 @@ export interface Card {
     /** ts-fsrs (re)learning step index; persisted locally (migration SEKEL-153). */
     learning_steps?: number;
 
+    // Triage (SEKEL-162). Optional on the type: older rows/payloads lack them.
+    /** 1 = suspended: out of every study queue and due count until unsuspended. */
+    suspended?: number;
+    /** UTC ISO instant the card is buried until (next local day start); null = not buried. */
+    buried_until?: string | null;
+    /** 0 = no flag, 1–7 = Anki flag colour (red, orange, green, blue, pink, turquoise, purple). */
+    flag?: number;
+    /** 1 = leech: lapsed LEECH_LAPSE_THRESHOLD+ times. */
+    is_leech?: number;
+
     created_at: string;
     updated_at: string;
 }

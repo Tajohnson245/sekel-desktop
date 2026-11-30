@@ -93,6 +93,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
         fetchAllCardsForStudy: (deckId: string, limit?: number) => ipcRenderer.invoke('db:fetchAllCardsForStudy', deckId, limit),
         fetchCardsByIds:       (userId: string, cardIds: string[]) => ipcRenderer.invoke('db:fetchCardsByIds', userId, cardIds),
         countDueInWindow:      (userId: string, deckIds: string[] | null, fromISO: string, toISO: string) => ipcRenderer.invoke('db:countDueInWindow', userId, deckIds, fromISO, toISO),
+        updateCardTriage:      (userId: string, cardIds: string[], patch: unknown) => ipcRenderer.invoke('db:updateCardTriage', userId, cardIds, patch),
+        unsuspendDeck:         (userId: string, deckId: string) => ipcRenderer.invoke('db:unsuspendDeck', userId, deckId),
         fetchAllCardsForDeck:  (deckId: string) => ipcRenderer.invoke('db:fetchAllCardsForDeck', deckId),
         updateCardAfterReview: (cardId: string, updates: unknown) => ipcRenderer.invoke('db:updateCardAfterReview', cardId, updates),
         createCard:            (card: unknown) => ipcRenderer.invoke('db:createCard', card),

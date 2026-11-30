@@ -197,6 +197,18 @@ export default function DeckDetail() {
                     <span className="stat-pill-value">{totalCards}</span>
                     <span className="stat-pill-label">{t('decks.stats.total')}</span>
                 </div>
+                {(stats?.suspendedCount ?? 0) > 0 && (
+                    <div className="stat-pill" data-testid="stat-suspended">
+                        <span className="stat-pill-value">{stats?.suspendedCount}</span>
+                        <span className="stat-pill-label">{t('decks.stats.suspended', { defaultValue: 'Suspended' })}</span>
+                    </div>
+                )}
+                {(stats?.leechCount ?? 0) > 0 && (
+                    <div className="stat-pill" data-testid="stat-leeches">
+                        <span className="stat-pill-value">{stats?.leechCount}</span>
+                        <span className="stat-pill-label">{t('decks.stats.leeches', { defaultValue: 'Leeches' })}</span>
+                    </div>
+                )}
             </div>
 
             <CardList

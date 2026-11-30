@@ -12,6 +12,8 @@ import { readDeletedItems } from '../main/backup/deletionLog';
 import { exportDeckAsApkg, getExportableCardCount } from '../main/export/index';
 import { exportAsSekel } from '../main/export/sekel';
 import { getSekelImportSummary, importSekelFile } from '../main/import/sekel';
+import { updateCardTriage, unsuspendDeck } from '../main/db/cardTriage';
+import { sanitizeTriagePatch } from '../lib/cardTriage';
 import {
     validate,
     createDeckRules,
@@ -112,6 +114,30 @@ export function setupDatabaseHandlers(): void {
             String(fromISO),
             String(toISO),
         ));
+
+    // Card triage (SEKEL-162): suspend / bury / flag / leech. Never a review row.
+    instrumentedHandle('db:updateCardTriage', (_e, userId: unknown, cardIds: unknown, patch: unknown) => {
+        if (typeof userId !== 'string' || !userId) {
+            throw new Error('IPC validation failed (db:updateCardTriage): userId must be a non-empty string');
+        }
+        if (!Array.isArray(cardIds)) {
+            throw new Error('IPC validation failed (db:updateCardTriage): cardIds must be an array');
+        }
+        let clean;
+        try {
+            clean = sanitizeTriagePatch(patch);
+        } catch (err) {
+            throw new Error(`IPC validation failed (db:updateCardTriage): ${(err as Error).message}`);
+        }
+        return updateCardTriage(userId, cardIds.filter((id): id is string => typeof id === 'string'), clean);
+    });
+
+    instrumentedHandle('db:unsuspendDeck', (_e, userId: unknown, deckId: unknown) => {
+        if (typeof userId !== 'string' || !userId || typeof deckId !== 'string' || !deckId) {
+            throw new Error('IPC validation failed (db:unsuspendDeck): userId and deckId must be non-empty strings');
+        }
+        return unsuspendDeck(userId, deckId);
+    });
 
     instrumentedHandle('db:fetchAllCardsForStudy', (_e, deckId: string, limit?: number) =>
         dbService.fetchAllCardsForStudy(deckId, limit));

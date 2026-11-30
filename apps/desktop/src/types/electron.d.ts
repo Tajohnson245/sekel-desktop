@@ -258,6 +258,10 @@ interface ElectronDB {
     fetchAllCardsForStudy: (deckId: string, limit?: number) => Promise<CardWithNote[]>;
     fetchCardsByIds:       (userId: string, cardIds: string[]) => Promise<CardWithNote[]>;
     countDueInWindow:      (userId: string, deckIds: string[] | null, fromISO: string, toISO: string) => Promise<number>;
+    /** Suspend / bury / flag / leech the user's cards (SEKEL-162). Writes no review rows. Resolves to the number changed. */
+    updateCardTriage:      (userId: string, cardIds: string[], patch: import('../lib/cardTriage').CardTriagePatch) => Promise<number>;
+    /** Unsuspends every suspended card in a deck. Resolves to the number changed. */
+    unsuspendDeck:         (userId: string, deckId: string) => Promise<number>;
     fetchAllCardsForDeck:  (deckId: string) => Promise<CardWithNote[]>;
     updateCardAfterReview: (cardId: string, updates: Partial<Card>) => Promise<Card>;
     createCard:            (card: CardInsert) => Promise<Card>;

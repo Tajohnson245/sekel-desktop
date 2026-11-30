@@ -182,7 +182,9 @@
             "new": "Neu",
             "learning": "Lernen",
             "review": "Wdh.",
-            "total": "Gesamt"
+            "total": "Gesamt",
+            "suspended": "Ausgesetzt",
+            "leeches": "Problemkarten"
         },
         "delete_confirm_title": "Stapel Löschen",
         "delete_confirm_message": "Möchtest du diesen Stapel wirklich löschen? Dies kann nicht rückgängig gemacht werden.",
@@ -316,7 +318,6 @@
         "sc_exit": "beenden",
         "undo_unavailable": "Rückgängig nicht möglich — die Liste hat sich geändert",
         "undo_done": "Letzte Bewertung rückgängig gemacht",
-        "edit_soon": "Das Bearbeiten von Karten während der Sitzung ist bald verfügbar",
         "exit_title": "Sitzung beenden?",
         "exit_body": "Dein Fortschritt bleibt erhalten.",
         "keep_studying": "Weiterlernen",
@@ -330,7 +331,39 @@
             "body": "Deine Decks nutzen jetzt die FSRS-Bewertung mit 4 Tasten — Nochmal/Schwer/Gut/Einfach sagen dem Planer, was du wirklich behalten hast.",
             "dismiss": "Verstanden"
         },
-        "desirable_difficulty": "Gemischte Sitzungen fühlen sich schwerer an — genau deshalb wirken sie."
+        "desirable_difficulty": "Gemischte Sitzungen fühlen sich schwerer an — genau deshalb wirken sie.",
+        "sc_edit": "bearbeiten",
+        "sc_triage": "aussetzen · zurückstellen · markieren",
+        "triage": {
+            "menu_label": "Kartenaktionen",
+            "edit": "Karte bearbeiten",
+            "suspend": "Aussetzen",
+            "bury": "Bis morgen zurückstellen",
+            "flag_as": "Markierung: {{color}}",
+            "flag_clear": "Markierung entfernen",
+            "flags": {
+                "red": "Rot",
+                "orange": "Orange",
+                "green": "Grün",
+                "blue": "Blau",
+                "pink": "Pink",
+                "turquoise": "Türkis",
+                "purple": "Lila"
+            },
+            "restored": "Karte wiederhergestellt",
+            "suspended_toast": "Ausgesetzt — sie kommt erst wieder, wenn du sie fortsetzt",
+            "buried_toast": "Bis morgen zurückgestellt",
+            "flagged_toast": "Markiert: {{color}}",
+            "flag_cleared_toast": "Markierung entfernt",
+            "undo": "Rückgängig",
+            "edit_saved": "Karte aktualisiert",
+            "leech_chip": "Problemkarte",
+            "leech_tooltip": "Du hast diese Karte oft vergessen. Überlege, sie umzuschreiben oder auszusetzen.",
+            "leech_title": "Diese Karte rutscht dir immer wieder weg",
+            "leech_body": "Du hast sie {{count}}-mal vergessen. Umschreiben, in kleinere Karten aufteilen oder vorerst aussetzen?",
+            "leech_keep": "Behalten",
+            "leech_edit": "Bearbeiten"
+        }
     },
     "auth": {
         "login": "Anmelden",
@@ -592,7 +625,30 @@
         "delete_card": "Karte löschen",
         "image_badge": "Bild",
         "search_placeholder": "Karten in diesem Stapel suchen",
-        "no_matches": "Keine Karten entsprechen deiner Suche"
+        "no_matches": "Keine Karten entsprechen deiner Suche",
+        "triage": {
+            "filter_label": "Karten filtern",
+            "filter_all": "Alle",
+            "filter_suspended": "Ausgesetzt",
+            "filter_buried": "Zurückgestellt",
+            "filter_leech": "Problemkarten",
+            "filter_flagged": "Markiert",
+            "unsuspend_all": "Alle fortsetzen ({{count}})",
+            "select": "Auswählen",
+            "select_all": "Alle auswählen",
+            "selected_count": "{{count}} ausgewählt",
+            "bulk_suspend": "Aussetzen",
+            "bulk_unsuspend": "Fortsetzen",
+            "bulk_unbury": "Zurückholen",
+            "bulk_clear_flag": "Markierung entfernen",
+            "clear_selection": "Auswahl aufheben",
+            "bulk_done_one": "{{count}} Karte aktualisiert",
+            "bulk_done_other": "{{count}} Karten aktualisiert",
+            "no_filtered": "Hier sind keine Karten",
+            "badge_suspended": "Ausgesetzt",
+            "badge_buried": "Zurückgestellt",
+            "badge_leech": "Problemkarte"
+        }
     },
     "drafts": {
         "title": "Entwürfe",
