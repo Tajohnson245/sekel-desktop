@@ -3,6 +3,7 @@ import {
     Sparkles, ImageIcon, Play, Zap, Repeat, BookOpen, FolderOpen, Plus, FilePlus2, Upload,
     FileText, EyeOff, Palette, Languages, Space, Target, Keyboard, MessageSquare, RotateCcw,
     RefreshCw, User, SlidersHorizontal, HardDrive, ShieldCheck, CalendarClock, Maximize2,
+    ListChecks,
 } from 'lucide-react';
 import type { PaletteCommand } from './types';
 import { shortcutKeys } from '../shortcuts';
@@ -121,6 +122,7 @@ export function buildCommands(ctx: CommandContext): PaletteCommand[] {
     // ── Navigation ──────────────────────────────────────────────────────────
     nav('dashboard', '/', t('nav.dashboard'), ['dashboard', 'home', 'start'], LayoutDashboard);
     nav('study', '/study', t('nav.study'), ['study hub', 'study', 'review'], GraduationCap);
+    nav('questions', '/questions', t('nav.questions'), ['question bank', 'qbank', 'mcq', 'multiple choice', 'practice test', 'quiz', 'pretest'], ListChecks);
     nav('decks', '/decks', t('nav.decks'), ['decks', 'library', 'browse'], Layers, { suggest: 6 });
     nav('plan', '/plan', t('nav.plan'), ['plan', 'exam', 'schedule'], CalendarRange);
     nav('statistics', '/statistics', t('nav.statistics'), ['statistics', 'stats', 'analytics', 'progress', 'retention'], BarChart3, { suggest: 7 });

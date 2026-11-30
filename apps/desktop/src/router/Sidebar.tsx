@@ -66,6 +66,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
                 items: [
                     { id: 'dashboard', path: '/', label: t('nav.dashboard') },
                     { id: 'study', path: '/study', label: t('nav.study', { defaultValue: 'Study' }) },
+                    { id: 'questions', path: '/questions', label: t('nav.questions') },
                     { id: 'decks', path: '/decks', label: t('nav.decks') },
                     { id: 'plan', path: '/plan', label: t('nav.plan') },
                 ],

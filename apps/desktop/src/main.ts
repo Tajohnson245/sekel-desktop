@@ -112,6 +112,7 @@ import { setupCloudBackupHandlers } from './ipc/cloudBackup';
 import * as cloudBackup from './main/backup/cloudBackup';
 import { setupClassifyHandlers } from './ipc/classify';
 import { setupExplainHandlers } from './ipc/explain';
+import { setupQuestionHandlers } from './ipc/questions';
 import { setupExamHandlers } from './ipc/exam';
 import { setupPlanHandlers } from './ipc/plan';
 import { setupSyncHandlers } from './ipc/sync';
@@ -412,6 +413,7 @@ app.whenReady().then(() => {
         ['cloudBackup', setupCloudBackupHandlers],
         ['classify', setupClassifyHandlers],
         ['explain', setupExplainHandlers],
+        ['questions', setupQuestionHandlers],
         ['exam', setupExamHandlers],
         ['plan', setupPlanHandlers],
         ['sync', setupSyncHandlers],

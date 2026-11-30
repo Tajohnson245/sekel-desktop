@@ -28,7 +28,10 @@ vi.mock('react-i18next', () => ({
 vi.mock('react-router-dom', () => ({
     useLocation: () => ({ pathname: h.pathname }),
     useSearchParams: () => [new URLSearchParams()],
+    useNavigate: () => vi.fn(),
 }));
+vi.mock('../hooks/useQuestions', () => ({ useQuestionDrafts: () => ({ data: [] }) }));
+vi.mock('../components/Statistics/QuestionBankStatsCard', () => ({ QuestionBankStatsCard: () => null }));
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: h.invalidate }) }));
 vi.mock('../components/UI', () => ({
     // eslint-disable-next-line @typescript-eslint/no-unused-vars

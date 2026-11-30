@@ -25,6 +25,7 @@ import { MissedTopicsBreakdown } from './MissedTopicsBreakdown';
 import { TrueRetentionCard } from './TrueRetentionCard';
 import { DueForecastPanel } from './DueForecastPanel';
 import { CalibrationCard } from './CalibrationCard';
+import { QuestionBankStatsCard } from './QuestionBankStatsCard';
 import type { DateRangeDays } from '../../lib/queries';
 import './StatisticsPage.css';
 
@@ -108,6 +109,8 @@ export default function StatisticsPage() {
                         <DueForecastPanel />
 
                         <CalibrationCard />
+
+                        <QuestionBankStatsCard />
 
                         <div className="stats-row">
                             {cardCounts && <CardCountsPieChart data={cardCounts} />}

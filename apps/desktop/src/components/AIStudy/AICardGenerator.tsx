@@ -11,6 +11,11 @@ import { buildCardSource, chunkStarts, type SourceChunk } from '../../lib/source
 import { toPlainText } from '../../lib/textTerms';
 import DraftReviewContainer from '../Drafts/DraftReviewContainer';
 import { GenerationScreen, InlineGenerationProgress, stageLabelKey } from './GenerationProgress';
+import { useExamProfile } from '../../hooks/useExamProfile';
+import { useQuestionDrafts, useSaveQuestions } from '../../hooks/useQuestions';
+import { generatedToInserts } from '../../lib/questionDrafts';
+import { chunkText } from '../../lib/textChunker';
+import QuestionDraftReviewContainer from '../Questions/QuestionDraftReviewContainer';
 import './AICardGenerator.css';
 
 /**
@@ -21,6 +26,9 @@ import './AICardGenerator.css';
 export const DEFAULT_GENERATION_COUNT = 20;
 /** Per-run ceiling; more comes from "Generate more", one reviewed batch at a time. */
 export const MAX_GENERATION_COUNT = 100;
+/** Question-bank MCQs (SEKEL-172): a small reviewed batch by default; at most 30 per run. */
+export const DEFAULT_QUESTION_COUNT = 5;
+export const MAX_QUESTION_COUNT = 30;
 
 // All card formats supported by the generation pipeline. Exported so the
 // one-shot pipeline in DocumentsPage can pass the full mix as a default.
@@ -59,9 +67,12 @@ interface AICardGeneratorProps {
     sourceChunks?: SourceChunk[];
     /** Names of the uploaded documents / videos. */
     sourceDocNames?: string[];
+    /** Also write question-bank MCQs (SEKEL-172). */
+    defaultIncludeQuestions?: boolean;
+    initialQuestionCount?: number;
 }
 
-export default function AICardGenerator({ extractedText, contextSummary, contextChunks, estimatedCardCount, userId, onComplete, initialDeckId, autoStart = false, defaultFormats, initialCardCount, onCancel, loadingNote, sourceChunks, sourceDocNames }: AICardGeneratorProps) {
+export default function AICardGenerator({ extractedText, contextSummary, contextChunks, estimatedCardCount, userId, onComplete, initialDeckId, autoStart = false, defaultFormats, initialCardCount, onCancel, loadingNote, sourceChunks, sourceDocNames, defaultIncludeQuestions = false, initialQuestionCount }: AICardGeneratorProps) {
     const { t, i18n } = useTranslation();
     const { showToast } = useToast();
     // Data hooks
@@ -69,6 +80,13 @@ export default function AICardGenerator({ extractedText, contextSummary, context
     const generateCards = useGenerateCards();
     const saveDrafts = useSaveDrafts();
     const { data: allDrafts = [], isFetching: draftsFetching } = useDrafts();
+    const { data: examProfile } = useExamProfile();
+    const saveQuestions = useSaveQuestions();
+    const { data: allQuestionDrafts = [] } = useQuestionDrafts();
+    const [includeQuestions, setIncludeQuestions] = useState(defaultIncludeQuestions);
+    const [questionCount, setQuestionCount] = useState(() => Math.max(1, Math.min(MAX_QUESTION_COUNT, initialQuestionCount ?? DEFAULT_QUESTION_COUNT)));
+    const [runQuestionIds, setRunQuestionIds] = useState<Set<string>>(new Set());
+    const runQuestions = useMemo(() => allQuestionDrafts.filter((q) => runQuestionIds.has(q.id)), [allQuestionDrafts, runQuestionIds]);
 
     // Every generated card is saved as a draft right away (SEKEL-165), so a
     // run survives navigation and is reviewed on this same screen. This run's
@@ -94,15 +112,17 @@ export default function AICardGenerator({ extractedText, contextSummary, context
     // selectedFormats.size > 0).
     const initialFormats = useMemo<Set<AIGenerationOptions['cardFormats'][number]>>(() => {
         if (defaultFormats && defaultFormats.length > 0) return new Set(defaultFormats);
+        // Questions only (SEKEL-172): no card formats were picked on purpose.
+        if (defaultIncludeQuestions) return new Set();
         if (autoStart) return new Set(ALL_CARD_FORMATS);
         return new Set();
-    }, [autoStart, defaultFormats]);
+    }, [autoStart, defaultFormats, defaultIncludeQuestions]);
     const [selectedFormats, setSelectedFormats] = useState<Set<AIGenerationOptions['cardFormats'][number]>>(initialFormats);
 
     // Start in the generating state when the autoStart effect below is about
     // to fire (same conditions), so the very first frame is the loading
     // screen rather than a flash of the settings view.
-    const [isGen, setIsGen] = useState(() => autoStart && !!extractedText && initialFormats.size > 0);
+    const [isGen, setIsGen] = useState(() => autoStart && !!extractedText && (initialFormats.size > 0 || defaultIncludeQuestions));
     const [difficulty, setDifficulty] = useState<AIGenerationOptions['difficulty']>('detailed');
     const [customInstructions, setCustomInstructions] = useState('');
 
@@ -138,7 +158,7 @@ export default function AICardGenerator({ extractedText, contextSummary, context
     const hasAutoStarted = useRef(false);
     useEffect(() => {
         if (!autoStart || hasAutoStarted.current) return;
-        if (!extractedText || selectedFormats.size === 0) return;
+        if (!extractedText || (selectedFormats.size === 0 && !includeQuestions)) return;
         hasAutoStarted.current = true;
         void handleGenerate();
     }, []);
@@ -162,7 +182,34 @@ export default function AICardGenerator({ extractedText, contextSummary, context
     }, [contextChunks, sourceChunks, sourceDocNames]);
 
     // Generation requires at least one format selected.
-    const canGenerate = !isGenerating && !!extractedText && selectedFormats.size > 0;
+    const canGenerate = !isGenerating && !!extractedText && (selectedFormats.size > 0 || includeQuestions);
+
+    /**
+     * Question-bank MCQs for this material (SEKEL-172), saved as question
+     * drafts for the curated review. Returns how many were saved.
+     */
+    const generateQuestionDrafts = async (more: boolean): Promise<number> => {
+        const chunks = contextChunks && contextChunks.length > 0 ? contextChunks : chunkText(extractedText);
+        const avoid = more ? runQuestions.slice(0, 40).map((q) => q.stem.slice(0, 200)) : [];
+        const examKey = examProfile?.exam_key ?? null;
+        const res = await window.electronAPI.questions.generate({
+            chunks: chunks.map((c) => ({ id: c.id, text: c.text })),
+            count: questionCount,
+            locale: i18n.language,
+            depth: difficulty,
+            examKey,
+            avoid,
+        });
+        if (cancelledRef.current) return 0;
+        if (!res.ok) {
+            showToast(t(`questions.gen_error_${res.code}`), 'error');
+            return 0;
+        }
+        const inserts = generatedToInserts(res.questions, sourceIndex.byId, sourceIndex.starts, fallbackDocName, examKey);
+        const saved = inserts.length > 0 ? await saveQuestions.mutateAsync(inserts) : [];
+        setRunQuestionIds((prev) => new Set([...prev, ...saved.map((q) => q.id)]));
+        return saved.length;
+    };
 
     // Trigger AI generation. `more` asks for another batch that avoids what
     // this run already produced.
@@ -186,8 +233,11 @@ export default function AICardGenerator({ extractedText, contextSummary, context
 
             let result: GeneratedCard[] = [];
             let statsResult: { generated: number; kept: number; filtered: number } | null = null;
+            const questionsPromise = includeQuestions ? generateQuestionDrafts(more) : Promise.resolve(0);
 
-            if (contextSummary) {
+            if (selectedFormats.size === 0) {
+                // Questions only.
+            } else if (contextSummary) {
                 const response = await window.electronAPI.generateCardsFromContext(
                     contextSummary,
                     extractedText,
@@ -220,16 +270,20 @@ export default function AICardGenerator({ extractedText, contextSummary, context
                     ...buildCardSource(c, sourceIndex.byId, sourceIndex.starts, fallbackDocName),
                 }));
             const saved = inserts.length > 0 ? await saveDrafts.mutateAsync(inserts) : [];
+            const savedQuestions = await questionsPromise.catch(() => {
+                if (!cancelledRef.current) showToast(t('questions.gen_error_error'), 'error');
+                return 0;
+            });
             if (cancelledRef.current) return;
 
             setRunDraftIds((prev) => new Set([...prev, ...saved.map((d) => d.id)]));
             setGenerationStats(statsResult);
             setHasGenerated(true);
 
-            if (saved.length > 0) {
+            if (saved.length + savedQuestions > 0) {
                 window.electronAPI?.notify?.show?.(
                     t('ai.notify_generate_done_title'),
-                    t('ai.notify_generate_done_body', { count: saved.length }),
+                    t('ai.notify_generate_done_body', { count: saved.length + savedQuestions }),
                 );
             }
         } catch (_error) {
@@ -240,6 +294,9 @@ export default function AICardGenerator({ extractedText, contextSummary, context
         }
     };
 
+    // "Generate N more": the batch size of what this run makes (questions only: the question count).
+    const moreCount = selectedFormats.size > 0 ? cardCount : questionCount;
+
     const generateMoreButton = (
         <Button
             variant="secondary"
@@ -248,10 +305,10 @@ export default function AICardGenerator({ extractedText, contextSummary, context
             disabled={!canGenerate}
             isLoading={isGenerating}
             icon={!isGenerating && <Plus size={14} />}
-            title={t('ai.generate_more_tip', { count: cardCount })}
+            title={t('ai.generate_more_tip', { count: moreCount })}
             data-testid="generate-more"
         >
-            {t('ai.generate_more', { count: cardCount })}
+            {t('ai.generate_more', { count: moreCount })}
         </Button>
     );
 
@@ -331,8 +388,21 @@ export default function AICardGenerator({ extractedText, contextSummary, context
                                 icon={!isGenerating && <Sparkles size={16} />}
                                 style={{ marginTop: 'auto' }}
                             >
-                                {hasGenerated ? t('ai.generate_more', { count: cardCount }) : t('ai.generate_button')}
+                                {hasGenerated ? t('ai.generate_more', { count: moreCount }) : t('ai.generate_button')}
                             </Button>
+
+                            {includeQuestions && (
+                                <Input
+                                    type="number"
+                                    label={t('questions.per_batch')}
+                                    min={1}
+                                    max={MAX_QUESTION_COUNT}
+                                    value={questionCount}
+                                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                                        setQuestionCount(Math.max(1, Math.min(MAX_QUESTION_COUNT, Number(e.target.value) || 1)))}
+                                    data-testid="question-count"
+                                />
+                            )}
 
                             {isGenerating && (
                                 <InlineGenerationProgress progress={progress} />
@@ -365,6 +435,16 @@ export default function AICardGenerator({ extractedText, contextSummary, context
                                             </button>
                                         );
                                     })}
+                                    <button
+                                        type="button"
+                                        className={`ai-format-pill ai-format-pill--questions${includeQuestions ? ' ai-format-pill--active' : ''}`}
+                                        onClick={() => setIncludeQuestions((v) => !v)}
+                                        aria-pressed={includeQuestions}
+                                        title={t('questions.format_tip')}
+                                        data-testid="format-questions"
+                                    >
+                                        {t('questions.format_pill')}
+                                    </button>
                                 </div>
                             </div>
 
@@ -416,8 +496,27 @@ export default function AICardGenerator({ extractedText, contextSummary, context
                 </div>
             )}
 
+            {/* This run's question drafts (SEKEL-172), reviewed in place too. */}
+            {hasGenerated && runQuestions.length > 0 && (
+                <div className="ai-cards-preview" data-testid="run-question-drafts">
+                    <div className="ai-cards-header">
+                        <div>
+                            <h3>{t('questions.review_run_title', { count: runQuestions.length })}</h3>
+                            <p className="ai-generation-stats">{t('questions.review_run_hint')}</p>
+                        </div>
+                    </div>
+                    <QuestionDraftReviewContainer
+                        key={`q-${selectedDeckId}`}
+                        userId={userId}
+                        drafts={runQuestions}
+                        initialDeckId={selectedDeckId || undefined}
+                        toolbarExtra={runDrafts.length === 0 ? generateMoreButton : undefined}
+                    />
+                </div>
+            )}
+
             {/* Empty state once this run's drafts are all handled */}
-            {hasGenerated && runDrafts.length === 0 && !isGenerating && !draftsFetching && (
+            {hasGenerated && runDrafts.length === 0 && runQuestions.length === 0 && !isGenerating && !draftsFetching && (
                 <div className="ai-empty-state">
                     <CheckCircle size={40} className="empty-state__icon" />
                     <h3>{t('ai.all_processed')}</h3>

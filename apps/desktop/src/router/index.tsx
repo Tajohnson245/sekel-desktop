@@ -14,6 +14,7 @@ import StatisticsPage from '../components/Statistics/StatisticsPage';
 import { UserProfilePage } from '../components/Profile/UserProfilePage';
 import AdminDashboard from '../components/Admin/AdminDashboard';
 import PlanPage from '../components/Plan/PlanPage';
+import QuestionBankPage from '../components/Questions/QuestionBankPage';
 
 export const routes: RouteObject[] = [
     {
@@ -45,6 +46,14 @@ export const routes: RouteObject[] = [
                         element: (
                             <ErrorBoundaryRoute variant="inline" resetPath="/decks">
                                 <StudySession />
+                            </ErrorBoundaryRoute>
+                        ),
+                    },
+                    {
+                        path: 'questions',
+                        element: (
+                            <ErrorBoundaryRoute variant="inline" resetPath="/questions">
+                                <QuestionBankPage />
                             </ErrorBoundaryRoute>
                         ),
                     },
