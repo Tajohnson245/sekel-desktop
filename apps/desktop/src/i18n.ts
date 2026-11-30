@@ -31,4 +31,13 @@ i18n
         }
     });
 
+// Notifications are rendered in the main process; keep its language in step
+// with the UI (initial language + every switch in Settings).
+function syncNotificationLanguage(lng: string | undefined) {
+    if (typeof window === 'undefined' || !lng) return;
+    void window.electronAPI?.notify?.setLanguage?.(lng)?.catch(() => { /* best effort */ });
+}
+syncNotificationLanguage(i18n.language);
+i18n.on('languageChanged', syncNotificationLanguage);
+
 export default i18n;

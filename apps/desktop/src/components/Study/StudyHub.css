@@ -207,6 +207,12 @@
     color: var(--slate, var(--mist));
 }
 
+.study-hub__mode-desc--hint {
+    font-size: 0.76rem;
+    font-style: italic;
+    color: var(--mist);
+}
+
 /* ── Per-deck breakdown ───────────────────────────────────────────────────── */
 
 .study-hub__per-deck {

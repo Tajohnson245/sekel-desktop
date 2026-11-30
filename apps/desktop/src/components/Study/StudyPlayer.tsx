@@ -177,6 +177,14 @@ export default function StudyPlayer({
         }
     }, [queue, userId]);
 
+    // Hold back study reminders while the player is open (main process scheduler).
+    useEffect(() => {
+        void window.electronAPI?.notify?.sessionActive?.(true)?.catch(() => { /* best effort */ });
+        return () => {
+            void window.electronAPI?.notify?.sessionActive?.(false)?.catch(() => { /* best effort */ });
+        };
+    }, []);
+
     // Fire threshold-shift notification once per session
     useEffect(() => {
         if (sessionId && userId && examProfile && isExamDateSet(examProfile.exam_date)) {

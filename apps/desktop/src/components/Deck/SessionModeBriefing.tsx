@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { computeTier, daysUntilNextShift } from '../Study/UrgencyChip';
 import { isExamDateSet } from '../../lib/queries';
 import { daysUntilExamLocal } from '../../lib/planMath';
@@ -28,14 +28,18 @@ export function getTierKey(examProfile: UserExamProfile | null | undefined): str
     return 'standard';
 }
 
-const MODE_DESCRIPTIONS: Record<string, { headline: string; body: string; color: string }> = {
-    standard:     { headline: 'Standard Mode', color: 'var(--success, var(--teal))', body: 'Cards are scheduled at normal intervals. Study at a comfortable, consistent pace.' },
-    active:       { headline: 'Active Mode · 1.2×', color: 'var(--warning, var(--amber))', body: 'Scheduling intervals are tightened slightly as your exam draws closer. Stay consistent.' },
-    focused:      { headline: 'Focused Mode · 1.5×', color: 'var(--warning, var(--amber))', body: 'Elevated urgency. Cards are reviewed more frequently to solidify your knowledge in the final stretch.' },
-    intensive:    { headline: 'Intensive Mode · 2.0×', color: 'var(--danger, var(--rose))', body: 'Your exam is under a month away. Cards are scheduled for rapid reinforcement — prioritize weak areas.' },
-    final_sprint: { headline: 'Final Sprint · 2.5×', color: 'var(--danger, var(--rose))', body: 'Maximum urgency. Your exam is days away — every card counts. Stay focused.' },
-    mixed:        { headline: 'Standard Mode', color: 'var(--success, var(--teal))', body: 'Fixed to standard scheduling regardless of your exam date.' },
-    triage:       { headline: 'Final Sprint · 2.5×', color: 'var(--danger, var(--rose))', body: 'Fixed to maximum urgency. Every review session is high-stakes.' },
+/**
+ * Per-tier copy (keys under `briefing.*`). `name` is the mode's display name,
+ * `multiplier` the scheduling intensity shown after it, `body` the explanation.
+ */
+const MODE_DESCRIPTIONS: Record<string, { name: string; multiplier: string | null; body: string; color: string }> = {
+    standard:     { name: 'standard',     multiplier: null,  color: 'var(--success, var(--teal))', body: 'standard' },
+    active:       { name: 'active',       multiplier: '1.2', color: 'var(--warning, var(--amber))', body: 'active' },
+    focused:      { name: 'focused',      multiplier: '1.5', color: 'var(--warning, var(--amber))', body: 'focused' },
+    intensive:    { name: 'intensive',    multiplier: '2.0', color: 'var(--danger, var(--rose))', body: 'intensive' },
+    final_sprint: { name: 'final_sprint', multiplier: '2.5', color: 'var(--danger, var(--rose))', body: 'final_sprint' },
+    mixed:        { name: 'standard',     multiplier: null,  color: 'var(--success, var(--teal))', body: 'mixed' },
+    triage:       { name: 'final_sprint', multiplier: '2.5', color: 'var(--danger, var(--rose))', body: 'triage' },
 };
 
 export default function SessionModeBriefing({ deckName, dueCount, examProfile, onDismiss, onBegin }: Props) {
@@ -44,6 +48,8 @@ export default function SessionModeBriefing({ deckName, dueCount, examProfile, o
 
     const tierKey = getTierKey(examProfile);
     const mode = MODE_DESCRIPTIONS[tierKey] ?? MODE_DESCRIPTIONS.standard;
+    const modeName = t(`briefing.name_${mode.name}`);
+    const headline = mode.multiplier ? `${modeName} · ${mode.multiplier}×` : modeName;
 
     // Compute shift info for auto mode
     let shiftLine: string | null = null;
@@ -56,7 +62,7 @@ export default function SessionModeBriefing({ deckName, dueCount, examProfile, o
             const nextTierDays = days - shift;
             const nextTier = computeTier(nextTierDays);
             const nextLabel = t(nextTier.labelKey);
-            shiftLine = `Next shift to ${nextLabel} in ${shift} day${shift === 1 ? '' : 's'}.`;
+            shiftLine = t('briefing.next_shift', { tier: nextLabel, count: shift });
         } else {
             void tier; // suppress unused warning
         }
@@ -76,21 +82,34 @@ export default function SessionModeBriefing({ deckName, dueCount, examProfile, o
             <div className="session-briefing-modal" onClick={e => e.stopPropagation()}>
                 <div className="session-briefing__header">
                     <span className="session-briefing__headline" style={{ color: mode.color }}>
-                        {mode.headline}
+                        {headline}
                     </span>
                     <button className="session-briefing__close" onClick={onDismiss}>
                         <X size={16} />
                     </button>
                 </div>
 
-                <p className="session-briefing__body">{mode.body}</p>
+                <p className="session-briefing__body">{t(`briefing.body_${mode.body}`)}</p>
+
+                {/* Mixed review interleaves topics — explain why it feels harder
+                    (desirable difficulty) so the struggle isn't read as failure. */}
+                {tierKey === 'mixed' && (
+                    <p className="session-briefing__shift" data-testid="briefing-desirable-difficulty">
+                        {t('study.desirable_difficulty')}
+                    </p>
+                )}
 
                 {shiftLine && (
                     <p className="session-briefing__shift">{shiftLine}</p>
                 )}
 
                 <div className="session-briefing__deck-info">
-                    You'll review <strong>{dueCount} due {dueCount === 1 ? 'card' : 'cards'}</strong> from <strong>{deckName}</strong>.
+                    <Trans
+                        i18nKey="briefing.review_summary"
+                        count={dueCount}
+                        values={{ deck: deckName }}
+                        components={{ 1: <strong />, 3: <strong /> }}
+                    />
                 </div>
 
                 <label className="session-briefing__dismiss-label">
@@ -100,7 +119,7 @@ export default function SessionModeBriefing({ deckName, dueCount, examProfile, o
                         onChange={e => setDontShowAgain(e.target.checked)}
                         className="session-briefing__dismiss-check"
                     />
-                    Don't show again for {mode.headline.split(' ·')[0]}
+                    {t('briefing.dont_show_again', { mode: modeName })}
                 </label>
 
                 <div className="session-briefing__actions">
@@ -108,7 +127,7 @@ export default function SessionModeBriefing({ deckName, dueCount, examProfile, o
                         {t('common.cancel')}
                     </button>
                     <button className="session-briefing__begin" onClick={handleBegin}>
-                        Begin Session →
+                        {t('briefing.begin')} →
                     </button>
                 </div>
             </div>

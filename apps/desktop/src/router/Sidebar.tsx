@@ -99,7 +99,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
         <aside className={`sidebar ${collapsed ? 'is-collapsed' : ''}`} data-testid="app-sidebar">
             {/* Logo mark + collapse toggle */}
             <div className="sidebar-brand-row">
-                <button className="sidebar-brand" onClick={() => navigate('/')} aria-label="SEKEL — Dashboard">
+                <button className="sidebar-brand" onClick={() => navigate('/')} aria-label={t('nav.home_aria')}>
                     <img src={sekelLogo} alt="SEKEL" className="sidebar-logo-img" />
                 </button>
                 <button
@@ -112,7 +112,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
                 </button>
             </div>
 
-            <nav className="sidebar-nav" aria-label="Primary">
+            <nav className="sidebar-nav" aria-label={t('nav.primary_aria')}>
                 {navGroups.map((group) => (
                     <div key={group.id} className="sidebar-nav-group">
                         {group.label && <div className="sidebar-section-label">{group.label}</div>}
@@ -139,7 +139,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
 
             {/* Contextual DECKS section (spec §5.1.3) */}
             {showDecks && decks.length > 0 && (
-                <div className="sidebar-decks" aria-label="Decks">
+                <div className="sidebar-decks" aria-label={t('nav.decks')}>
                     <div className="sidebar-section-label">{t('nav.decks')}</div>
                     <div className="sidebar-deck-list">
                         {decks.slice(0, 12).map((deck) => {
