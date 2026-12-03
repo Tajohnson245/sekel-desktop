@@ -10,6 +10,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 >
 > **Format guideline (read me, this matters).** Until every user has installed v1.0.9 or later, the auto-update modal in their installed version uses the old `parseBullets()` renderer — it splits on newlines and treats each non-empty line as a `<li>` without parsing markdown. Anything fancier than a flat list shows `###` and `**` markers literally to those users. Write each release as a **flat bullet list with a bold lead-in**, no Keep-a-Changelog `### Added/Changed/Fixed` subheadings, no nested lists. Example: `- **Cleaner update notifications.** When a new version is ready…`. Old modals show `**Cleaner update notifications.** When a new version is ready…` (stray asterisks but readable); new modals render the bold properly. See `docs/features/desktop/in-progress/update-notes-format.md` for the full background.
 
+## [2.2.0] - 2026-12-03
+
+- **Sign in with the code from your email.** Sign-up and password-reset emails now include a code. If the link in the email doesn't open Sekel, type the code into the app instead.
+- **Clearer sign-up.** If you sign up with an email that already has a Sekel account, the app now tells you so and points you to log in or reset your password, instead of waiting for an email that never arrives.
+- **Fits narrow windows.** Make the Sekel window narrow and it switches to a compact layout with tabs along the bottom.
+- **Small PDFs load reliably.** Very small PDF files no longer fail to read right after Sekel starts.
+
 ## [2.1.1] - 2026-11-30
 
 - **Security updates.** Updated the auto-updater, the app runtime and several libraries Sekel uses to read documents and spreadsheets, closing known security issues.
