@@ -10,6 +10,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 >
 > **Format guideline (read me, this matters).** Until every user has installed v1.0.9 or later, the auto-update modal in their installed version uses the old `parseBullets()` renderer — it splits on newlines and treats each non-empty line as a `<li>` without parsing markdown. Anything fancier than a flat list shows `###` and `**` markers literally to those users. Write each release as a **flat bullet list with a bold lead-in**, no Keep-a-Changelog `### Added/Changed/Fixed` subheadings, no nested lists. Example: `- **Cleaner update notifications.** When a new version is ready…`. Old modals show `**Cleaner update notifications.** When a new version is ready…` (stray asterisks but readable); new modals render the bold properly. See `docs/features/desktop/in-progress/update-notes-format.md` for the full background.
 
+## [2.3.0] - 2026-12-03
+
+- **Sign in with Google.** Choose "Continue with Google" on the sign-in screen. Sekel opens your browser so you can pick your Google account, then signs you in. If your Google account uses the same email as your Sekel account, it's the same account.
+- **See how you sign in.** Settings → Account now lists your sign-in methods. If you only use Google, you can set a password there to sign in with your email too.
+- **Daily usage counts.** Sekel now sends one small summary a day: how many decks and cards you have, and how many reviews and minutes of study you did. It never includes deck names, card content or your answers. Turn it off any time in Settings → Account → Daily usage counts. Our privacy policy has the details.
+
 ## [2.2.0] - 2026-12-03
 
 - **Sign in with the code from your email.** Sign-up and password-reset emails now include a code. If the link in the email doesn't open Sekel, type the code into the app instead.
