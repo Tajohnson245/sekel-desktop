@@ -12,6 +12,11 @@ commands:
           keys:
             - npm-deps-{{ checksum "package-lock.json" }}
             - npm-deps-
+      # sekel-core is a private submodule: the project's checkout key needs
+      # read access to it (CircleCI → Project Settings → SSH Keys).
+      - run:
+          name: Fetch sekel-core submodule
+          command: git submodule sync && git submodule update --init --recursive
       - run:
           name: Install dependencies
           command: npm ci
@@ -54,6 +59,9 @@ jobs:
       - run:
           name: Component tests
           command: npx turbo run test --filter=@sekel/components
+      - run:
+          name: Shared app tests
+          command: npx turbo run test --filter=@sekel/app
 
 # Platform builds + publishing live in .github/workflows/release.yml
 # (triggered by `desktop/v*.*.*` tag push — builds matrix on

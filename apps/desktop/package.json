@@ -1,6 +1,6 @@
 {
   "name": "@sekel/desktop",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "description": "Intelligent flashcards for exam prep",
   "homepage": "https://github.com/Tajohnson245/sekel-desktop#readme",
   "bugs": {
@@ -36,20 +36,7 @@
     "publish:s3": "node -e \"delete process.env.ELECTRON_RUN_AS_NODE;const arch=process.env.FORGE_ARCH?(' --arch='+process.env.FORGE_ARCH):'';require('child_process').execSync('electron-vite build --mode production && electron-forge publish --target @electron-forge/publisher-s3'+arch,{stdio:'inherit'})\"",
     "publish:gh": "node -e \"delete process.env.ELECTRON_RUN_AS_NODE;const arch=process.env.FORGE_ARCH?(' --arch='+process.env.FORGE_ARCH):'';require('child_process').execSync('electron-vite build --mode production && electron-forge publish --target @electron-forge/publisher-github'+arch,{stdio:'inherit'})\"",
     "rebuild:electron": "npx @electron/rebuild -f -w better-sqlite3",
-    "rebuild:node": "npm rebuild better-sqlite3",
-    "db:push": "npx --yes supabase@2.122.1 db push",
-    "db:reset": "npx --yes supabase@2.122.1 db reset",
-    "db:migrate": "npx --yes supabase@2.122.1 migration up",
-    "link:dev": "npx --yes supabase@2.122.1 link --project-ref nrmfdiaaybilseqqvzam",
-    "link:prod": "npx --yes supabase@2.122.1 link --project-ref uawkoueqectmkiyjcrtb",
-    "db:push:dev": "npx --yes supabase@2.122.1 link --project-ref nrmfdiaaybilseqqvzam && npx --yes supabase@2.122.1 db push --linked --yes",
-    "db:push:prod": "npx --yes supabase@2.122.1 link --project-ref uawkoueqectmkiyjcrtb && npx --yes supabase@2.122.1 db push --linked --yes",
-    "secrets:list:dev": "npx --yes supabase@2.122.1 secrets list --project-ref nrmfdiaaybilseqqvzam",
-    "secrets:list:prod": "npx --yes supabase@2.122.1 secrets list --project-ref uawkoueqectmkiyjcrtb",
-    "secrets:set:dev": "npx --yes supabase@2.122.1 secrets set --project-ref nrmfdiaaybilseqqvzam",
-    "secrets:set:prod": "npx --yes supabase@2.122.1 secrets set --project-ref uawkoueqectmkiyjcrtb",
-    "functions:deploy:dev": "npx --yes supabase@2.122.1 functions deploy --project-ref nrmfdiaaybilseqqvzam --no-verify-jwt",
-    "functions:deploy:prod": "npx --yes supabase@2.122.1 functions deploy --project-ref uawkoueqectmkiyjcrtb --no-verify-jwt"
+    "rebuild:node": "npm rebuild better-sqlite3"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.12",
@@ -90,6 +77,7 @@
     "@fontsource/lora": "^5.2.8",
     "@fontsource/roboto-mono": "^5.2.9",
     "@open-spaced-repetition/binding": "0.6.3",
+    "@sekel/app": "*",
     "@sekel/components": "*",
     "@sekel/db": "*",
     "@sekel/observability": "*",

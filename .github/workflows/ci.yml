@@ -1,0 +1,74 @@
+name: CI (Desktop)
+
+# Lint, typecheck and test every PR and every push to dev/main, against the
+# sekel-core commit the branch pins. release.yml runs the same checks again
+# on release tags before anything ships.
+on:
+  pull_request:
+  push:
+    branches: [dev, main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, typecheck, tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # sekel-core (engine, UI, Supabase backend) is a private submodule.
+      # CORE_DEPLOY_KEY is a read-only deploy key on Tajohnson245/sekel-core.
+      - name: Resolve pinned sekel-core commit
+        id: core
+        run: echo "sha=$(git rev-parse HEAD:core)" >> "$GITHUB_OUTPUT"
+
+      - name: Check out sekel-core
+        uses: actions/checkout@v4
+        with:
+          repository: Tajohnson245/sekel-core
+          ref: ${{ steps.core.outputs.sha }}
+          path: core
+          ssh-key: ${{ secrets.CORE_DEPLOY_KEY }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Package versions match version.json
+        run: node scripts/bump.js --check
+
+      # CI=true makes the desktop postinstall skip the Electron-targeted
+      # better-sqlite3 rebuild, so the unit tests get a Node-ABI binary.
+      - name: Install dependencies
+        run: npm ci
+
+      # Lock file is generated on Windows and lacks Linux rollup binaries.
+      - name: Install Rollup native binary
+        run: npm install --no-save rollup
+        working-directory: apps/desktop
+
+      - name: Lint
+        run: npx turbo run lint --filter=@sekel/desktop
+
+      - name: Type check
+        run: npx turbo run typecheck --filter=@sekel/desktop
+
+      - name: Unit tests (desktop shell)
+        run: npx turbo run test:unit --filter=@sekel/desktop
+
+      - name: Unit tests (shared app engine + UI)
+        run: npx turbo run test --filter=@sekel/app
+
+      - name: Component tests
+        run: npx turbo run test --filter=@sekel/components
+
+      - name: Build (main, preload, renderer)
+        run: npm run build -w @sekel/desktop
+        env:
+          VITE_SUPABASE_PROJECT_URL: ${{ secrets.VITE_SUPABASE_PROJECT_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
