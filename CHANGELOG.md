@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 >
 > **Format guideline (read me, this matters).** Until every user has installed v1.0.9 or later, the auto-update modal in their installed version uses the old `parseBullets()` renderer — it splits on newlines and treats each non-empty line as a `<li>` without parsing markdown. Anything fancier than a flat list shows `###` and `**` markers literally to those users. Write each release as a **flat bullet list with a bold lead-in**, no Keep-a-Changelog `### Added/Changed/Fixed` subheadings, no nested lists. Example: `- **Cleaner update notifications.** When a new version is ready…`. Old modals show `**Cleaner update notifications.** When a new version is ready…` (stray asterisks but readable); new modals render the bold properly. See `docs/features/desktop/in-progress/update-notes-format.md` for the full background.
 
+## [2.5.0] - 2026-12-03
+
+- **A heads-up when sync starts.** After Sekel first syncs your library, a short note says what syncs between your devices and where to turn it off. Dismiss it once and it won't come back on your other devices.
+
 ## [2.4.0] - 2026-12-03
 
 - **Your library on every device.** Cloud sync is now on: sign in to Sekel on another computer or at app.sekel.io and your decks, cards and study progress come with you. Changes show up on your other devices when you switch to them, or within a couple of minutes. Settings → Backup → Cloud sync shows how it's going.
