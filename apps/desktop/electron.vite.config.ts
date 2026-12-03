@@ -3,6 +3,9 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import pkg from './package.json';
 
+// Shared app code (engine + UI) lives in the sekel-core submodule.
+const core = path.resolve(__dirname, '../../core/packages');
+
 export default defineConfig(({ mode }) => {
     const envDir = path.resolve(__dirname, '../..');
     // Merge filesystem .env files AND process.env so CI runners (which have no
@@ -23,7 +26,8 @@ export default defineConfig(({ mode }) => {
 
     return {
         main: {
-            plugins: [externalizeDepsPlugin({ exclude: ['electron-store', '@sekel/observability'] })],
+            // @sekel/* ship as TypeScript source: bundle them, keep real deps external.
+            plugins: [externalizeDepsPlugin({ exclude: ['electron-store', '@sekel/observability', '@sekel/app', '@sekel/db'] })],
             define: {
                 // Electron does not set NODE_ENV in packaged builds; inline it
                 // here so Sentry's environment tag resolves correctly.
@@ -41,7 +45,7 @@ export default defineConfig(({ mode }) => {
                     // externalizeDepsPlugin keeps it external like better-sqlite3.
                     input: {
                         main: 'src/main.ts',
-                        fsrsOptimizer: 'src/main/fsrs/optimizerProcess.ts',
+                        fsrsOptimizer: path.join(core, 'app/src/main/fsrs/optimizerProcess.ts'),
                     },
                 },
             },
@@ -50,7 +54,7 @@ export default defineConfig(({ mode }) => {
             // BrowserWindow uses sandbox:true — only a small allowlist of modules
             // (electron, events, timers, url) is available via require() at runtime.
             // Bundle @sentry/electron into preload.js so its renderer entry can load.
-            plugins: [externalizeDepsPlugin({ exclude: ['@sentry/electron'] })],
+            plugins: [externalizeDepsPlugin({ exclude: ['@sentry/electron', '@sekel/app'] })],
             define: {
                 'process.env.NODE_ENV': JSON.stringify(mode),
                 __APP_VERSION__: appVersion,
@@ -78,9 +82,12 @@ export default defineConfig(({ mode }) => {
             resolve: {
                 dedupe: ['react', 'react-dom', 'react-i18next', 'lucide-react', 'recharts'],
                 alias: {
-                    '@sekel/components': path.resolve(__dirname, '../../packages/components/src/index.ts'),
-                    '@sekel/db': path.resolve(__dirname, '../../packages/db/src/index.ts'),
+                    '@sekel/components': path.join(core, 'components/src/index.ts'),
+                    '@sekel/db': path.join(core, 'db/src/index.ts'),
                 },
+            },
+            server: {
+                fs: { allow: [path.resolve(__dirname, '../..')] },
             },
         },
     };
